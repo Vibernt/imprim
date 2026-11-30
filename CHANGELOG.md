@@ -3,6 +3,14 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-11-30.1
+
+No migration. The admin console only.
+
+- **Sign-up requests: the empty state is centred.** "No requests waiting" sat inside the queue's flex row, so it
+  shrank to its text and was drawn at the left of the page. It now has its own band, as in Fire's decisions
+  template, and is centred in the content area at every width. A smoke test checks it stays out of the queue.
+
 ## 2026-11-30
 
 No migration. The hosted second-factor pages only.

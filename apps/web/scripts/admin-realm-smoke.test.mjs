@@ -389,6 +389,9 @@ test('sign-up requests wait in a held toast and move approved requests out of Pe
     assert.equal(declines.length, 0);
     await badge.filter({ hasText: /^0$/ }).waitFor({ state: 'attached' });
     await page.getByRole('heading', { name: 'No requests waiting' }).waitFor();
+    // The empty state sits in its own band, not inside the queue's flex row, where it would shrink to its text.
+    assert.equal(await page.locator('.fd-queue .fd-empty').count(), 0);
+    assert.equal(await page.locator('section.fd-band > .fd-empty').count(), 1);
     await page.getByRole('button', { name: 'Pending', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Approved', exact: true }).click();
     const table = page.getByRole('table', { name: 'Sign-up requests' });

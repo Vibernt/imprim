@@ -8,13 +8,15 @@ const dateLabel = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric'
 
 export function signupQueue(rows: SignupRow[], selected: SignupRow | undefined, open: boolean,
   select: (id: string) => void, content: TemplateResult | typeof nothing) {
-  if (!selected) return html`<div class="fd-queue">
+  // The empty state sits in its own band, as in Fire's decisions template: inside the fd-queue flex row it would
+  // shrink to its text and sit at the start of the band.
+  if (!selected) return html`<section class="fd-band" data-pad="none" aria-label="Pending requests">
     <div class="fd-empty" data-size="lg">
       <span class="fd-empty-icon">${icon('check-check')}</span>
       <h2 class="fd-empty-title">No requests waiting</h2>
       <p class="fd-empty-text">New requests appear here once the applicant verifies their email.</p>
     </div>
-  </div>`;
+  </section>`;
   return html`<div class="fd-queue" data-view=${open ? 'case' : 'list'}>
     <nav class="fd-queue-list" aria-label="Pending requests">
       <div class="fd-queue-group" role="group" aria-labelledby="signup-queue-label">
