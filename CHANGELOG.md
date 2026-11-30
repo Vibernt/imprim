@@ -3,7 +3,15 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
-## 2026-11-30.1
+## 2026-11-30.2
+
+No migration. Emails only.
+
+- **The logo in emails shows again.** A brand's PNG or JPEG logo went to the `send_email` binding as a base64
+  string, and Cloudflare Email Sending wrote that part as quoted-printable with no data, so every client showed a
+  broken image (the `Content-ID`, disposition and type were right). The logo now goes as bytes and arrives as a
+  base64 part; a live test sent the same PNG both ways and only the bytes rendered. The branding page's sample email
+  encodes the bytes for its `data:` preview as before.
 
 No migration. The admin console only.
 

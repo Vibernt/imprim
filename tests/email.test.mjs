@@ -116,7 +116,9 @@ test('a PNG or JPEG logo travels inline; an SVG logo, or none, draws the initial
     store('d'.repeat(64), 'image/png', png);
     const withLogo = await composeEmail(w.env, { kind: 'sign_in_link', to: 'p@example.com', branding: { ...branding, logo_light: 'a'.repeat(64), logo_dark: 'c'.repeat(64) }, links: { link: `${ISSUER}/login#token=a` } });
     assert.deepEqual(withLogo.attachments.map(a => [a.contentId, a.type, a.disposition]), [['logo-light', 'image/png', 'inline'], ['logo-dark', 'image/jpeg', 'inline']]);
-    assert.equal(withLogo.attachments[0].content, btoa(String.fromCharCode(...png)));
+    // Bytes, not a base64 string: Cloudflare Email Sending sends a string attachment as an empty part.
+    assert.ok(withLogo.attachments.every(a => a.content instanceof Uint8Array));
+    assert.deepEqual([...withLogo.attachments[0].content], [...png]);
     assert.ok(withLogo.html.includes('src="cid:logo-light"') && withLogo.html.includes('src="cid:logo-dark"') && withLogo.html.includes('.im-logo-dark{display:block!important}'));
     const svg = await composeEmail(w.env, { kind: 'sign_in_link', to: 'p@example.com', branding: { ...branding, logo_light: 'b'.repeat(64) }, links: { link: `${ISSUER}/login#token=a` } });
     assert.equal(svg.attachments, undefined);
