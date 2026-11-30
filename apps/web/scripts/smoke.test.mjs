@@ -12,6 +12,7 @@ import { smokeServer } from './smoke-server.mjs';
 import { adminCoreSmoke } from './smoke-admin-core.mjs';
 import { providerSignupSmoke } from './smoke-provider-signup.mjs';
 import { signInRefusalsSmoke } from './smoke-sign-in-refusals.mjs';
+import { passkeyCodesSmoke } from './smoke-passkey-codes.mjs';
 import { hostedStatusSmoke } from './smoke-hosted-status.mjs';
 import { workspaceConsentSmoke } from './smoke-workspace-consent.mjs';
 import { forgetRealms } from '../../server/src/realms/realm.mjs';
@@ -117,6 +118,7 @@ workspaceConsentSmoke(browser);
 hostedStatusSmoke(browser);
 providerSignupSmoke(browser);
 signInRefusalsSmoke(browser);
+passkeyCodesSmoke(browser);
 machineClientSmoke(browser, open);
 
 for (const role of ['realm', 'platform']) test(`${role} navigation is gated by the roster role`, async t => {

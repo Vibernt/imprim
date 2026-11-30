@@ -11,7 +11,22 @@ export async function enrolMfa(w, cookie, csrf) {
     const code = async (offset = 0) => totpAt(fromBase32(secret), currentStep() + offset);
     const confirmed = await form({ action: 'confirm', factor_id: factor, name: 'Test phone', code: await code() });
     assert.equal(confirmed.status, 200, await confirmed.clone().text());
-    return { secret, code, recovery: [...(await confirmed.text()).matchAll(/<li><code class="fd-code">([A-Z2-7-]+)<\/code><\/li>/g)].map(m => m[1]) };
+    const html = await confirmed.text();
+    return { secret, code, html, recovery: [...html.matchAll(/<li class="fd-codes-item"><code>([A-Z2-7-]+)<\/code><\/li>/g)].map(m => m[1]) };
+}
+// Recovery codes are Fire's fd-codes part with Copy all and Download (Fire's forms.js, which the page loads), as in
+// the account app; `count` codes, or an empty list that passkey.js fills.
+export function assertRecoveryCodes(html, { id = 'recovery-codes', count = 10, level = 2 } = {}) {
+    const part = html.match(new RegExp(`<section class="fd-codes" data-fd-codes data-filename="imprim-recovery-codes\\.txt" id="${id}" aria-labelledby="${id}-title">.*?</section>`, 's'));
+    assert.ok(part, `fd-codes part #${id}`);
+    const [codes] = part;
+    assert.ok(codes.includes(`<h${level} class="fd-codes-title" id="${id}-title">Recovery codes</h${level}>`));
+    assert.ok(codes.includes('<button class="fd-btn" type="button" data-variant="outline" data-size="sm" data-fd-codes-copy><span>Copy all</span></button>'));
+    assert.ok(codes.includes('<button class="fd-btn" type="button" data-variant="outline" data-size="sm" data-fd-codes-download><span>Download</span></button>'));
+    assert.equal([...codes.matchAll(/<li class="fd-codes-item"><code>[A-Z2-7-]+<\/code><\/li>/g)].length, count);
+    if (!count) assert.ok(codes.includes('<ol class="fd-codes-list"></ol>'), 'an empty list holds no codes');
+    assert.ok(codes.includes('<p class="fd-codes-note">Keep them in a password manager or somewhere offline. Anyone with a code can pass this step.</p>'));
+    assert.ok(html.includes('<script type="module" src="/imprim/forms.js"></script>'), 'Fire forms.js gives the list Copy all and Download');
 }
 // Fire pages use Fire (fd-) and Imprim (im-) classes, with no inline styles.
 export function assertFireMarkup(html) {

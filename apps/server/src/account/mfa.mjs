@@ -8,7 +8,7 @@ import { pendingRequest, completeAuthorization, requireAuthorizationSession } fr
 import { safeNext } from '../auth/mfa-challenge.mjs';
 import { page, escapeHtml as e } from '../pages/layout.mjs';
 import { accountPage } from '../pages/shell.mjs';
-import { accountLine, heading, section, button, linkButton, field, otp, hidden, callout, list, setting, badge, small, messageBox } from '../pages/ui.mjs';
+import { accountLine, heading, section, button, linkButton, field, otp, hidden, callout, list, setting, badge, messageBox, recoveryCodes } from '../pages/ui.mjs';
 import { FORMS_MODULE } from '../pages/forms.mjs';
 import { brandingFor } from '../branding/tokens.mjs';
 import { renamePasskey } from '../webauthn/rename.mjs';
@@ -19,8 +19,6 @@ const carry = values => hidden('request_id', values.request_id) + hidden('next',
 const post = (request, values, action, body, submit, layout = '') => `<form${layout} method="post" action="/account/mfa">${hidden('csrf', csrfOf(request))}${carry(values)}${hidden('action', action)}${body}${submit}</form>`;
 // Short dates in UTC, as WRITING.md asks: "Nov 15, 2026".
 const day = (env, time) => formatDate(env, time, { month: 'short', day: 'numeric', year: 'numeric' });
-// Recovery codes as a two-column grid of mono codes; tests/support/admin.mjs reads them from this markup.
-const recoveryCodes = (env, codes) => `<div><ul class="fd-grid" data-cols="2" data-min="4xs" data-gap="2" id="recovery-codes" aria-label="${e(t(env, 'Recovery codes'))}">${codes.map(code => `<li><code class="fd-code">${e(code)}</code></li>`).join('')}</ul></div>`;
 // Where "Cancel" returns to, keeping the app request (or the page to go back to) the person arrived with.
 const overviewHref = values => {
     const query = new URLSearchParams(Object.entries({ request_id: values.request_id, next: values.next }).filter(([, v]) => typeof v === 'string' && v));
@@ -52,14 +50,21 @@ ${hidden('csrf', csrfOf(request))}${carry(values)}${hidden('action', 'rename-pas
 ${field({ id: 'passkey-name', name: 'name', label: t(env, 'Passkey name'), maxlength: 60, required: true })}
 <div class="fd-row" data-wrap>${button(t(env, 'Save name'), { variant: 'outline', size: 'lg' })}
 <a class="fd-link" href="${e(overviewHref(values))}">${e(t(env, 'Keep the default name'))}</a></div></form>`;
+    // A passkey added while no codes are left brings recovery codes (webauthn/ceremonies.mjs), so the list is always
+    // here: codes may run out after this page loads. passkey.js fills it and shows it until the person says they saved
+    // them, then offers the name. Fire's forms.js gives the list Copy all and Download.
+    const savedTitle = t(env, 'Save these recovery codes now');
+    const keyCodes = `<div class="fd-stack" data-gap="3" id="passkey-saved" role="region" aria-label="${e(savedTitle)}" tabindex="-1" hidden>
+${callout(savedTitle, t(env, 'They are shown once. Each code signs you in one time.'), { tone: 'warning' })}${recoveryCodes(env, [], { id: 'passkey-codes', level: 3 })}
+<div class="fd-row">${button(t(env, 'I’ve saved these'), { id: 'passkey-codes-saved', type: 'button', variant: hasFactor ? 'outline' : 'primary' })}</div></div>`;
     const continueSignIn = values.request_id && hasFactor && session.mfa_at
         ? post(request, values, 'continue', '', button(t(env, 'Continue'), { variant: 'primary', size: 'lg', block: true })) : '';
     const codes = hasFactor ? section(t(env, 'Recovery codes'), t(env, 'Each code works once, for when you can’t use your app or passkey.'),
         setting(left ? tPlural(env, left, '{count} unused code', '{count} unused codes') : t(env, 'No unused codes'), t(env, 'New codes replace every old one.'), post(request, values, 'recovery', '', button(t(env, 'Generate new codes'), { variant: 'outline', size: 'sm', icon: 'refresh-cw' })))) : '';
     return show(env, session, values, t(env, 'Two-factor authentication'), t(env, 'Ask for a code or a passkey each time you sign in.'), required + notice +
         section(t(env, 'Authenticator apps'), t(env, 'Apps that show a new 6-digit code every 30 seconds.'), apps) +
-        section(t(env, 'Passkeys'), t(env, 'Sign in with this device’s screen lock instead of a code.'), keys + `<div class="fd-row">${addKey}</div>${messageBox()}` + nameKey) +
-        codes + continueSignIn, { script: scriptPath(env, '/assets/passkey.js') });
+        section(t(env, 'Passkeys'), t(env, 'Sign in with this device’s screen lock instead of a code.'), keys + `<div class="fd-row">${addKey}</div>${messageBox()}` + keyCodes + nameKey) +
+        codes + continueSignIn, { script: scriptPath(env, '/assets/passkey.js'), modules: [FORMS_MODULE] });
 }
 export async function mfaAccount(request, env, ctx) {
     const session = await getSession(request, env);
@@ -102,16 +107,17 @@ export async function mfaAccount(request, env, ctx) {
     if (values.action === 'confirm') {
         const { recovery_codes: codes } = result;
         const saved = codes.length ? callout(t(env, 'Save these recovery codes now'), t(env, 'They are shown once. Each code signs you in one time if you lose your authenticator app.'), { tone: 'warning' }) +
-            recoveryCodes(env, codes) + small(t(env, 'Keep them in a password manager or somewhere offline. Anyone with a code can pass this step.')) : '';
+            recoveryCodes(env, codes) : '';
         return show(env, session, values, t(env, 'Two-factor authentication is on'), t(env, 'Sign-ins now ask for a code from this app.'),
-            saved + post(request, values, 'continue', '', values.request_id ? button(t(env, 'Continue'), { variant: 'primary', size: 'lg', block: true }) : `<div class="fd-row">${button(t(env, 'Continue'), { variant: 'primary' })}</div>`));
+            saved + post(request, values, 'continue', '', values.request_id ? button(t(env, 'Continue'), { variant: 'primary', size: 'lg', block: true }) : `<div class="fd-row">${button(t(env, 'Continue'), { variant: 'primary' })}</div>`),
+            { modules: [FORMS_MODULE] });
     }
     if (values.action === 'remove') return overview(request, env, session, values, t(env, 'Authenticator app removed'));
     if (values.action === 'recovery') {
         const { recovery_codes: codes } = result;
         return show(env, session, values, t(env, 'New recovery codes'), t(env, 'Your old codes stopped working. Save these before you leave.'),
             callout(t(env, 'Save these codes now'), t(env, 'They are shown once. Each code signs you in one time.'), { tone: 'warning' }) + recoveryCodes(env, codes) +
-            small(t(env, 'Keep them in a password manager or somewhere offline. Anyone with a code can pass this step.')) + `<div class="fd-row">${linkButton(t(env, 'Done'), '/account/mfa', { variant: 'primary' })}</div>`);
+            `<div class="fd-row">${linkButton(t(env, 'Done'), overviewHref(values), { variant: 'primary' })}</div>`, { modules: [FORMS_MODULE] });
     }
     invariant(false, 'invalid_request', 'Unknown action.');
 }

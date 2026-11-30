@@ -3,6 +3,19 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-11-30
+
+No migration. The hosted second-factor pages only.
+
+- **Recovery codes on the hosted second-factor pages work as in the account app.** Adding a first passkey on
+  `/account/mfa`, including during sign-in, shows its ten recovery codes in Fire's recovery-codes list with Copy all
+  and Download (`imprim-recovery-codes.txt`), and keeps them on screen until the person chooses "I’ve saved these";
+  then it asks for the passkey's name. Before, they appeared once as a line of text in the error notice. Turning on
+  an authenticator app and generating new codes use the same list. Focus moves to the codes when they appear, and
+  Copy all is announced to screen readers.
+- **Done after new codes keeps the sign-in.** Generating new codes during sign-in returns to the sign-in step, not
+  the plain account page.
+
 ## 2026-11-28
 
 No migration. The account and console screens only.

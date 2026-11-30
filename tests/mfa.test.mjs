@@ -3,10 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { world, login, turnstile, cookieJar, begin } from './support/world.mjs';
-import { enrolMfa, assertFireMarkup } from './support/admin.mjs';
+import { enrolMfa, assertFireMarkup, assertRecoveryCodes } from './support/admin.mjs';
 import { qrMatrix } from '../apps/server/src/lib/qr.mjs';
 import { totpAt, fromBase32, base32, currentStep } from '../apps/server/src/auth/totp.mjs';
 import { agentWorld } from './support/agents.mjs';
+import { recoveryCodes } from '../apps/server/src/pages/ui.mjs';
 
 test('QR matrices equal qrencode 4.x output for the same text (level M, versions 1-10)', () => {
     // Fingerprints of `qrencode -8 -l M -m 0 -t ASCII`, with the mask qrencode chose.
@@ -277,7 +278,9 @@ test('the two-factor pages are Fire markup and escape factor names and carried v
     assert.ok(setup.includes('<div class="fd-otp" data-fd-otp data-length="6" role="group" aria-label="Code"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></div>'));
     assert.ok(setup.includes('<script type="module" src="/imprim/forms.js"></script>'));
     assert.match(setup, /<input class="fd-input" id="name" aria-describedby="name-hint" name="name" value="Authenticator app" maxlength="60" required>/);
-    await enrolMfa(w, jar, csrf);
+    const enrolled = await enrolMfa(w, jar, csrf);
+    assertFireMarkup(enrolled.html);
+    assertRecoveryCodes(enrolled.html);
     w.env.DB.db.prepare('UPDATE mfa_factors SET name=?').run('<img src=x onerror=alert(1)>');
     const overview = await (await w.call('/account/mfa', { headers: { cookie: jar } })).text();
     assertFireMarkup(overview);
@@ -295,8 +298,10 @@ test('the two-factor pages are Fire markup and escape factor names and carried v
     assert.ok(!overview.includes('data-variant="primary"'), 'with a factor, adding another is not the primary action');
     const codes = await (await form(w, '/account/mfa', { csrf, action: 'recovery' }, jar)).text();
     assertFireMarkup(codes);
-    assert.equal([...codes.matchAll(/<li><code class="fd-code">[A-Z2-7-]+<\/code><\/li>/g)].length, 10);
-    assert.match(codes, /<ul class="fd-grid"[^>]*id="recovery-codes"/);
+    assert.equal([...codes.matchAll(/<li class="fd-codes-item"><code>[A-Z2-7-]+<\/code><\/li>/g)].length, 10);
+    assertRecoveryCodes(codes);
+    assert.ok(codes.includes('<a class="fd-btn" href="/account/mfa" data-variant="primary"><span>Done</span></a>'));
+    assertRecoveryCodes(overview, { id: 'passkey-codes', count: 0, level: 3 });
     const challenge = await w.call('/mfa?next=%2Faccount%22%3E%3Cb%3Ex', { headers: { cookie: jar } });
     assert.equal(challenge.status, 200);
     const html = await challenge.text();
@@ -345,4 +350,38 @@ test('an administrator sent from the console to add a second factor is told why'
     const html = await (await w.call('/account/mfa?next=%2Fadmin', { headers: { cookie } })).text();
     assert.match(html, /Add a second factor to open the admin console/);
     assert.doesNotMatch(await (await w.call('/account/mfa', { headers: { cookie } })).text(), /open the admin console/);
+});
+
+test('recovery codes on the hosted pages: escaped, carried through sign-in, and a list waiting for a first passkey', async t => {
+    const w = await mfaWorld(t);
+    const first = await login(w, t);
+    const location = new URL(first.response.headers.get('location'));
+    const jar = jarOf(first.flow.cookie, first.cookie), csrf = csrfOf(jar), request_id = location.searchParams.get('request_id');
+    // Mid sign-in with no factor: the passkey section holds an empty, hidden list for the codes a first passkey brings.
+    const overview = await (await w.call(location.pathname + location.search, { headers: { cookie: jar } })).text();
+    assertFireMarkup(overview);
+    assert.match(overview, /<div class="fd-stack" data-gap="3" id="passkey-saved" role="region" aria-label="Save these recovery codes now" tabindex="-1" hidden>/);
+    assertRecoveryCodes(overview, { id: 'passkey-codes', count: 0, level: 3 });
+    assert.match(overview, /<button class="fd-btn" type="button" data-variant="primary" id="passkey-codes-saved"><span>I’ve saved these<\/span><\/button>/);
+    assert.ok(overview.indexOf('id="passkey-saved"') < overview.indexOf('id="passkey-rename"'), 'the codes come before the name');
+    assert.ok(overview.includes('<script src="/assets/passkey.js" defer></script>'));
+    const mfa = await enrolMfa(w, jar, csrf);
+    assertRecoveryCodes(mfa.html);
+    // Regenerating mid sign-in returns to the sign-in step, not the plain account page.
+    const fresh = await (await form(w, '/account/mfa', { csrf, action: 'recovery', request_id }, jar)).text();
+    assertFireMarkup(fresh);
+    assertRecoveryCodes(fresh);
+    assert.ok(fresh.includes(`<a class="fd-btn" href="/account/mfa?request_id=${request_id}" data-variant="primary"><span>Done</span></a>`));
+    // Codes can run out after the page loads, so the empty list is there with a factor too, without a second primary.
+    const later = await (await w.call('/account/mfa', { headers: { cookie: jar } })).text();
+    assertRecoveryCodes(later, { id: 'passkey-codes', count: 0, level: 3 });
+    assert.match(later, /<button class="fd-btn" type="button" data-variant="outline" id="passkey-codes-saved">/);
+    // Never a code in the overview, whatever is stored.
+    assert.doesNotMatch(later, /<li class="fd-codes-item">/);
+});
+test('the recovery codes part escapes what it is given', () => {
+    const html = recoveryCodes({ I18N: { locale: 'en' } }, ['<b>x</b>', 'A"B']);
+    assert.ok(html.includes('<li class="fd-codes-item"><code>&lt;b&gt;x&lt;/b&gt;</code></li><li class="fd-codes-item"><code>A&quot;B</code></li>'));
+    assert.ok(!html.includes('<b>x'));
+    assert.throws(() => recoveryCodes({ I18N: { locale: 'en' } }, ['X'], { level: '2 onload=x' }), /level/);
 });

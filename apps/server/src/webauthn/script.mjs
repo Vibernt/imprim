@@ -2,7 +2,7 @@
 // translated per language (/assets/passkey.js?lang=de; i18n localizeScript).
 import { msg, localizeScript } from '../i18n/index.mjs';
 import { showSignInRefusal } from '../pages/sign-in-refusal.mjs';
-const MESSAGES = [msg('The passkey step didn’t finish. Try again.'), msg('Passkey added. Save these recovery codes now. Each works once, and they are not shown again: ')];
+const MESSAGES = [msg('The passkey step didn’t finish. Try again.')];
 export const passkeyScriptFor = locale => localizeScript(passkeyScript, locale, MESSAGES);
 export const passkeyScript = `
 (()=>{
@@ -26,10 +26,14 @@ wire('passkey-add',async b=>{
  const o=(await post('/account/passkeys/options',{})).publicKey;
  const c=await navigator.credentials.create({publicKey:{...o,challenge:unb64(o.challenge),user:{...o.user,id:unb64(o.user.id)},excludeCredentials:o.excludeCredentials.map(x=>({...x,id:unb64(x.id)}))}});
  const added=await post('/account/passkeys/register',{clientDataJSON:b64(c.response.clientDataJSON),attestationObject:b64(c.response.attestationObject)});
- if(added.recovery_codes.length)say('Passkey added. Save these recovery codes now. Each works once, and they are not shown again: '+added.recovery_codes.join('  '));
+ b.hidden=true;say('');
  const form=document.getElementById('passkey-rename');
- form.elements.namedItem('id').value=added.id;
- const name=form.elements.namedItem('name');name.value=added.name;
- b.hidden=true;form.hidden=false;name.focus();name.select();
+ const rename=()=>{form.elements.namedItem('id').value=added.id;const name=form.elements.namedItem('name');name.value=added.name;form.hidden=false;name.focus();name.select();};
+ if(!added.recovery_codes.length)return rename();
+ // A first passkey brings recovery codes, shown once: they stay on screen until the person says they saved them.
+ const saved=document.getElementById('passkey-saved'),list=saved.querySelector('.fd-codes-list');
+ list.replaceChildren(...added.recovery_codes.map(value=>{const item=document.createElement('li'),code=document.createElement('code');item.className='fd-codes-item';code.textContent=value;item.append(code);return item;}));
+ saved.hidden=false;saved.focus();
+ document.getElementById('passkey-codes-saved').addEventListener('click',()=>{list.replaceChildren();saved.hidden=true;rename();},{once:true});
 });
 })();`;

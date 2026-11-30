@@ -545,7 +545,7 @@ export default Object.freeze({
     "Enter a second factor at /mfa?next=/account/mfa first (within ten minutes).": "Bestätigen Sie zuerst unter /mfa?next=/account/mfa Ihren zweiten Faktor (innerhalb von zehn Minuten).",
     "Passkey not found.": "Passkey nicht gefunden.",
     "The passkey step didn’t finish. Try again.": "Der Passkey-Schritt wurde nicht abgeschlossen. Versuchen Sie es erneut.",
-    "Passkey added. Save these recovery codes now. Each works once, and they are not shown again: ": "Passkey hinzugefügt. Speichern Sie jetzt diese Wiederherstellungscodes. Jeder funktioniert nur einmal, und sie werden nicht erneut angezeigt: ",
+    "I’ve saved these": "Ich habe sie gespeichert",
     "Invalid credential public key.": "Ungültiger öffentlicher Schlüssel der Anmeldedaten.",
     "Check your email": "Prüfen Sie Ihre E-Mails",
     "If this address can sign in here, a link arrives within a minute.": "Wenn sich diese Adresse hier anmelden kann, erhalten Sie innerhalb einer Minute einen Link.",

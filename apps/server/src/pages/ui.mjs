@@ -75,6 +75,18 @@ export const actions = (...buttons) => `<div class="fd-form-actions">${buttons.j
 // "or" between two ways to do one thing.
 export const orDivider = (env, hidden = false) => { const or = e(t(env, 'or')); return `<div class="fd-row" data-gap="3" role="separator" aria-label="${or}"${attrs({ hidden })}><hr class="fd-divider fd-grow"><span class="fd-eyebrow">${or}</span><hr class="fd-divider fd-grow"></div>`; };
 export const small = text => `<p class="fd-small fd-muted">${e(text)}</p>`;
+// One-time recovery codes in Fire's fd-codes part, as the account app shows them. Copy all and Download come from
+// Fire's forms.js (FORMS_MODULE), which the page loads; until it runs they stay hidden and the codes are selectable
+// text. passkey.js fills an empty list after a first passkey; tests/support/admin.mjs reads the codes from this markup.
+export const recoveryCodes = (env, codes, { id = 'recovery-codes', level = 2 } = {}) => {
+    if (![2, 3, 4].includes(level)) throw new Error('A recovery codes heading level is 2, 3 or 4.');
+    const action = (label, name) => button(t(env, label), { type: 'button', variant: 'outline', size: 'sm', [name]: true });
+    return `<section class="fd-codes" data-fd-codes data-filename="imprim-recovery-codes.txt" id="${e(id)}" aria-labelledby="${e(id)}-title">`
+        + `<div class="fd-codes-head"><h${level} class="fd-codes-title" id="${e(id)}-title">${e(t(env, 'Recovery codes'))}</h${level}>`
+        + `<div class="fd-codes-actions">${action('Copy all', 'data-fd-codes-copy')}${action('Download', 'data-fd-codes-download')}</div></div>`
+        + `<ol class="fd-codes-list">${codes.map(code => `<li class="fd-codes-item"><code>${e(code)}</code></li>`).join('')}</ol>`
+        + `<p class="fd-codes-note">${e(t(env, 'Keep them in a password manager or somewhere offline. Anyone with a code can pass this step.'))}</p></section>`;
+};
 
 export function appRows(label, apps) {
     const rows = apps.map(({ name, summary, mark, href }) => `<li class="fd-list-row">
