@@ -9,7 +9,7 @@ import { realmId } from '../realms/realm.mjs';
 export async function readSessions(env, session) {
     const now = Date.now();
     const [sessions, apps, browsers] = await Promise.all([
-        env.DB.prepare('SELECT sid,method,auth_time,last_seen,device,location FROM sessions WHERE user_id=? AND expires_at>? ORDER BY auth_time DESC LIMIT 50').bind(session.user_id, now).all(),
+        env.DB.prepare('SELECT sid,method,auth_time,last_seen,expires_at,device,location FROM sessions WHERE user_id=? AND expires_at>? ORDER BY auth_time DESC LIMIT 50').bind(session.user_id, now).all(),
         env.DB.prepare(`SELECT a.client_id,c.branding,c.initiate_login_uri AS href,max(a.created) AS signed_in
             FROM app_sessions a JOIN clients c ON c.id=a.client_id
             WHERE a.user_id=? AND c.realm_id=? GROUP BY a.client_id ORDER BY signed_in DESC LIMIT 50`).bind(session.user_id, realmId(env)).all(),

@@ -123,44 +123,6 @@ export function accountSmoke(open) {
         assert.deepEqual(writes, []);
     });
 
-    test('a held sign-out still reaches the server when the page is left before it commits', async t => {
-        const { page, server } = await open(t);
-        const db = server.env.DB.db, user = db.prepare('SELECT * FROM users').get();
-        const { session } = await issueSession(server.env, user, 'email');
-        db.prepare('UPDATE sessions SET device=? WHERE sid=?').run('Firefox on Mac', session.sid);
-        // Record how each account POST was sent: a commit on pagehide only arrives if fetch is told to keep it alive.
-        // Playwright does not report a request the old document sends while it unloads, so the page records it.
-        await page.evaluate(() => {
-            const fetch = window.fetch;
-            window.fetch = (input, init = {}) => {
-                if (init.method === 'POST') {
-                    const sent = JSON.parse(sessionStorage.getItem('im-sent') ?? '[]');
-                    sent.push({ url: new URL(String(input), location.href).pathname, keepalive: init.keepalive === true });
-                    sessionStorage.setItem('im-sent', JSON.stringify(sent));
-                }
-                return fetch(input, init);
-            };
-        });
-        const posts = postsTo(page, '/v1/account/sessions');
-        await page.locator('.fd-sidebar').getByRole('link', { name: 'Sessions', exact: true }).click();
-        const firefox = page.getByRole('list', { name: 'Signed-in sessions' }).getByRole('listitem').filter({ hasText: 'Firefox on Mac' });
-        await firefox.locator('.fd-list-desc').getByText(/Signed in .+ · Active /).waitFor();
-        assert.equal(await firefox.locator('.fd-list-meta').count(), 0);
-        await openAction(firefox, 'More actions for Firefox on Mac', 'Sign out Firefox on Mac');
-        await page.locator('.fd-toast[data-front][data-held][data-state="open"]').getByRole('button', { name: 'Undo', exact: true }).waitFor();
-        assert.equal(posts.length, 0, 'Nothing is sent while the action is held');
-        assert.ok(db.prepare('SELECT 1 FROM sessions WHERE sid=?').get(session.sid));
-        // Leave the page well inside the 5 seconds: Fire commits the held action on pagehide.
-        await page.goto(server.origin + '/account/apps');
-        for (let tries = 0; db.prepare('SELECT 1 FROM sessions WHERE sid=?').get(session.sid) && tries < 50; tries++) {
-            await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        assert.equal(db.prepare('SELECT 1 FROM sessions WHERE sid=?').get(session.sid), undefined, 'The session is signed out on the server');
-        const sent = JSON.parse(await page.evaluate(() => sessionStorage.getItem('im-sent')) ?? '[]');
-        assert.deepEqual(sent.filter(request => request.url.endsWith('/v1/account/sessions')),
-            [{ url: '/v1/account/sessions', keepalive: true }]);
-    });
-
     test('phone Sessions shows browsers and Agents separates editable connections from history', async t => {
         const { page, server } = await open(t, { width: 375 });
         const db = server.env.DB.db, user = db.prepare('SELECT * FROM users').get(), now = Date.now();
@@ -185,28 +147,21 @@ export function accountSmoke(open) {
             .run(crypto.randomUUID(), user.id, now, now, now - 1);
         const nav = page.locator('.fd-tabbar');
         await nav.getByRole('link', { name: 'Sessions', exact: true }).click();
-        const current = page.locator('.fd-list-row').filter({ hasText: 'This browser' });
-        await current.locator('.fd-list-body .fd-badge').waitFor();
-        assert.equal(await current.locator('.fd-list-trail, .fd-disclosure').count(), 0);
-        assert.equal(await nav.getByRole('link', { name: 'Sessions', exact: true }).getAttribute('aria-current'), 'page');
         await page.getByRole('heading', { name: 'Signed-in sessions', exact: true }).waitFor();
+        assert.equal(await nav.getByRole('link', { name: 'Sessions', exact: true }).getAttribute('aria-current'), 'page');
         await page.getByRole('heading', { name: 'Apps', exact: true }).waitFor();
         const sessions = postsTo(page, '/v1/account/sessions');
-        const firefox = page.getByRole('list', { name: 'Signed-in sessions' }).getByRole('listitem').filter({ hasText: 'Firefox on Mac' });
+        const table = page.getByRole('table', { name: 'Signed-in sessions', exact: true });
+        const firefox = table.locator('tbody tr:not(.fd-table-detail)').filter({ has: page.getByText('Firefox on Mac', { exact: true }) });
         const otherSessions = page.getByRole('button', { name: 'Sign out other sessions', exact: true });
         await otherSessions.click();
         await undoHold(page, firefox, otherSessions, sessions);
-        const signOutOne = () => openAction(firefox, 'More actions for Firefox on Mac', 'Sign out Firefox on Mac');
-        await undoHold(page, firefox, await signOutOne(), sessions);
-        await signOutOne();
-        await finishHold(page);
-        await page.getByText('Session signed out', { exact: true }).waitFor();
-        await firefox.waitFor({ state: 'detached' });
-        assert.equal(sessions.length, 1);
         await otherSessions.click();
         await finishHold(page);
         await page.getByText('Signed out of other sessions', { exact: true }).waitFor();
-        assert.equal(sessions[1].sid, 'others');
+        await firefox.waitFor({ state: 'detached' });
+        assert.equal(await table.locator('tbody tr').count(), 1);
+        assert.deepEqual(sessions, [{ sid: 'others' }]);
         // At 375px the toast stack sits over the next card's row actions until it times out or is dismissed.
         await dismissToasts(page);
 

@@ -17,10 +17,10 @@ export function pageHead(title: string, description = '', back: OptionalMarkup =
   </section>`;
 }
 
-export function card(title: string, content: TemplateResult, description?: string) {
+export function card(title: string, content: TemplateResult, description?: string, titleId?: string) {
   return html`<section class="fd-card">
     <div class="fd-card-head"><div class="fd-card-heading">
-      <h2 class="fd-title">${title}</h2>
+      <h2 class="fd-title" id=${titleId ?? nothing}>${title}</h2>
       ${description ? html`<p class="fd-card-desc">${description}</p>` : nothing}
     </div></div>
     ${content}

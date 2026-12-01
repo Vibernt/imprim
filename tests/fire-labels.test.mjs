@@ -20,6 +20,9 @@ test('the page dictionary covers every Fire label in all shipped languages and k
             .map(([key, id]) => [key, locale === 'en' ? id : catalogues.get(locale)[id]]));
         const labels = readLabels(locale);
         assert.deepEqual(labels, expected, locale);
+        const keys = Object.keys(labels);
+        const newTab = keys.indexOf('link.new-tab');
+        assert.deepEqual(keys.slice(newTab - 1, newTab + 2), ['menu.title', 'link.new-tab', 'theme.switch']);
         assert.match(labels['secret.show'], /\{noun\}/);
     }
 });

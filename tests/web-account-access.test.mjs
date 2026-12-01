@@ -17,6 +17,9 @@ test('only the owner can see or end a session, app session or remembered browser
     const w = await world(t), owner = await accountSession(w), stranger = await accountSession(w, 'other@example.com');
     const extra = await accountSession(w), last = await accountSession(w), db = w.env.DB.db;
     const device = 'a'.repeat(64), expired = 'b'.repeat(64), now = Date.now();
+    const expiryBySid = new Map([owner, extra, last].map(({ session }, index) => [session.sid, now + (index + 1) * 60000]));
+    const setExpiry = db.prepare('UPDATE sessions SET expires_at=? WHERE sid=?');
+    for (const [sid, expiresAt] of expiryBySid) setExpiry.run(expiresAt, sid);
     const insert = db.prepare('INSERT INTO trusted_devices(hash,user_id,client_id,name,created,last_used,expires_at) VALUES(?,?,?,?,?,?,?)');
     insert.run(device, owner.user.id, 'app', 'Browser to forget', now, now, now + 60000);
     insert.run(expired, owner.user.id, 'app', 'Expired browser', now - 60000, now, now - 1);
@@ -27,11 +30,12 @@ test('only the owner can see or end a session, app session or remembered browser
         return response.json();
     };
     const access = await list(owner.cookie);
+    assert.deepEqual(new Map(access.sessions.map(({ sid, expires_at }) => [sid, expires_at])), expiryBySid);
     assert.equal(access.sessions.find(session => session.current).sid, owner.session.sid);
     assert.deepEqual(access.apps.map(app => app.client_id), ['app']);
     assert.deepEqual(access.browsers.map(browser => browser.hash), [device]);
     const other = await list(stranger.cookie);
-    assert.deepEqual(other.sessions.map(session => session.sid), [stranger.session.sid]);
+    assert.deepEqual(other.sessions.map(({ sid, expires_at }) => [sid, expires_at]), [[stranger.session.sid, stranger.session.expires_at]]);
     assert.deepEqual(other.apps, []);
     assert.deepEqual(other.browsers, []);
     await problem(await change(w, 'sessions', { sid: extra.session.sid }, stranger.cookie), 404, 'not_found');

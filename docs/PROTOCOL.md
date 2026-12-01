@@ -41,7 +41,7 @@ apps can opt in to membership and base roles managed by Imprim. Users imported w
 | `POST /account/{profile,sessions,apps,devices,email,email/confirm,delete,password,mfa,revoke}` | Account changes; same Origin and CSRF. |
 | `POST /account/passkeys/{options,register,remove}` | Passkey registration and removal. In the hosted setup, `POST /account/mfa` with `action=rename-passkey` saves the new passkey's name with session CSRF, Origin and recent MFA. |
 | `GET /v1/account/apps` | `{apps:[{id,name,summary,mark,href,last_signed_in}]}` for the signed-in person. These are the same live admissions with registered sign-in addresses as the hosted personal list (up to 12 in this realm). `summary`, `mark` and `last_signed_in` can be null. |
-| `GET /v1/account/sessions` | Current sessions, remembered browsers and app sessions. Each app session includes a nullable `href` for its registered sign-in address. |
+| `GET /v1/account/sessions` | Current sessions, remembered browsers and app sessions. Each identity session includes `expires_at` in Unix milliseconds. Each app session includes a nullable `href` for its registered sign-in address. |
 | `POST /v1/account/apps` | JSON `{client_id}` signs the person out of that app, without clearing its last-sign-in time. |
 | `POST /v1/account/passkeys/rename` | JSON `{id,name}` names a passkey owned by this person in this realm, with recent MFA. Returns `{}`. |
 | `GET /assets/local.css`, `/assets/sign-in.js`, `/assets/passkey.js` | Imprim's stopgap CSS (empty unless Fire lacks something; pages link it only when it has rules, with a hash of its content as `?v=`) and its two page scripts; one-hour cache. |
@@ -200,7 +200,7 @@ the account opens from an app's sign-in, with that sign-in's [next step](#next-s
   ten minutes. An address another account in the realm holds gets no email, and the answer is the same. A person
   can start five changes an hour.
 - **Security:** the password, factors and remembered browsers.
-- **Sessions:** identity sessions show device, place and last use. Signing one or all others out sends back-channel
+- **Sessions:** identity sessions show device, place, last use and expiry. Signing one or all others out sends back-channel
   logout.
 - **Apps:** sign out of one app (back-channel logout).
 - **Connected agents:** name or revoke a connection.

@@ -55,8 +55,8 @@ export function specimen(brand: Branding, realmName: string) {
       </article></div>
     </div>
     <div class="fd-row" data-wrap data-gap="3">
-      <a class="fd-link" href="/admin/branding/preview" target="_blank" rel="noopener">${icon('external-link')} Open saved sign-in page</a>
-      <a class="fd-link" href="/admin/branding/email-preview" target="_blank" rel="noopener">${icon('mail')} Open sample email</a>
+      <a class="fd-link" href="/admin/branding/preview" target="_blank" rel="noopener">Open saved sign-in page${icon('arrow-up-right')}</a>
+      <a class="fd-link" href="/admin/branding/email-preview" target="_blank" rel="noopener">Open sample email${icon('arrow-up-right')}</a>
     </div>
   `);
 }

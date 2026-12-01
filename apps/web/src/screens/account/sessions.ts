@@ -8,19 +8,23 @@ import { connectionRow } from './connection-row';
 import type { LoadingPreset } from '../loading';
 import { HeldRows } from '../held';
 import { menuTrigger } from '../row-menu';
+import { RowConfirmations } from '../row-confirmations';
+import { sessionsTable, type Session } from './sessions-table';
 
 interface Access {
-  sessions: { sid: string; method: string; auth_time: number; last_seen: number | null; device: string; location: string | null; current: boolean }[];
+  sessions: Session[];
   apps: { client_id: string; name: string; signed_in: number; href: string | null }[];
   browsers: { hash: string; name: string; expires_at: number }[];
 }
 
-const method = (name: string) => ({ email: t('an email link'), password: t('a password'), passkey: t('a passkey'), github: 'GitHub', google: 'Google' })[name] ?? name;
+const sessionsTitleId = 'im-signed-in-sessions';
 const notices = () => ({ others: t('Signed out of other sessions'), session: t('Session signed out'), app: t('Signed out of the app'), browser: t('Browser forgotten') });
 
 class ScreenSessions extends AccountScreen<Access> {
-  protected readonly skeleton: readonly LoadingPreset[] = [{ name: 'list', options: { rows: 4 } }];
+  protected readonly skeleton: readonly LoadingPreset[] = [{ name: 'table', options: { rows: 4, cols: 5 } }];
   private readonly holds = new HeldRows(() => this.requestUpdate());
+  private readonly confirmation = new RowConfirmations(this, () => t('The request could not be completed.'));
+  private readonly signedOut = new Set<string>();
   protected override async read() {
     const data = await api<Access>('/v1/account/sessions');
     if (this.isConnected) {
@@ -49,33 +53,36 @@ class ScreenSessions extends AccountScreen<Access> {
     });
   }
 
+  private signOutQuestion = (session: Session, id: string) => this.confirmation.view({
+    id, table: true,
+    text: t('Sign out {device}? You’ll need to sign in again to use your account there.', { device: session.device }),
+    cancelLabel: t('Cancel'),
+    action: t('Sign out device'),
+    request: () => post('sessions', { sid: session.sid }),
+    done: () => {
+      this.signedOut.add(session.sid);
+      this.requestUpdate();
+      success(t('Session signed out'));
+    },
+  });
+
+  private signOutOthers = () => {
+    this.confirmation.clear();
+    this.end('others', t('Signing out other sessions'), 'sessions', { sid: 'others' }, t('Signed out of other sessions'), 'im-sign-out-others');
+  };
+
   protected override render() {
     return this.page(t('Sessions'), t('Where you’re signed in.'), ({ sessions, apps, browsers }) => {
       const bulkHeld = this.holds.has('others');
-      const sessionHeld = sessions.some(session => this.holds.has(`session-${session.sid}`));
       return html`
       ${card(t('Signed-in sessions'), html`
-        ${list(t('Signed-in sessions'), sessions, s => s.sid, s => {
-          const id = `session-${s.sid}`;
-          return connectionRow({
-            id, title: s.device, busy: (bulkHeld && !s.current) || this.holds.has(id),
-            description: [
-              s.location,
-              t('Signed in {time} with {method}', { time: when(s.auth_time * 1000), method: method(s.method) }),
-              t('Active {time}', { time: when(s.last_seen) }),
-            ].filter(Boolean).join(' · '),
-            badge: s.current ? t('This browser') : undefined, badgeTone: 'success',
-            actions: s.current ? [] : [{
-              label: t('Sign out'), name: t('Sign out {device}', { device: s.device }), danger: true,
-              run: () => this.end(id, t('Signing out {device}', { device: s.device }), 'sessions', { sid: s.sid }, t('Session signed out')),
-            }],
-          });
-        })}
-        ${sessions.length > 1 ? setting(t('Other sessions'), '', html`
+        ${sessionsTable(sessions, { titleId: sessionsTitleId, signedOut: this.signedOut, bulkHeld,
+          pending: this.confirmation.pending, question: this.signOutQuestion })}
+        ${sessions.some(session => !session.current && !this.signedOut.has(session.sid)) ? setting(t('Other sessions'), '', html`
           <button class="fd-btn" data-variant="outline" type="button" id="im-sign-out-others"
-            ?disabled=${bulkHeld || sessionHeld}
-            @click=${() => this.end('others', t('Signing out other sessions'), 'sessions', { sid: 'others' }, t('Signed out of other sessions'), 'im-sign-out-others')}>${t('Sign out other sessions')}</button>`) : nothing}
-      `, t('Browsers signed in to your account.'))}
+            ?disabled=${bulkHeld || this.confirmation.pending}
+            @click=${this.signOutOthers}>${t('Sign out other sessions')}</button>`) : nothing}
+      `, t('Browsers signed in to your account.'), sessionsTitleId)}
       ${card(t('Apps'), apps.length ? list(t('Apps'), apps, a => a.client_id, a => {
         const id = `app-${a.client_id}`;
         const signOut = () => this.end(id, t('Signing out of {name}', { name: a.name }), 'apps', { client_id: a.client_id }, t('Signed out of the app'));

@@ -3,6 +3,22 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-01
+
+No migration. The account app, the console and Fire.
+
+- **Fire 0.15.0.** Imprim moves from Fire 0.14.1 to 0.15.0. Disabled buttons keep a visible edge and a readable
+  label, in dark too; icons in inline links sit in the line of text; stacked tables label rows that Lit renders after
+  load; an empty state placed in a queue fills it. Links that open a new tab now tell screen readers so, in every
+  supported language (Fire's new `link.new-tab` label).
+- **Sessions follows Fire's Devices and sessions screen.** The account Sessions page lists signed-in sessions in a
+  table that stacks on a phone: device and how it signed in, where, last active and when the session ends.
+  Signing out one session is confirmed in its row ("Sign out device"), and the row stays, marked "Signed out", until
+  the page is next loaded. Signing out every other session still waits a few seconds with Undo. `GET
+  /v1/account/sessions` now returns each session's `expires_at`.
+- **Branding's preview links** put their icon after the text, as Fire's inline links do.
+- The 2026-11-30.1 section of this changelog lost its heading in the last release; it is back.
+
 ## 2026-11-30.2
 
 No migration. Emails only.
@@ -12,6 +28,8 @@ No migration. Emails only.
   broken image (the `Content-ID`, disposition and type were right). The logo now goes as bytes and arrives as a
   base64 part; a live test sent the same PNG both ways and only the bytes rendered. The branding page's sample email
   encodes the bytes for its `data:` preview as before.
+
+## 2026-11-30.1
 
 No migration. The admin console only.
 

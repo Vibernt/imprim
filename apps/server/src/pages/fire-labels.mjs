@@ -34,6 +34,7 @@ export function fireLabelScript(env) {
         'menu.open': t(env, 'Open menu'),
         'menu.close': t(env, 'Close menu'),
         'menu.title': t(env, 'Menu'),
+        'link.new-tab': t(env, '(opens in a new tab)'),
         'theme.switch': t(env, 'Theme: {theme}. Switch to {next}'),
         'theme.light': t(env, 'Light'),
         'theme.dark': t(env, 'Dark'),

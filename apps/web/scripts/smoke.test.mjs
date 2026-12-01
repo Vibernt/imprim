@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import { machineClientSmoke } from './smoke-machine-clients.mjs';
 import { loadingSmoke } from './smoke-loading.mjs';
 import { accountSmoke } from './smoke-account.mjs';
+import { sessionsSmoke } from './smoke-sessions.mjs';
 import { accountWorkspacesSmoke } from './smoke-account-workspaces.mjs';
 import { securityActionsSmoke } from './smoke-security-actions.mjs';
 import { heldSmoke } from './smoke-held.mjs';
@@ -110,6 +111,7 @@ test('Profile writes through the Worker, uses its catalogue, and confirms email 
 
 loadingSmoke(open);
 accountSmoke(open);
+sessionsSmoke(open);
 securityActionsSmoke(open);
 heldSmoke(open);
 accountDirectorySmoke(open);

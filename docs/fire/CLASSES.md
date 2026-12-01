@@ -1,6 +1,6 @@
 # Fire: every class
 
-Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.14.1). Do not edit: change the CSS or the
+Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.15.0). Do not edit: change the CSS or the
 catalogue and run the build. `VOCABULARY.md` beside this file explains the parts in prose; this file is the complete list.
 
 For each component: its root class, its part classes, the attributes it reads with their values (on the root, then per
@@ -665,8 +665,8 @@ one-line markup of the required structure.
 ### File upload (`file-upload`, component)
 
 - Root: `fd-dropzone`, shown at `docs/forms.html#dropzone`
-- Parts: `fd-dropzone-actions`, `fd-dropzone-hint`, `fd-dropzone-icon` (child of `fd-dropzone`), `fd-dropzone-preview`, `fd-dropzone-text` (child of `fd-dropzone`), `fd-dropzone-title`, `fd-file`, `fd-file-actions` (child of `fd-file`), `fd-file-bar`, `fd-file-icon`, `fd-file-main`, `fd-file-meta`, `fd-file-name`, `fd-file-size`, `fd-file-status`, `fd-filelist`
-- On the root: `data-fd-file-clear`, `data-layout="inline|logo"`
+- Parts: `fd-dropzone-actions`, `fd-dropzone-hint`, `fd-dropzone-icon` (child of `fd-dropzone`), `fd-dropzone-preview`, `fd-dropzone-text` (child of `fd-dropzone`), `fd-dropzone-title`, `fd-file`, `fd-file-actions` (child of `fd-file`), `fd-file-bar`, `fd-file-icon`, `fd-file-main`, `fd-file-meta`, `fd-file-name`, `fd-file-path`, `fd-file-size`, `fd-file-status`, `fd-filelist`
+- On the root: `data-fd-file-clear`, `data-folder`, `data-layout="inline|logo"`
 - State, set by Fire: `data-state="done|dragover|error|paused|uploading"`
 - Events: `fd:change`, `fd:files`
 
@@ -1070,7 +1070,7 @@ one-line markup of the required structure.
 
 - Root: `fd-meter`, shown at `docs/data.html#meters`
 - Parts: `fd-meter-figure`, `fd-meter-fill`, `fd-meter-foot`, `fd-meter-head`, `fd-meter-label`, `fd-meter-legend`, `fd-meter-legend-value`, `fd-meter-seg`, `fd-meter-track` (child of `fd-meter`)
-- On the root: `data-level="danger|warning"`, `data-series="1|2|3|4|5|6"`, `data-size="lg|sm"`, `data-tone="accent|danger|neutral|success|warning"`, `data-variant="inline|segmented"`
+- On the root: `data-level="danger|warning"`, `data-series="1|2|3|4|5|6"`, `data-size="lg|sm"`, `data-tone="accent|danger|neutral|success|warning"`, `data-value-text="*"`, `data-variant="inline|segmented"`
 
 ### Pipeline (`pipeline`, component)
 
@@ -1339,7 +1339,7 @@ one-line markup of the required structure.
 
 - Root: `fd-site-pricing`, shown at `docs/site-sections.html#pricing`
 - Parts: `fd-site-pricing-action` (child of `fd-site-pricing-plan`), `fd-site-pricing-amount`, `fd-site-pricing-includes`, `fd-site-pricing-name`, `fd-site-pricing-per`, `fd-site-pricing-period`, `fd-site-pricing-plan`, `fd-site-pricing-plans` (inside `fd-site-pricing`), `fd-site-pricing-price`, `fd-site-pricing-summary` (child of `fd-site-pricing-plan`)
-- On the root: `data-layout="columns|rows|single"`, `data-period="*"`
+- On the root: `data-layout="columns|rows|single|table"`, `data-period="*"`
 - On `fd-site-pricing-plan`: `data-featured`
 - Events: `fd:change`
 
@@ -1426,4 +1426,4 @@ Parts with no class of their own: functions a page calls.
 - `theme-record`: Theme record, shown at `docs/tweaks.html#records`
 - `transitions`: Page transitions, shown at `docs/transitions.html#demo`
 
-188 components, patterns, layouts and sections; 1678 classes.
+188 components, patterns, layouts and sections; 1679 classes.
