@@ -3,6 +3,14 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-01.1
+
+No migration. Fire only.
+
+- **Fire 0.15.1.** A row confirmation in a table wider than the screen (the console's tables on a phone) keeps its
+  question and both buttons in view while the table scrolls sideways. Nothing to change in Imprim's markup: the one
+  cell it hides on a phone, a client's id, already shows in the row's title.
+
 ## 2026-12-01
 
 No migration. The account app, the console and Fire.
