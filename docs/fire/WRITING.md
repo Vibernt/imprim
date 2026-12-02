@@ -132,6 +132,24 @@ Say what will appear and how to make it appear. Do not apologise, do not say "Oo
 ### Loading and progress
 Name what is happening, in the present tense, with the object: "Searching the web", "Reading 4 pages", "Parsing page 3 of 12". Bare "Loading…" is for when you truly do not know. Where the wait has a length, say it: "About 20 seconds left".
 
+### Uploads
+
+- **Size.** Use binary units as in `fd-file-size` (1 KB = 1,024 B, 1 MB = 1,024 KB). Show whole bytes below 1 KB. In KB and MB, show one decimal below 10 and none from 10, as in “2.4 MB” and “24 MB”.
+- **Speed.** Show a steady rate in KB/s or MB/s with one decimal, as in “2.4 MB/s”. Leave it out while the rate varies.
+- **Time left.** Show it once the estimate is known. Use whole seconds under a minute (“About 45 seconds left”), whole minutes from a minute (“About 3 min left”), and hours with one decimal from an hour (“About 1.5 h left”).
+- **Finished.** Say “Uploaded”.
+
+When an upload stops, give the cause and what happens next in two short sentences.
+
+| Cause | Status |
+|---|---|
+| Connection lost | “Offline at 18%. Resumes when you're back online.” |
+| File too large | “Larger than 50 MB. Choose a smaller file.” |
+| Wrong type | “Can't upload .txt files. Choose a video or an image.” |
+| Server refused | “The server didn't accept it. Try again.” |
+| Cancelled by the person | — |
+| Storage full | “Storage is full. Delete files, or ask an owner for more space.” |
+
 ### Success
 Say what is now true, and nothing else. "Key created", "Copied", "Invite sent to dana@quarry.dev". Drop "successfully": if it had failed, you would be showing an error.
 

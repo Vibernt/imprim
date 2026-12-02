@@ -3,6 +3,15 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-02
+
+No migration. Fire only.
+
+- **Fire 0.16.0.** Imprim moves from Fire 0.15.1 to 0.16.0. Fire adds a folder tree, a video player, citation
+  times, a static docs page and a "changed" state for decisions; Imprim's screens use none of them yet, so nothing
+  in its markup changes. Fire's new labels for decisions, the video player and citation times are translated in
+  every supported language, so they read correctly if a screen adopts them.
+
 ## 2026-12-01.1
 
 No migration. Fire only.

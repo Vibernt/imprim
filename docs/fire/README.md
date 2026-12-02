@@ -1,7 +1,7 @@
 # Fire in Imprim
 
-Every Imprim page uses **Fire v0.15.1** (commit `6999410`), MIT, from the pinned package
-`"fire-design": "github:vidhatanand/firedesign#v0.15.1"` (root and `apps/web` `package.json`).
+Every Imprim page uses **Fire v0.16.0** (commit `77670bc`), MIT, from the pinned package
+`"fire-design": "github:vidhatanand/firedesign#v0.16.0"` (root and `apps/web` `package.json`).
 `scripts/build-fire.mjs` copies its CSS, ES modules and other static assets into `apps/server/public/fire/`,
 the generated directory served by Workers Static Assets. The package includes SIL OFL notices for the fonts
 and the ISC notice for the Lucide icons.
@@ -49,6 +49,7 @@ and check the upgrade. Review the sign-in, account and console pages in light an
 
 | Fire | In Imprim since | What changed for Imprim |
 |---|---|---|
+| 0.16.0 | 2026-12-02 | Fire added `fd-tree`, `fd-player`, `fd-source-time`, a static docs page and the decision's "changed" state. Imprim uses none yet; it translates their new labels (`decision.*`, `player.*`, `sources.play-from`). Nothing else to change. |
 | 0.15.1 | 2026-12-01 | Row confirmations stay in view in tables that scroll sideways; a cell marked `data-stack="hide"` disappears when the table stacks (Imprim hides only the client id, which its title cell repeats); doc frames grow to fit. Nothing to change in Imprim. |
 | 0.15.0 | 2026-12-01 | Disabled buttons, inline link icons, stacked tables rendered after load and queue empty states are fixed in Fire. Imprim translates the new `link.new-tab` label, puts Branding's link icons after the text, and rebuilds the account Sessions card on Fire's new Devices and sessions screen (`templates/sessions.html`) with sign-out confirmed in the row. |
 | 0.14.1 | 2026-11-28 | The logo field previews the chosen file as a `data:` URL, so it works under Imprim's `img-src 'self' data:`. Branding's logo uploads now use Fire's logo field. |

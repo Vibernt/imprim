@@ -1,6 +1,6 @@
 # Fire: every class
 
-Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.15.1). Do not edit: change the CSS or the
+Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.16.0). Do not edit: change the CSS or the
 catalogue and run the build. `VOCABULARY.md` beside this file explains the parts in prose; this file is the complete list.
 
 For each component: its root class, its part classes, the attributes it reads with their values (on the root, then per
@@ -63,6 +63,7 @@ one-line markup of the required structure.
 - Root: `fd-decision`, shown at `docs/decisions.html#brief`
 - Parts: `fd-decision-actions`, `fd-decision-detail`, `fd-decision-facts`, `fd-decision-head`, `fd-decision-heading`, `fd-decision-label`, `fd-decision-lead`, `fd-decision-meta`, `fd-decision-outcome`, `fd-decision-outcome-title`, `fd-decision-part`, `fd-decision-parts`, `fd-decision-quote`, `fd-decision-title`
 - On `fd-decision-outcome`: `data-icon="*"`, `data-tone="accent|danger|info|neutral|success|violet|warning"`
+- State, set by Fire: `data-state="changed|expired"`
 
 ### Decision queue (`queue`, pattern)
 
@@ -126,6 +127,16 @@ one-line markup of the required structure.
 - Root: `fd-plan`, shown at `docs/content.html#plan`
 - Parts: `fd-plan-actions`, `fd-plan-allowance`, `fd-plan-amount`, `fd-plan-cta`, `fd-plan-grid`, `fd-plan-head`, `fd-plan-info`, `fd-plan-name`, `fd-plan-per`, `fd-plan-pitch`, `fd-plan-price`
 - On the root: `data-current`, `data-recommended`, `data-variant="row"`
+
+### Player (`player`, component)
+
+- Root: `fd-player`, shown at `docs/content.html#player`
+- Parts: `fd-player-mark` (child of `fd-player-stage`, needs `aria-hidden="true"`), `fd-player-media` (required, on `<video>`, child of `fd-player-stage`, needs `controls`, needs `playsinline`), `fd-player-stage` (required, child of `fd-player`), `fd-player-tools` (child of `fd-player`), `fd-player-veil` (child of `fd-player-stage`), `fd-player-wait`
+- Write: `<div class="fd-player" data-fd-player><div class="fd-player-stage"><video class="fd-player-media" controls playsinline></video></div></div>`
+- On the root: `data-code="*"`, `data-fd-player`, `data-kind="live|video"`, `data-mark-every="*"`
+- On `fd-player-stage`: `data-ratio="photo|square|tall|wide"`
+- State, set by Fire: `data-state="loading|ready|stopped"`
+- Events: `fd:retry`
 
 ### Preview then commit (`preview`, pattern)
 
@@ -265,10 +276,12 @@ one-line markup of the required structure.
 ### Sources (`sources`, component)
 
 - Root: `fd-sources`, shown at `docs/agent.html#sources`
-- Parts: `fd-citation`, `fd-citation-card`, `fd-citation-card-meta`, `fd-citation-card-snippet`, `fd-citation-card-title`, `fd-sources-count`, `fd-sources-domain`, `fd-sources-head`, `fd-sources-item`, `fd-sources-list`, `fd-sources-meta`, `fd-sources-num`, `fd-sources-tile`, `fd-sources-title`
+- Parts: `fd-citation`, `fd-citation-card`, `fd-citation-card-meta`, `fd-citation-card-snippet`, `fd-citation-card-title`, `fd-source-time` (on `<a>`, inside `fd-sources-item`, needs `href`, needs `data-fd-seek`), `fd-sources-count`, `fd-sources-domain`, `fd-sources-head`, `fd-sources-item`, `fd-sources-list`, `fd-sources-meta`, `fd-sources-num`, `fd-sources-tile`, `fd-sources-title`
 - On the root: `data-layout="row"`
 - On `fd-citation-card`: `data-side="bottom"`
+- On `fd-source-time`: `data-fd-seek="*"`
 - On `fd-sources-tile`: `data-tone="info|neutral|success|violet"`
+- State, set by Fire: `data-state="playing"`
 
 ### Suggestions (`suggestions`, component)
 
@@ -472,6 +485,14 @@ one-line markup of the required structure.
 - State, set by Fire: `data-empty`
 - Events: `fd:change`
 
+### Tree (`tree`, component)
+
+- Root: `fd-tree` (on `<nav>`, needs `aria-label`), shown at `docs/navigation.html#tree`
+- Parts: `fd-tree-count` (child of `fd-tree-link`), `fd-tree-icon` (child of `fd-tree-link`), `fd-tree-item` (required, on `<li>`, child of `fd-tree-list`), `fd-tree-link` (on `<a>`, child of `fd-tree-row`, needs `href`), `fd-tree-list` (required, on `<ul>`, child of `fd-tree` or `fd-tree-item`), `fd-tree-name` (child of `fd-tree-link`), `fd-tree-row` (required, on `<div>`, child of `fd-tree-item`), `fd-tree-spacer` (on `<span>`, child of `fd-tree-row`), `fd-tree-toggle` (on `<button>`, child of `fd-tree-row`, needs `aria-controls`, needs `aria-expanded`), `fd-tree-wait` (on `<span>`, child of `fd-tree-row`)
+- On `fd-tree-item`: `data-loading`
+- On `fd-tree-link`: `data-drop="over|ready"`
+- Events: `fd:close`, `fd:open`
+
 ## Charts
 
 ### Bars (`bars`, component)
@@ -537,7 +558,7 @@ one-line markup of the required structure.
 
 - Root: `fd-btn`, shown at `docs/buttons.html#variants`
 - Parts: `fd-btn-group`, `fd-btn-swap`, `fd-btn-text`
-- On the root: `data-action="*"`, `data-block`, `data-fd-chat-expand`, `data-icon-only`, `data-size="lg|md|sm|xl|xs"`, `data-state="match.|mismatch|partial"`, `data-variant="accent-soft|danger|danger-soft|ghost|inverse|outline|primary|secondary"`
+- On the root: `data-action="*"`, `data-block`, `data-fd-chat-expand`, `data-fd-player-retry`, `data-icon-only`, `data-size="lg|md|sm|xl|xs"`, `data-state="match.|mismatch|partial"`, `data-variant="accent-soft|danger|danger-soft|ghost|inverse|outline|primary|secondary"`
 - On `fd-btn-text`: `data-tone="accent"`
 
 ### Fab (`fab`, component)
@@ -1426,4 +1447,4 @@ Parts with no class of their own: functions a page calls.
 - `theme-record`: Theme record, shown at `docs/tweaks.html#records`
 - `transitions`: Page transitions, shown at `docs/transitions.html#demo`
 
-188 components, patterns, layouts and sections; 1679 classes.
+190 components, patterns, layouts and sections; 1698 classes.
