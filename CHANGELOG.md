@@ -3,6 +3,22 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-03.2
+
+No migration.
+
+- **Sign-out reaches every app after a fresh sign-in** ([#3](https://github.com/Vibernt/imprim/issues/3)). When an app
+  forced a fresh sign-in (`prompt=login`, a lapsed `max_age`, or a method it does not accept), Imprim started a second
+  session and lost track of the first. "Sign out" then told only the apps of the second, and the others stayed signed
+  in. A fresh sign-in by the same person in the same browser now continues the session: the `sid` that apps hold stays,
+  with new cookies, a new `auth_time` and the new sign-in's own method, second step and administrator scope. An app's
+  logout link with its earlier ID token works again too. A refused sign-in changes nothing, and a different person
+  still gets a session of their own.
+- **Associations are renewed.** Back-channel logout finds an app for 30 days after its last token exchange, not its
+  first. An ID token used as an actor token for workspace calls is accepted for 30 days from its issue.
+- Sessions left behind before this release cannot be linked. They expire within 30 days, or end with "Sign out other
+  sessions" on the account's Sessions page.
+
 ## 2026-12-03.1
 
 No migration. The admin console's sign-in only.

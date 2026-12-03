@@ -4,7 +4,8 @@ import { audit } from '../services/audit.mjs';
 import { noAccountPage } from '../pages/signup.mjs';
 import { inspectProviderIdentity, signInProviderIdentity } from './provider-identity.mjs';
 import { completeProviderSignup } from './provider-signup.mjs';
-import { getSession, issueSession } from './session.mjs';
+import { issueSession, readSessionCookie } from './session.mjs';
+import { continueSession } from './session-continuation.mjs';
 import { liveSignupEnabled, requireLiveSignup } from './signup-policy.mjs';
 import { reportSignInRefusal, signInRefusal } from './sign-in-refusals.mjs';
 import { notInvitedPage, platformAddressPage } from '../pages/sign-in-refusal.mjs';
@@ -36,6 +37,7 @@ export async function completeProviderCallback(request, env, state, profile, cle
     // Admission policy can accept an email even when no account exists yet. A sign-up start
     // must still prove that mailbox before creating a new user.
     const needsMailbox = signup && identity.proof === 'provider' && !matching;
+    const previous = await readSessionCookie(request, env);
     let user;
     if (needsMailbox || (!allowed && !join)) {
         if (signup) {
@@ -57,12 +59,13 @@ export async function completeProviderCallback(request, env, state, profile, cle
         }
     } else {
         requireAuthorizationAccount(row, linked?.id ?? matching?.id);
-        const session = await getSession(request, env, { touch: false });
-        if (identity.needsLink && session?.user_id !== matching.id) await reportSignInRefusal(env, 'account_unavailable', identity.email);
-        user = await signInProviderIdentity(env, client, method, profile, identity, session);
+        if (identity.needsLink && previous?.user_id !== matching.id) await reportSignInRefusal(env, 'account_unavailable', identity.email);
+        user = await signInProviderIdentity(env, client, method, profile, identity, previous);
     }
 
     const signed = await issueSession(env, user, method, profile.hd);
     await audit(env, 'sign_in', user.id, { method });
-    return completeAuthorization(env, request, row.id, signed.session, [...signed.cookies, clearCookie]);
+    const response = await completeAuthorization(env, request, row.id, signed.session, [...signed.cookies, clearCookie]);
+    await continueSession(env, previous, signed.session);
+    return response;
 }

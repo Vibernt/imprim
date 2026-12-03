@@ -75,8 +75,10 @@ export async function token(request, env, ctx) {
             AND NOT EXISTS(SELECT 1 FROM consumed_codes WHERE hash=? AND replayed=1)`)
             .bind(accessHash, client.id, code.scope, now + 600000, session.hash, Date.now(), ...admission.args, hash),
         env.DB.prepare('UPDATE consumed_codes SET access_hash=? WHERE hash=? AND EXISTS(SELECT 1 FROM access_tokens WHERE hash=?)').bind(accessHash, hash, accessHash),
-        env.DB.prepare(`INSERT OR IGNORE INTO app_sessions(client_id,user_id,sid,created)
-            SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM access_tokens WHERE hash=?)`)
+        // A sid can outlive one 30-day association, so every sign-in the app completes renews it for sign-out to find.
+        env.DB.prepare(`INSERT INTO app_sessions(client_id,user_id,sid,created)
+            SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM access_tokens WHERE hash=?)
+            ON CONFLICT(client_id,user_id,sid) DO UPDATE SET created=max(created,excluded.created)`)
             .bind(client.id, session.user_id, session.sid, now, accessHash),
         env.DB.prepare(`UPDATE client_admissions SET last_signed_in=max(coalesce(last_signed_in,0),?)
             WHERE user_id=? AND client_id=? AND EXISTS(SELECT 1 FROM access_tokens WHERE hash=?)`)

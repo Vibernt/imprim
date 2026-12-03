@@ -159,6 +159,10 @@ ID tokens are ES256 unless the app's `id_token_signed_response_alg` is `RS256`; 
 
 ## Sign-in and sessions
 
+A successful fresh sign-in by the same person in the same browser continues the live session in that realm.
+It keeps the `sid` that apps received and issues new session and CSRF cookies, with the fresh sign-in's `auth_time`
+and authentication state. Signing out from that browser reaches apps with unexpired associations under that `sid`.
+
 **Registry providers** (realm config `providers.<id>` of type `oidc`, `microsoft` or `apple`; client method `<id>`).
 - **Flow:** the authorization code flow with PKCE S256, `state`, `nonce` and a browser-bound cookie. The state is
   single-use and provider-scoped.
@@ -400,12 +404,11 @@ renders a confirmation form carrying CSRF; POST checks Origin + double submit an
 The registered URI is checked again at POST. Without a session GET may redirect to the registered URI. An `id_token_hint` must have an ES256 or RS256 signature from this issuer's local ring, the header's `alg` matching its key's, matching issuer/client claims and
 (current browser, if present) subject/sid. An expired hint is accepted only for its still-active browser session. No third-party logout URL is accepted without a registered client. The console and the account pages link to `/logout` with no client; a request that names no client and still carries a return URI or state is refused.
 Human logout captures durable app-session associations and sends signed OIDC back-channel logout through the queue.
-An association expires 30 days after it was created, matching the identity-session lifetime. Token exchange records
-the association once per client, subject and identity-session sid; later exchanges do not extend its expiry. Scheduled
+An association expires 30 days after the app's last token exchange. Token exchange records it once per client, subject
+and identity-session sid, and every later exchange under the same `sid` renews it. Scheduled
 maintenance deletes at most 500 expired associations per run. Block, delete, logout and merge capture only unexpired
 associations, even if maintenance has not removed expired rows yet. Apps must end any session minted from an Imprim
-sign-in within 30 days of that sign-in. An app that needs a longer session must obtain a new sign-in, which creates
-a new association.
+sign-in within 30 days of that sign-in. An app that needs a longer session must obtain a new sign-in, which renews the association.
 The form field is `logout_token`, signed with the app's ID-token algorithm (ES256 unless it chose RS256), header `typ=logout+jwt` and claims `iss`, scalar app `aud`, `sub`, `sid`
 when scoped to one session, integer `iat`, `exp=iat+120`, stable event `jti`, and exactly
 `events:{"http://schemas.openid.net/event/backchannel-logout":{}}`; never `nonce`. One event is sent per affected client.

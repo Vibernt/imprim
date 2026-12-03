@@ -2,7 +2,8 @@
 import { readBody, json, tokenShape, redirect } from '../lib/http.mjs';
 import { sha256 } from '../lib/crypto.mjs';
 import { invariant } from '../lib/errors.mjs';
-import { cookies, BROWSER_COOKIE, assertOrigin, issueSession } from './session.mjs';
+import { cookies, BROWSER_COOKIE, assertOrigin, issueSession, readSessionCookie } from './session.mjs';
+import { continueSession } from './session-continuation.mjs';
 import { requireTurnstile } from './turnstile.mjs';
 import { limitEmail, limitDegradedAddress } from './rate-limit.mjs';
 import { accountUnavailable, admitted, appSignInBarred, ensureUser, normalizeEmail, isAdmin, admitSession, userByEmail } from '../services/admission.mjs';
@@ -99,6 +100,7 @@ export async function verifyMagic(request, env, ctx) {
     } else {
         user = await verifiedUser(env, pending, row, existing);
     }
+    const previous = await readSessionCookie(request, env);
     const signed = await issueSession(env, user, 'email', null, !pending);
     await audit(env, 'sign_in', user.id, { method: 'email', ...(moved ? { email_link_other_browser: true } : {}) });
     // A 'password' link is mailbox proof: record the admission now, so a domain-admitted newcomer stays admitted when
@@ -108,9 +110,9 @@ export async function verifyMagic(request, env, ctx) {
         ? redirect(`${env.ISSUER}/account/password?request_id=${encodeURIComponent(row.request_id)}`, signed.cookies)
         : pending ? await completeAuthorization(env, request, row.request_id, signed.session, signed.cookies)
         : redirect(`${env.ISSUER}/admin`, signed.cookies);
-    if (!browserResponse) return response;
-    const result = json({ redirect: response.headers.get('location') });
-    for (const value of signed.cookies) result.headers.append('set-cookie', value);
+    const result = browserResponse ? json({ redirect: response.headers.get('location') }) : response;
+    if (browserResponse) for (const value of signed.cookies) result.headers.append('set-cookie', value);
+    await continueSession(env, previous, signed.session);
     return result;
 }
 

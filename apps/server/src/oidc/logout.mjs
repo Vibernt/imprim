@@ -56,7 +56,8 @@ export async function logout(request, env, ctx) {
 }
 export async function endIdentitySession(env, ctx, session, extra = []) {
     await env.DB.batch([...extra, ...logoutStatements(env, session.user_id, session.sid),
-        env.DB.prepare('DELETE FROM sessions WHERE hash=?').bind(session.hash),
+        // By sid: a fresh sign-in finishing at the same moment may already have moved it to a new token.
+        env.DB.prepare('DELETE FROM sessions WHERE sid=? AND user_id=?').bind(session.sid, session.user_id),
         env.DB.prepare("INSERT INTO audit(event,actor,detail,created,realm_id) VALUES('sign_out',?,?,?,?)")
             .bind(session.user_id, JSON.stringify({ sid: session.sid }), Date.now(), env.REALM.id)]);
     ctx.waitUntil(flushLogouts(env).catch(() => audit(env, 'logout_dispatch_failed', null, { pending: true })));

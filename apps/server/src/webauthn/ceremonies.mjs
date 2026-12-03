@@ -4,7 +4,8 @@ import { t } from '../i18n/index.mjs';
 import { readBody, json, tokenShape, redirect } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { randomToken, sha256, b64url, from64 } from '../lib/crypto.mjs';
-import { cookies, BROWSER_COOKIE, getSession, requireCsrf, assertOrigin, issueSession, sessionByHash } from '../auth/session.mjs';
+import { cookies, BROWSER_COOKIE, getSession, requireCsrf, assertOrigin, issueSession, readSessionCookie, sessionByHash } from '../auth/session.mjs';
+import { continueSession } from '../auth/session-continuation.mjs';
 import { verifyRegistration, verifyAssertion } from './verify.mjs';
 import { pendingRequest, requireAuthorizationAccount, completeAuthorization } from '../oidc/requests.mjs';
 import { canSignInForWorkspaceJoin } from '../workspaces/join-policy.mjs';
@@ -184,12 +185,14 @@ export async function assertionVerify(request, env, ctx) {
         throw signInRefusal('not_invited', user.email);
     requireAuthorizationAccount(pending.row, user.id);
     await updateCredentialUse(env, credential, result.counter);
+    const previous = await readSessionCookie(request, env);
     const signed = await issueSession(env, user, 'passkey');
     await env.DB.prepare('UPDATE sessions SET mfa_at=?,amr=? WHERE hash=?').bind(Date.now(), JSON.stringify([...amr, 'mfa']), signed.session.hash).run();
     await audit(env, 'sign_in', user.id, { method: 'passkey' });
     const response = await completeAuthorization(env, request, pending.row.id, await sessionByHash(env, signed.session.hash), signed.cookies);
     const result2 = json({ redirect: response.headers.get('location') });
     for (const value of response.headers.getSetCookie()) result2.headers.append('set-cookie', value);
+    await continueSession(env, previous, signed.session);
     return result2;
 }
 export async function removePasskey(request, env, ctx) {

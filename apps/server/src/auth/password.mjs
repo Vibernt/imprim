@@ -2,7 +2,8 @@
 // and the same key derivation runs in every case.
 import { readBody, json, tokenShape } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
-import { cookies, BROWSER_COOKIE, assertOrigin, issueSession } from './session.mjs';
+import { cookies, BROWSER_COOKIE, assertOrigin, issueSession, readSessionCookie } from './session.mjs';
+import { continueSession } from './session-continuation.mjs';
 import { requireTurnstile } from './turnstile.mjs';
 import { limitDegradedAddress, attempt, clearFailures, passwordKey } from './rate-limit.mjs';
 import { verifyPassword, needsRehash, hashPassword } from './password-hash.mjs';
@@ -55,10 +56,12 @@ export async function passwordSignIn(request, env) {
         await env.DB.prepare('UPDATE user_passwords SET algorithm=?,iterations=?,salt=?,hash=?,updated=? WHERE user_id=? AND hash=?')
             .bind(next.algorithm, next.iterations, next.salt, next.hash, Date.now(), user.id, stored.hash).run();
     }
+    const previous = await readSessionCookie(request, env);
     const signed = await issueSession(env, user, 'password');
     await audit(env, 'sign_in', user.id, { method: 'password' });
     const response = await completeAuthorization(env, request, pending.row.id, signed.session, signed.cookies);
     const result = json({ redirect: response.headers.get('location') });
     for (const value of response.headers.getSetCookie()) result.headers.append('set-cookie', value);
+    await continueSession(env, previous, signed.session);
     return result;
 }

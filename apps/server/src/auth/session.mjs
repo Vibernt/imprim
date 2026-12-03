@@ -25,10 +25,13 @@ export const cookie = (name, value, maxAge, httpOnly = true) => `${name}=${value
 export function assertOrigin(request, env) {
     invariant(request.headers.get('origin') === env.ISSUER, 'origin', 'Same-origin request required.', 403);
 }
-export async function getSession(request, env, { touch = true } = {}) {
+// Fresh sign-ins inspect the previous cookie without changing request context or updating last_seen.
+export async function readSessionCookie(request, env) {
     const value = cookies(request)[SESSION_COOKIE];
-    if (!value) return null;
-    const session = await sessionByHash(env, await sha256(value));
+    return value ? sessionByHash(env, await sha256(value)) : null;
+}
+export async function getSession(request, env, { touch = true } = {}) {
+    const session = await readSessionCookie(request, env);
     // Last seen, for the sessions list: at most one write per session every five minutes.
     if (touch && session && (!session.last_seen || session.last_seen < Date.now() - 300000))
         await env.DB.prepare('UPDATE sessions SET last_seen=? WHERE hash=?').bind(Date.now(), session.hash).run();

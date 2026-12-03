@@ -2,7 +2,8 @@
 // purpose 'password', which is fresh mailbox proof, so the current password is not asked for.
 import { readBody, redirect, uniqueParams } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
-import { getSession, requireCsrf, cookies, CSRF_COOKIE, issueSession } from '../auth/session.mjs';
+import { getSession, requireCsrf, cookies, CSRF_COOKIE, issueSession, readSessionCookie } from '../auth/session.mjs';
+import { continueSession } from '../auth/session-continuation.mjs';
 import { pendingRequest, completeAuthorization } from '../oidc/requests.mjs';
 import { authorizationFormTargets } from '../oidc/app-start.mjs';
 import { page } from '../pages/layout.mjs';
@@ -52,10 +53,12 @@ export async function passwordPage(request, env, ctx) {
     await savePassword(env, ctx, session, body);
     if (!pending) return redirect(`${env.ISSUER}/account/password?done=1`);
     // Continue to the app as a password sign-in: the person has just proved the mailbox and chosen the password.
+    const previous = await readSessionCookie(request, env);
     const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(session.user_id).first();
     const signed = await issueSession(env, user, 'password');
     const response = await completeAuthorization(env, request, pending.row.id, signed.session, signed.cookies);
-    // Only once the new session has reached the app does the email-link session go.
-    await env.DB.prepare('DELETE FROM sessions WHERE hash=?').bind(session.hash).run();
+    // Retire the email-link session after completion, even if it can no longer be continued.
+    if (!await continueSession(env, previous, signed.session))
+        await env.DB.prepare('DELETE FROM sessions WHERE hash=?').bind(session.hash).run();
     return response;
 }
