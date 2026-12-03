@@ -1,10 +1,10 @@
 import { logoutStatements, flushLogouts } from './backchannel.mjs';
 import { getClient, registeredUri } from './clients.mjs';
-import { getSession, requireCsrf, cookie, SESSION_COOKIE, CSRF_COOKIE, cookies } from '../auth/session.mjs';
-import { uniqueParams, readBody, redirect } from '../lib/http.mjs';
+import { assertOrigin, getSession, requireCsrf, cookie, SESSION_COOKIE, CSRF_COOKIE, cookies } from '../auth/session.mjs';
+import { acceptsHtml, uniqueParams, readBody, redirect } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { page } from '../pages/layout.mjs';
-import { accountLine, result, hidden, button, linkButton, escapeHtml } from '../pages/ui.mjs';
+import { accountLine, result, hidden, button, linkButton } from '../pages/ui.mjs';
 import { audit } from '../services/audit.mjs';
 import { logoutHint } from './logout-hint.mjs';
 import { t, useLocale } from '../i18n/index.mjs';
@@ -41,11 +41,15 @@ export async function logout(request, env, ctx) {
     if (request.method === 'GET') {
         if (!session) return redirect(destination(env, values));
         const fields = { client_id: values.client_id || '', post_logout_redirect_uri: values.post_logout_redirect_uri || '', state: values.state || '', id_token_hint: values.id_token_hint || '', csrf: cookies(request)[CSRF_COOKIE] || '' };
-        return page(t(env, 'Sign out'), result('log-out', 'neutral', t(env, 'Sign out of {name}?', { name: env.REALM.display_name })) + accountLine(env, session.email) +
-            `<p class="fd-body">${escapeHtml(t(env, 'This ends your session in this browser.'))}</p>` +
+        return page(t(env, 'Sign out'), result('log-out', 'neutral', t(env, 'Sign out?'), t(env, 'You’ll sign out of {name} in this browser.', { name: env.REALM.display_name })) + accountLine(env, session.email) +
             `<form method="post" action="/logout">${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}${button(t(env, 'Sign out'), { variant: 'primary', size: 'lg', block: true })}</form>` +
             (values.client_id ? '' : linkButton(t(env, 'Stay signed in'), '/account', { variant: 'ghost', size: 'lg', block: true })),
             { formTargets: values.post_logout_redirect_uri ? [values.post_logout_redirect_uri] : [] });
+    }
+    // A stale browser form can only reach the local signed-out screen. It performs no logout or RP redirect.
+    if (!session && acceptsHtml(request)) {
+        assertOrigin(request, env);
+        return redirect(env.ISSUER + '/signed-out');
     }
     await requireCsrf(request, env, session, values.csrf);
     return redirect(destination(env, values), await endIdentitySession(env, ctx, session));

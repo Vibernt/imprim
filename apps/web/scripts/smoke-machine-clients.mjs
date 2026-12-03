@@ -18,7 +18,7 @@ export function machineClientSmoke(browser, open) {
             const { request_id } = await seededRequest(server);
             const response = await page.goto(server.origin + approvalPath(request_id));
             assert.equal(response.status(), 200);
-            await page.getByRole('heading', { name: 'Allow a machine to act for Editorial team?' }).waitFor();
+            await page.getByRole('heading', { name: 'Allow this machine?' }).waitFor();
             await page.getByText('Editorial tools', { exact: true }).first().waitFor();
             assert.equal(await page.locator('script[src^="/fire/"], [style]').count(), 0);
             const disclosure = page.locator('details.fd-disclosure');

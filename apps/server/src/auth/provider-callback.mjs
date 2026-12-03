@@ -23,7 +23,7 @@ export async function completeProviderCallback(request, env, state, profile, cle
     } catch (error) {
         if (error.signInReason !== 'admin_address') throw error;
         await reportSignInRefusal(env, 'admin_address', error.signInEmail);
-        return platformAddressPage(env, pending, [clearCookie]);
+        return platformAddressPage(env, pending, error.signInEmail, [clearCookie]);
     }
     const { matching, linked, allowed, join } = identity;
     const available = !matching || (matching.status === 'active' && !matching.merged_into);
@@ -45,7 +45,11 @@ export async function completeProviderCallback(request, env, state, profile, cle
         } else {
             if (!sameOwner) throw signInRefusal('account_unavailable', profile.email);
             requireAuthorizationAccount(row, linked?.id ?? matching?.id);
-            if (identity.proof === 'claim' && !linked) throw signInRefusal('not_invited', identity.email);
+            if (identity.proof === 'claim' && !linked) {
+                const refusal = signInRefusal('not_invited', identity.email);
+                refusal.reason = 'provider_unverified';
+                throw refusal;
+            }
             await reportSignInRefusal(env, 'not_invited', identity.email);
             if (!row.agent_client_id && await liveSignupEnabled(env, client))
                 return noAccountPage(env, pending, identity.email, clearCookie);

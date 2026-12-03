@@ -23,7 +23,9 @@ export async function api<T>(path: string, options: { method?: string; body?: ob
   const url = new URL(path, location.origin);
   if (url.origin !== location.origin) throw new TypeError('The API URL must be same-origin.');
   const method = (options.method ?? 'GET').toUpperCase();
+  const security = /^\/v1\/account\/(?:security|password|mfa\/|passkeys\/)/.test(url.pathname);
   const headers = new Headers({ accept: 'application/json' });
+  if (security) headers.set('x-imprim-page', '1');
   if (unsafe.has(method)) {
     headers.set('content-type', 'application/json');
     const csrf = document.cookie.split(';').map((item) => item.trim()).find((item) => item.startsWith(csrfCookie));
@@ -41,12 +43,13 @@ export async function api<T>(path: string, options: { method?: string; body?: ob
   const login = (response.status === 401 && problem?.error === 'login_required')
     || (response.status === 403 && problem?.error === 'reauth_required' && inAdmin);
   const mfa = response.status === 403 && problem?.error === 'mfa_required';
-  // Only admins can start a sign-in at /login. Account mutations surface the server’s reauthentication
+  // Only admins can start a sign-in at /admin/login. Account mutations surface the server’s reauthentication
   // instructions, and a signed-out account reload shows how to sign in from an app.
   if (login) {
-    if (inAdmin) location.assign(`/login?next=${next}`);
+    if (inAdmin) location.assign(`/admin/login?next=${next}`);
     else location.reload();
   }
   if (mfa) location.assign(`/account/mfa?next=${next}&verify=1`);
-  throw new ApiError(response.status, problem?.error ?? 'server_error', problem?.error_description || response.statusText || `HTTP ${response.status}`, login || mfa, { workspace_id: problem?.workspace_id });
+  const description = problem?.error_description || (security ? '' : response.statusText || `HTTP ${response.status}`);
+  throw new ApiError(response.status, problem?.error ?? 'server_error', description, login || mfa, { workspace_id: problem?.workspace_id });
 }

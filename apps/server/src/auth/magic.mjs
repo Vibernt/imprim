@@ -1,6 +1,6 @@
 // Email links: neutral async delivery, hash-only tokens, explicit verification and shared session issuance.
 import { readBody, json, tokenShape, redirect } from '../lib/http.mjs';
-import { sha256, safeEqual } from '../lib/crypto.mjs';
+import { sha256 } from '../lib/crypto.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { cookies, BROWSER_COOKIE, assertOrigin, issueSession } from './session.mjs';
 import { requireTurnstile } from './turnstile.mjs';
@@ -10,8 +10,8 @@ import { pendingRequest, requireAuthorizationAccount, completeAuthorization } fr
 import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { audit } from '../services/audit.mjs';
 import { claimMailbox } from '../services/access.mjs';
-import { realmId } from '../realms/realm.mjs';
 import { deliverMagicLink } from './magic-delivery.mjs';
+import { claimMagicLink } from './magic-link.mjs';
 import { requireLiveSignup, signupWorkspaceName } from './signup-policy.mjs';
 import { completeOpenSignup } from '../workspaces/signup.mjs';
 import { completeAdmittedProviderSignup } from '../workspaces/signup-account.mjs';
@@ -21,12 +21,14 @@ import { canSignInForWorkspaceJoin } from '../workspaces/join-policy.mjs';
 import { reportSignInRefusal, signInRefusal } from './sign-in-refusals.mjs';
 import { platformAddressPage } from '../pages/sign-in-refusal.mjs';
 
-export async function requestMagic(request, env, ctx) {
+export async function requestMagic(request, env, ctx, { consoleForm = false } = {}) {
     assertOrigin(request, env);
-    const body = await readBody(request), email = normalizeEmail(body.email);
+    const input = await readBody(request, consoleForm ? 'form' : 'json');
+    const body = consoleForm ? { email: input.email, turnstile: input['cf-turnstile-response'] } : input;
+    const email = normalizeEmail(body.email);
     env.SIGN_IN_ATTEMPT.email = email;
     const browser = cookies(request)[BROWSER_COOKIE];
-    invariant(tokenShape(browser), 'browser_binding', 'Open the sign-in page first.', 403);
+    invariant(tokenShape(browser), 'browser_binding', 'Open the sign-in page first.', 403, undefined, 'cookies');
     const pending = body.request_id ? await pendingRequest(env, request, body.request_id) : null;
     // 'password' links prove the mailbox before setting or resetting a password, for apps that offer passwords.
     const purpose = body.purpose === 'signup' || body.purpose === 'password' ? body.purpose : 'sign_in';
@@ -46,8 +48,9 @@ export async function requestMagic(request, env, ctx) {
         await reportSignInRefusal(env, 'link_skipped');
         await audit(env, 'magic_delivery_failed', null, { code: 'delivery_failed' });
     }));
+    if (consoleForm) return redirect('/admin/check-email', [checkEmailCookie('', body.email)]);
     return json({ accepted: true }, purpose === 'signup' ? 202 : 200, body.browser_page === true
-        ? { 'set-cookie': checkEmailCookie(pending?.row.id || '', body.email) } : {});
+        ? { 'set-cookie': checkEmailCookie(pending?.row.id || '', body.email, purpose) } : {});
 }
 async function deliverMagic(env, request, email, browser, pending, challengeMode, purpose, name) {
     if (!await limitEmail(env, email, request, challengeMode === 'degraded')) return reportSignInRefusal(env, 'rate_limited');
@@ -69,20 +72,14 @@ async function deliverMagic(env, request, email, browser, pending, challengeMode
     });
 }
 export async function verifyMagic(request, env, ctx) {
-    assertOrigin(request, env);
-    const { token, browser_response } = await readBody(request), browser = cookies(request)[BROWSER_COOKIE];
-    invariant(tokenShape(token) && tokenShape(browser), 'invalid_grant', 'Invalid sign-in link.', 401);
-    // Matching browser is part of the atomic claim; a foreign browser cannot consume the original request.
-    const row = await env.DB.prepare('DELETE FROM magic_links WHERE hash=? AND browser_hash=? AND expires_at>? AND realm_id=? RETURNING *')
-        .bind(await sha256(token), await sha256(browser), Date.now(), realmId(env)).first();
-    invariant(row && await safeEqual(row.browser_hash, await sha256(browser)), 'invalid_grant', 'Link is expired, used, or belongs to another browser.', 401);
+    const { row, browserResponse, moved } = await claimMagicLink(request, env);
     const pending = row.request_id ? await pendingRequest(env, request, row.request_id) : null;
     if (pending) requireMethod(pending.client, row.purpose === 'password' ? 'password' : 'email');
     env.SIGN_IN_ATTEMPT.email = row.email;
     env.SIGN_IN_ATTEMPT.audit = Boolean(pending);
     if (pending && await appSignInBarred(env, row.email)) {
         await reportSignInRefusal(env, 'admin_address');
-        return platformAddressPage(env, pending);
+        return platformAddressPage(env, pending, row.email);
     }
     const existing = await userByEmail(env, row.email);
     if (accountUnavailable(existing)) throw signInRefusal('account_unavailable', row.email);
@@ -95,7 +92,7 @@ export async function verifyMagic(request, env, ctx) {
             user = await completeAdmittedProviderSignup(env, pending, row, mode);
         } else if (mode === 'approval') {
             const location = await submitSignupApproval(env, ctx, pending, row);
-            return browser_response ? json({ redirect: location }) : redirect(location);
+            return browserResponse ? json({ redirect: location }) : redirect(location);
         } else {
             user = await completeOpenSignup(env, pending, row);
         }
@@ -103,15 +100,15 @@ export async function verifyMagic(request, env, ctx) {
         user = await verifiedUser(env, pending, row, existing);
     }
     const signed = await issueSession(env, user, 'email', null, !pending);
-    await audit(env, 'sign_in', user.id, { method: 'email' });
+    await audit(env, 'sign_in', user.id, { method: 'email', ...(moved ? { email_link_other_browser: true } : {}) });
     // A 'password' link is mailbox proof: record the admission now, so a domain-admitted newcomer stays admitted when
     // the sign-in continues as a password session (which is not mailbox proof).
     if (row.purpose === 'password' && pending) await admitSession(env, pending.client, signed.session);
     const response = row.purpose === 'password'
         ? redirect(`${env.ISSUER}/account/password?request_id=${encodeURIComponent(row.request_id)}`, signed.cookies)
         : pending ? await completeAuthorization(env, request, row.request_id, signed.session, signed.cookies)
-        : redirect(`${env.ISSUER}/signed-in`, signed.cookies);
-    if (!browser_response) return response;
+        : redirect(`${env.ISSUER}/admin`, signed.cookies);
+    if (!browserResponse) return response;
     const result = json({ redirect: response.headers.get('location') });
     for (const value of signed.cookies) result.headers.append('set-cookie', value);
     return result;

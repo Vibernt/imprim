@@ -27,7 +27,8 @@ test('fire review: every Lit screen at 1440 and 375, light and dark', { timeout:
     seedAccountWorkspaceMember(db, 'ws_review', user.id, 'owner', now);
     db.prepare('INSERT INTO users(id,email,created) VALUES(?,?,?)').run('review-member', 'teammate@example.com', now);
     seedAccountWorkspaceMember(db, 'ws_review', 'review-member', 'member', now);
-    db.prepare("UPDATE clients SET initiate_login_uri='https://notes.example.com/sign-in' WHERE id='app'").run();
+    db.prepare(`UPDATE clients SET initiate_login_uri='https://notes.example.com/sign-in',
+        redirect_uris=json_insert(redirect_uris,'$[#]','https://notes.example.com/callback') WHERE id='app'`).run();
     db.prepare(`INSERT INTO workspace_invitations(id,workspace_id,email,role,created,expires_at)
         VALUES('review-invite','ws_review','invited@example.com','viewer',?,?)`).run(now, now + 86400000);
     seedRowConfirmReview(db, user.id, now);
@@ -40,6 +41,8 @@ test('fire review: every Lit screen at 1440 and 375, light and dark', { timeout:
         '["https://app.example/mcp"]','workspace','ws_test',?,?,?,?)`).run(user.id, now + 86400000, now, now);
     const client = db.prepare('SELECT id FROM clients ORDER BY id LIMIT 1').get();
     const routes = [
+        // Fire's review overrides data-theme. The sign-in smoke exercises the fixed-dark console under both system themes.
+        ['/login', 'realm-sign-in'],
         ['/account', 'account'], ['/account/apps', 'account-apps'], ['/account/security', 'account-security'], ['/account/sessions', 'account-sessions'],
         ['/account/agents', 'account-agents'], ['/account/workspaces', 'account-workspaces'],
         ['/account/workspaces/ws_review', 'account-workspace-detail'], [approvalPath(request_id), 'machine-approval'], ['/admin/clients', 'clients'], ['/admin/clients/new', 'client-new'],

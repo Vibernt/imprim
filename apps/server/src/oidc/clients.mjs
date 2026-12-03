@@ -17,7 +17,7 @@ export function registeredUri(client, uri, field = 'redirect_uris') {
     invariant(!url.hash && !url.username && !url.password && !/[\s\\]/.test(uri), 'invalid_request', 'Invalid redirect URI.');
     invariant(url.protocol === 'https:' || (client.dev === 1 && url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)),
         'invalid_request', 'HTTPS redirect URI required.');
-    invariant(JSON.parse(client[field]).includes(uri), 'invalid_request', 'Redirect URI is not registered.');
+    invariant(JSON.parse(client[field]).includes(uri), 'invalid_request', 'Redirect URI is not registered.', 400, undefined, 'app_request');
     return uri;
 }
 // client_secret_basic everywhere; client_secret_post (RFC 6749 section 2.3.1) only where the caller allows it, which is

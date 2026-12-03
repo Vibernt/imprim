@@ -10,7 +10,7 @@ pull requests.
 - Every page a person sees: sign-in, sign-up, no account, check email, signed in and out, errors, second factor, set password, agent
   consent, device code, workspace join and access, account switching, logout, and the account pages (Profile, Security, Sessions and apps, Agents, two-factor).
 - The errors those pages and their scripts show: HTML error pages, and the `error_description` of the browser
-  endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/workspace-access`, `/switch-account`, `/logout`, `/login`). The scripts
+  endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/workspace-access`, `/switch-account`, `/logout`, `/login`, `/admin/login`). The scripts
   `/assets/sign-in.js` and `/assets/passkey.js` are served per language as `?lang=<tag>`.
 - Every email: subject, text part and HTML part ([Branding](BRANDING.md#emails)).
 

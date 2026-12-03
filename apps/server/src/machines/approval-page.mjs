@@ -7,7 +7,7 @@ import { machineExpiry } from './approval-write.mjs';
 import { thumbprint } from './dpop.mjs';
 
 export async function machineApprovalPage(request, env, row, app, appName, descriptions, named, email) {
-    const workspace = row.workspace_name, title = t(env, 'Allow a machine to act for {workspace}?', { workspace });
+    const workspace = row.workspace_name, title = t(env, 'Allow this machine?');
     const resources = JSON.parse(row.resources).map((resource, index) => ({
         title: named.get(resource) || t(env, 'Resource {number}', { number: index + 1 }),
         desc: `<span class="fd-mono-sm">${escapeHtml(resource)}</span>`
@@ -21,7 +21,7 @@ export async function machineApprovalPage(request, env, row, app, appName, descr
         ${hidden('csrf', cookies(request)[CSRF_COOKIE] || '')}${decisionActions(
         button(t(env, 'Allow {name}', { name: row.name }), { name: 'decision', value: 'approve', variant: 'primary', size: 'lg', block: true, truncate: true }),
         button(t(env, 'Deny'), { name: 'decision', value: 'deny', variant: 'secondary', size: 'lg', block: true }))}</form>`;
-    return page(title, heading(title) + accountLine(env, email) +
+    return page(title, heading(title, t(env, 'It will work in {workspace} for {app}.', { workspace, app: appName })) + accountLine(env, email) +
         `<p class="fd-body">${escapeHtml(t(env, 'You stay accountable for it: it stops if you leave the workspace or stop being an owner or admin.'))}</p>` +
         kv([[t(env, 'App'), escapeHtml(appName)], [t(env, 'Workspace'), escapeHtml(workspace)],
             [t(env, 'Machine name'), escapeHtml(row.name)]], 1) +

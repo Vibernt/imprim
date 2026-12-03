@@ -11,7 +11,7 @@ Identity crosses browser, app, provider, email and agent boundaries. A valid ide
 | Login response injection | App login uses browser-bound state and nonce; authorization responses carry `iss`. The client verifies issuer, signature, audience, `azp`, nonce and time. |
 | Upstream provider confusion | Upstream state is hashed, provider-scoped, single-use and browser-bound, with PKCE. Google requires a signed RS256 ID token, exact audience, nonce, verified email and, when configured, signed `hd`. Registry providers (Microsoft, Apple, any OIDC issuer) require RS256 or ES256 from the provider's JWKS, the configured issuer (Microsoft: the token's tenant, which a pinned tenant must match), exact audience and nonce. |
 | Stolen identity cookie or CSRF | Secure host-only `__Host-` cookies, HttpOnly session, SameSite=Lax, 30-day expiry. Session mutations require exact Origin and matching cookie/submitted CSRF token. Session and CSRF values are hash-stored. |
-| Magic link prefetch or reuse | Token stays in URL fragment until an explicit click. The POST checks original browser, expiry, admission and single use. Only its hash is stored. |
+| Magic link prefetch or reuse | Token travels in the URL fragment and in same-origin POST bodies. Inspection does not spend it. Verification checks the realm's browser policy, expiry, admission and atomic single use. Only the token hash is stored. |
 | Signing-key disclosure or substitution | AES-256-GCM sealed private ES256 and RS256 JWKs with kid-bound authenticated data. JWKS publishes public keys only. Hints are verified with their key's own algorithm (ES256/P-256 or RS256/RSA 2048); a header naming another algorithm, `none` or HMAC is refused, and token-supplied key URLs are ignored. |
 | Hostile branding or logo | Branding is data only: a Fire look from fixed value sets, plain-text name and copy, `https://` links and uploaded asset ids. No CSS, HTML or script; values outside the sets are refused, and text is escaped. SVG uploads outside an element and attribute allowlist are refused; assets are realm-scoped and served sandboxed with `nosniff`. |
 | Malicious HTML or agent name | Escaped page text, strict CSP, same-origin forms, no inline script or style, frame denial. Turnstile script/frame origin is allowed only on the configured sign-in page. |
@@ -31,9 +31,23 @@ No network call occurs inside a D1 transaction. Revocation, audit and any outbox
 
 Content Security Policy allows Turnstile's origin only on the sign-in page that renders the widget. Every other page has `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:` and `frame-src 'none'`. Pages that handle credentials load no Fire JavaScript. Console pages use `default-src 'none'` with `font-src 'self'`; only the Branding page adds `script-src 'self'` and `connect-src 'self'` for Fire's Tweaks panel. Fire's static files are served with `nosniff` and `Cross-Origin-Resource-Policy: same-origin`, and its SVGs with a sandboxing CSP (`apps/server/public/_headers`).
 
+## Email links in any browser
+
+With the default `email_links: "any_browser"`, whoever holds the unused link within 15 minutes can sign in as that address.
+A forwarded or leaked email is enough to satisfy the email sign-in step. Current account and app admission rules,
+any required second factor, and the realm, expiry, Origin and single-use checks still apply. Administrator sign-in,
+agent and device requests, email-change confirmation, upstream OAuth states and passkey challenges keep their
+browser binding.
+
+The page shows the app and email address before the person confirms. Only the confirming browser gets the session.
+The original authorization request cannot issue a code once moved. The app starts a fresh browser-bound request.
+Set `email_links: "same_browser"` if you need a link to work only in the browser that asked for it.
+
 ## Logs and reporting
 
 Worker errors log structured type/path/code without tokens. Audit records include sign-in, code replay, mail delivery failure, degraded Turnstile, unreadable keys and agent grant activity. Audit has append-only D1 triggers. Wrangler disables invocation logs because OAuth callbacks carry query credentials. Operators should inspect actual Cloudflare log settings and retention before deployment. Do not include tokens, raw email links, client secrets or provider credentials in an issue.
+
+The `sign_in` audit row for a moved email link records `email_link_other_browser: true`. It contains no link or address.
 
 Sign-in refusals use a masked email and a SHA-256 digest of the normalized address. Email-link requests use
 neutral copy so a typed address does not reveal roster membership, account status or whether Imprim sent a link.

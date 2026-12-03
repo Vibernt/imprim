@@ -17,6 +17,6 @@ export async function githubProfile(env, code, verifier) {
     const emails = await jsonFetch('https://api.github.com/user/emails?per_page=100', { headers });
     invariant(Number.isSafeInteger(user.id) && user.id > 0, 'github_profile', 'GitHub returned no numeric id.', 502);
     const primary = Array.isArray(emails) && emails.find(email => email.primary === true && email.verified === true);
-    invariant(primary, 'access_denied', 'A verified primary GitHub email is required.', 403);
+    invariant(primary, 'access_denied', 'A verified primary GitHub email is required.', 403, undefined, 'provider_unverified');
     return { providerId: String(user.id), email: normalizeEmail(primary.email), login: typeof user.login === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(user.login) ? user.login : null };
 }

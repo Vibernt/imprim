@@ -28,7 +28,7 @@ test('hosted join lists eligible teams, joins a product and admits the owner and
     const html = await page.text();
     assertFireMarkup(html);
     assert.doesNotMatch(html, /<script[^>]*src="(?!\/imprim\/head\.js")|\bchecked\b|admin-only|someone-elses/);
-    assert.match(html, /Use a workspace for Tasks &lt;HQ&gt;/);
+    assert.match(html, /Choose a workspace<\/h1><p class="fd-muted">Tasks &lt;HQ&gt; will use it/);
     assert.match(html, new RegExp('/assets/brand/' + logo));
     assert.match(html, /Alpha &lt;Team&gt;[\s\S]*>Used by Notes<.*>Beta<[\s\S]*>Used by Files</);
     assert.deepEqual([...html.matchAll(/name="workspace_id" value="([^"]+)"/g)].map(match => match[1]), ['team', 'second']);

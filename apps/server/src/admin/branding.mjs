@@ -42,7 +42,7 @@ export async function uploadAsset(env, actor, input) {
 // The sign-in page an app's users would see, without a live authorization request (its buttons do nothing).
 export async function preview(env, clientId) {
     const client = clientId ? await env.DB.prepare('SELECT * FROM clients WHERE id=? AND realm_id=?').bind(clientId, env.REALM.id).first() : null;
-    const response = signInPage(env, '', [], client);
+    const response = await signInPage(env, '', [], client);
     response.headers.set('x-robots-tag', 'noindex');
     return response;
 }

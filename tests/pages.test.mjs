@@ -4,15 +4,14 @@ import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { world, begin, turnstile } from './support/world.mjs';
 import { adminLogin, assertFireMarkup } from './support/admin.mjs';
-import { signInPage } from '../apps/server/src/pages/sign-in.mjs';
-for (const path of ['/login', '/check-email', '/error', '/signed-out']) test(`self-contained page smoke: ${path}`, async t => {
+for (const path of ['/login', '/admin/login', '/admin/check-email', '/error', '/signed-out']) test(`self-contained page smoke: ${path}`, async t => {
     const w = await world(t), response = await w.call(path), html = await response.text();
     assert.equal(response.status, path === '/error' ? 400 : 200);
     // Turnstile's origin appears only on the page that renders the widget.
-    const turnstile = path === '/login' ? " https://challenges.cloudflare.com" : '', frames = path === '/login' ? 'https://challenges.cloudflare.com' : "'none'";
+    const turnstile = path === '/admin/login' ? " https://challenges.cloudflare.com" : '', frames = path === '/admin/login' ? 'https://challenges.cloudflare.com' : "'none'";
     assert.equal(response.headers.get('content-security-policy'), `default-src 'self'; script-src 'self'${turnstile}; frame-src ${frames}; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
-    assert.match(html, /<html lang="en" data-fd-surface="app">/);
-    if (path !== '/login') assert.ok(!/<(?:script|link|img|iframe)[^>]+(?:src|href)="https?:/i.test(html));
+    assert.match(html, /<html lang="en" data-fd-surface="app"[^>]*>/);
+    if (path !== '/admin/login') assert.ok(!/<(?:script|link|img|iframe)[^>]+(?:src|href)="https?:/i.test(html));
     assert.equal(response.headers.get('referrer-policy'), 'same-origin', 'no-referrer makes browsers send Origin: null on form POSTs, which the origin check refuses');
 });
 test('every page shows the realm name, escaped, and no product is written into the code', async t => {
@@ -21,10 +20,10 @@ test('every page shows the realm name, escaped, and no product is written into t
     assert.match(html, /<div class="fd-screen fd-rise"><div class="fd-brand"><span class="fd-brand-mark"><svg viewBox="-1 0 7 7"[^>]*>[\s\S]*?<\/svg><\/span><span class="fd-brand-name">Vibernt<\/span><\/div>/);
     assert.match(html, /<p class="fd-screen-note"><span>Powered by<\/span><svg class="fd-wordmark" data-size="sm"[^>]*aria-label="Imprim">/);
     assert.match(html, /<title>Signed out · Vibernt<\/title>/);
-    // Every class is Fire's own: there are no stopgap rules, so no page links the stopgap stylesheet.
+    // Sign-in uses shared Imprim rules for heading size and footer layout.
     assertFireMarkup(html);
-    assert.ok(!html.includes('local.css') && !/class="[^"]*\bim-/.test(html));
-    assert.ok(!(await (await w.call('/assets/local.css')).text()).includes('{'));
+    assert.match(html, /local\.css\?v=[a-z0-9]+/);
+    assert.match(await (await w.call('/assets/local.css')).text(), /\.im-auth-title \{/);
     w.env.DB.db.prepare("UPDATE realms SET display_name=? WHERE id='default'").run('<b>Acme</b>');
     const { forgetRealms } = await import('../apps/server/src/realms/realm.mjs'); forgetRealms(w.env);
     const escaped = await (await w.call('/signed-out')).text();
@@ -36,32 +35,41 @@ test('sign-in page escapes client branding and holds pending request id', async 
     const w = await world(t);
     w.env.DB.db.prepare('UPDATE clients SET branding=?').run(JSON.stringify({ name: '<script>alert(1)</script>' }));
     const flow = await begin(w); assert.ok(flow.request_id);
-    const response = signInPage(w.env, 'id', [], { sign_in_methods: '["email"]', google_hosted_domains: '[]', branding: '{"name":"<img onerror=alert(1)>"}' });
-    const html = await response.text(); assert.ok(!html.includes('<img onerror')); assert.match(html, /&lt;img/);
+    const response = await w.call('/login?request_id=' + flow.request_id, { headers: { cookie: flow.cookie } });
+    const html = await response.text();
+    assert.doesNotMatch(html, /<script>alert\(1\)/);
+    assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.ok(html.includes(`data-request-id="${flow.request_id}"`));
 });
-test('fragment page never sends token on load; explicit click posts once and navigates via JSON', async t => {
-    const w = await world(t), html = await (await w.call('/login')).text();
-    assert.match(html, /<script src="\/assets\/sign-in.js" defer><\/script>/);
+test('fragment page inspects on load and redeems only on an explicit click', async t => {
+    const w = await world(t, 'open', { emailLinks: 'same_browser' }), html = await (await w.authorize()).text();
+    assert.match(html, /<script src="\/assets\/sign-in.js\?v=2" defer><\/script>/);
     const script = await (await w.call('/assets/sign-in.js')).text();
     const elements = new Map(), requests = [], navigations = [], history = [];
     const document = { getElementById(id) {
-        if (!elements.has(id)) elements.set(id, { hidden: id === 'confirm', handlers: {}, addEventListener(event, fn) { this.handlers[event] = fn; } });
+        if (!elements.has(id)) elements.set(id, { hidden: id === 'confirm', elements: { namedItem() { return null; } }, firstElementChild: {}, handlers: {}, focus() {}, addEventListener(event, fn) { this.handlers[event] = fn; } });
         return elements.get(id);
     } };
     runInNewContext(script, {
         document, URLSearchParams, window: {},
         location: { hash: '#token=' + 'a'.repeat(43), pathname: '/login', search: '?request_id=example', assign(url) { navigations.push(url); } },
         history: { replaceState(...args) { history.push(args); } },
-        async fetch(url, options) { requests.push({ url, options }); return Response.json({ redirect: 'https://app.example/callback?code=issued' }); }
+        async fetch(url, options) {
+            requests.push({ url, options });
+            return Response.json(url.endsWith('/inspect') ? { email: 'p@example.com', app: 'Notes', purpose: 'sign_in', other_browser: false }
+                : { redirect: 'https://app.example/callback?code=issued' });
+        }
     });
-    assert.equal(requests.length, 0);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(requests.map(request => request.url), ['/v1/auth/magic/inspect']);
+    assert.deepEqual(navigations, []);
     assert.equal(document.getElementById('confirm').hidden, false);
     assert.equal(document.getElementById('request').hidden, true);
     assert.equal(history[0][2], '/login?request_id=example');
     await document.getElementById('verify').handlers.click();
-    assert.equal(requests.length, 1); assert.equal(requests[0].url, '/v1/auth/magic/verify');
-    assert.equal(requests[0].options.method, 'POST');
-    assert.equal(JSON.parse(requests[0].options.body).browser_response, true);
+    assert.equal(requests.length, 2); assert.equal(requests[1].url, '/v1/auth/magic/verify');
+    assert.equal(requests[1].options.method, 'POST');
+    assert.equal(JSON.parse(requests[1].options.body).browser_response, true);
     assert.deepEqual(navigations, ['https://app.example/callback?code=issued']);
 });
 test('legacy admin form responses retain the Fire shell, same-origin scripts and role-based navigation', async t => {

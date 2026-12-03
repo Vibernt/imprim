@@ -82,11 +82,11 @@ test('errors keep their English id and values, so the boundary can translate the
     assert.equal(error.msgid, 'Use {min} to {max} characters. Long passphrases are best.');
 });
 test('page scripts: English is the file as written; other languages swap only the marked messages; unknown values serve English', () => {
-    const source = "say('Request failed.');say('Other text.')";
-    assert.equal(localizeScript(source, 'en', ['Request failed.']), source);
-    assert.equal(localizeScript(source, 'zz', ['Request failed.']), source);
-    assert.equal(localizeScript(source, '"></script>', ['Request failed.']), source);
-    assert.equal(localizeScript(source, 'de', ['Request failed.']), `say(${JSON.stringify(catalogues.get('de')['Request failed.'])});say('Other text.')`);
+    const source = "say('Sending…');say('Other text.')";
+    assert.equal(localizeScript(source, 'en', ['Sending…']), source);
+    assert.equal(localizeScript(source, 'zz', ['Sending…']), source);
+    assert.equal(localizeScript(source, '"></script>', ['Sending…']), source);
+    assert.equal(localizeScript(source, 'de', ['Sending…']), `say(${JSON.stringify(catalogues.get('de')['Sending…'])});say('Other text.')`);
 });
 test('every shipped language is complete, with matching placeholders, tags and plural forms', async () => {
     const { problems, count, locales } = await checkAll();

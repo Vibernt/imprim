@@ -56,7 +56,7 @@ test('degraded Turnstile refuses blocked users and caps requests per IP', async 
 test('unconfigured Turnstile enables email without contacting siteverify', async t => {
     const w = await world(t); delete w.env.TURNSTILE_SECRET; delete w.env.TURNSTILE_SITE_KEY;
     const network = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected'); });
-    const flow = await begin(w), html = await (await w.call('/login')).text();
+    const flow = await begin(w), html = await (await w.authorize()).text();
     assert.match(html, /<button class="fd-btn" type="submit"[^>]* id="send-link" value="link">/);
     assert.doesNotMatch(html, /cf-turnstile|challenges.cloudflare.com\/turnstile\/v0\/api.js/);
     assert.equal((await attempt(w, flow, '')).status, 200);
@@ -69,9 +69,9 @@ test('partially configured Turnstile fails explicitly', async t => {
     assert.equal(w.mails.length, 0);
 });
 test('configured sign-in renders only the approved external script and widget', async t => {
-    const w = await world(t), html = await (await w.call('/login')).text();
+    const w = await world(t), html = await (await w.authorize()).text();
     assert.match(html, /<script src="https:\/\/challenges.cloudflare.com\/turnstile\/v0\/api.js" async defer><\/script>/);
-    assert.match(html, /class="cf-turnstile" data-sitekey="test-site-key" data-action="sign_in"/);
+    assert.match(html, /class="cf-turnstile" data-size="flexible" data-sitekey="test-site-key" data-action="sign_in"/);
     assert.match(html, /<button class="fd-btn" type="submit"[^>]* id="send-link" value="link">/);
     assert.doesNotMatch(html, /<script nonce=|<script>(?:.|\n)*?<\/script>/);
 });

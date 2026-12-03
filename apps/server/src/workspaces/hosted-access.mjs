@@ -19,7 +19,7 @@ export async function workspaceAccess(request, env) {
     requireMethod(client, session.method, session.google_hd, true);
     const state = JSON.parse(row.workspace_access);
     invariant(!row.agent_client_id && row.prompt !== 'none' && state?.product && state.product === client.product,
-        'access_denied', 'Workspace access is unavailable for this sign-in request.', 403);
+        'access_denied', 'Workspace access is unavailable for this sign-in request.', 403, undefined, 'workspace');
     const guard = workspaceAccessGuard(env, pending, session, Date.now());
     if (post) {
         const claimed = await env.DB.prepare(`DELETE FROM auth_requests WHERE ${guard.sql} RETURNING *`).bind(...guard.args).first();
@@ -30,6 +30,6 @@ export async function workspaceAccess(request, env) {
         env.DB.prepare(`SELECT 1 FROM auth_requests WHERE ${guard.sql}`).bind(...guard.args),
         accessWorkspaces(env, client, session.user_id)
     ]);
-    invariant(live.results.length && workspaces.results.length, 'access_denied', 'Workspace access is unavailable for this sign-in request.', 403);
+    invariant(live.results.length && workspaces.results.length, 'access_denied', 'Workspace access is unavailable for this sign-in request.', 403, undefined, 'workspace');
     return workspaceAccessPage(env, pending, session.email, cookies(request)[CSRF_COOKIE], workspaces.results);
 }

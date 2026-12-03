@@ -11,7 +11,7 @@ const requestLink = (w, flow, email, extras = {}, headers = {}) => w.post(reques
     { request_id: flow.request_id, email, turnstile: crypto.randomUUID(), browser_page: true, ...extras }, flow.cookie, headers);
 const auditRows = db => db.prepare("SELECT actor,target,realm_id,detail FROM audit WHERE event='sign_in_refused' ORDER BY id").all()
     .map(row => ({ ...row, detail: JSON.parse(row.detail) }));
-const platformPage = /This address manages Vibernt, so it can&#39;t sign in to apps\. Use another address\./;
+const platformPage = /manages Vibernt, so it can’t be used for apps\./;
 
 for (const reason of ['not_invited', 'admin_address', 'account_unavailable', 'rate_limited', 'turnstile_failed', 'link_skipped']) {
     test(`email link refusal records ${reason} with masked and hashed email`, async t => {
@@ -45,7 +45,7 @@ for (const reason of ['not_invited', 'admin_address', 'account_unavailable', 'ra
 
 test('invite-only copy is visible on sign-in and check-email while the email outcome stays neutral', async t => {
     const w = await signupWorld(t, { appSignup: 'off' });
-    const copy = /Notes is invite-only for now\. Use the address you were invited with, or ask the person who invited you\./;
+    const copy = /Use the address you were invited with, or ask the person who invited you\./;
     const signIn = await (await w.authorize()).text();
     const flow = await begin(w);
     const login = await w.call('/login?request_id=' + flow.request_id, { headers: { cookie: flow.cookie } });
@@ -56,7 +56,7 @@ test('invite-only copy is visible on sign-in and check-email while the email out
     const response = await requestLink(w, flow, 'admin@example.com');
     const checkPath = '/check-email?request_id=' + flow.request_id;
     const checked = await w.call(checkPath, { headers: { cookie: [flow.cookie, cookieJar(response)].join('; ') } });
-    assert.match(await checked.text(), /If admin@example\.com can sign in here, a link is on its way\.[\s\S]*Notes is invite-only for now/);
+    assert.match(await checked.text(), /If admin@example\.com can sign in here, a link is on its way\.[\s\S]*Use the address you were invited with/);
     assert.equal((await w.call(checkPath)).status, 403);
     await w.drain();
     assert.equal(w.mails.length, 0);
@@ -70,7 +70,7 @@ test('invite-only copy is visible on sign-in and check-email while the email out
 });
 
 test('an app link becomes unusable if a realm admin becomes platform before clicking, with browser, Origin and single-use checks', async t => {
-    const w = await world(t), db = w.env.DB.db;
+    const w = await world(t, 'open', { emailLinks: 'same_browser' }), db = w.env.DB.db;
     turnstile(t);
     db.exec("UPDATE admins SET role='realm' WHERE email='admin@example.com'");
     const flow = await begin(w);

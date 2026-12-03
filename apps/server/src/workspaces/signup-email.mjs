@@ -1,5 +1,6 @@
 import { signupProviderNames } from '../auth/signup-policy.mjs';
 import { translate } from '../i18n/index.mjs';
+import { appName } from '../branding/app-identity.mjs';
 import { brandingFor } from '../branding/tokens.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
@@ -17,7 +18,7 @@ export async function notifySignupAdmins(env, client, request) {
         const { results } = await env.DB.prepare('SELECT email FROM admins WHERE realm_id=? ORDER BY email').bind(realmId(env)).all();
         const resultsByAdmin = await Promise.allSettled(results.map(async ({ email: to }) => send(env, {
             kind: 'signup_admin_request', to, locale: 'en',
-            vars: { email: request.email, app: JSON.parse(client.branding || '{}').name ?? client.id,
+            vars: { email: request.email, app: await appName(env, client),
                 method: request.provider ? signupProviderNames[request.provider] : translate('en', 'Email'),
                 client: client.id, product: request.product, workspace: request.workspace_name },
             links: { requests_url: `${env.ISSUER}/admin/signups` }
@@ -32,7 +33,7 @@ export async function notifySignupAdmins(env, client, request) {
 export async function notifySignupDecision(env, client, request, status, approver) {
     const kind = status === 'approved' ? 'signup_approved' : 'signup_declined';
     try {
-        await send(env, { kind, to: request.email, locale: request.locale, branding: brandingFor(env, client),
+        await send(env, { kind, to: request.email, locale: request.locale, branding: await brandingFor(env, client), app: true,
             links: status === 'approved' ? { app_url: workspaceSignInLink(env.ISSUER, client.initiate_login_uri) } : {} });
         return { state: 'sent' };
     } catch {

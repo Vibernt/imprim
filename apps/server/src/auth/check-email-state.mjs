@@ -2,11 +2,13 @@
 import { cookie, cookies } from './session.mjs';
 
 const name = '__Host-vi_check_email';
-export function checkEmailCookie(id, email) {
-    return cookie(name, new URLSearchParams({ id, email }).toString(), 120);
+export function checkEmailCookie(id, email, purpose = 'sign_in') {
+    return cookie(name, new URLSearchParams({ id, email, purpose }).toString(), 120);
 }
-export function checkEmailAddress(request, id) {
+export function checkEmailState(request, id) {
     const state = new URLSearchParams(cookies(request)[name]);
     const email = state.get('email');
-    return state.get('id') === id && email && email.length <= 254 ? email : null;
+    const purpose = state.get('purpose');
+    return { email: state.get('id') === id && email && email.length <= 254 ? email : null,
+        purpose: state.get('id') === id && ['signup', 'password'].includes(purpose) ? purpose : 'sign_in' };
 }

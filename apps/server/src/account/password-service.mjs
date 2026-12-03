@@ -11,7 +11,7 @@ import { requireChange, writeGuardFailed } from './write-guard.mjs';
 const FRESH_MS = 600000;
 const freshMailbox = session => session.method === 'email' && session.auth_time * 1000 > Date.now() - FRESH_MS;
 export function requirePasswordEmail(session) {
-    invariant(session.email_verified === 1, 'access_denied', 'Your email isn’t confirmed yet. Sign in with an email link, then set a password.', 403);
+    invariant(session.email_verified === 1, 'access_denied', 'Your email isn’t confirmed yet. Sign in with an email link, then set a password.', 403, undefined, 'password_proof');
 }
 const storedPassword = (env, userId) => env.DB.prepare('SELECT * FROM user_passwords WHERE user_id=?').bind(userId).first();
 export async function passwordStatus(env, session) {
@@ -24,9 +24,9 @@ export async function savePassword(env, ctx, session, body) {
     const stored = await storedPassword(env, session.user_id);
     // A first password needs fresh mailbox proof (an email link in the last ten minutes); a change needs that or the
     // current password.
-    if (!stored) invariant(freshMailbox(session), 'reauth_required', 'Setting a first password needs an email-link sign-in in the last 10 minutes. Use Set or reset password at sign-in.', 403);
+    if (!stored) invariant(freshMailbox(session), 'reauth_required', 'Setting a first password needs an email-link sign-in in the last 10 minutes. Use Set or reset password at sign-in.', 403, undefined, 'password_proof');
     else if (!freshMailbox(session))
-        invariant(typeof body.current_password === 'string' && await verifyPassword(body.current_password, stored), 'invalid_grant', 'That isn’t your current password. Try again, or reset it from the sign-in page.', 403);
+        invariant(typeof body.current_password === 'string' && await verifyPassword(body.current_password, stored), 'invalid_grant', 'That isn’t your current password. Try again, or reset it from the sign-in page.', 403, undefined, 'password_current');
     validatePassword(body.password, session.email);
     await assertNotBreached(body.password);
     const next = await hashPassword(body.password), now = Date.now();

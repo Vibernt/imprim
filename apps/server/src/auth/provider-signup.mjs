@@ -29,5 +29,5 @@ export async function completeProviderSignup(request, env, pending, state, profi
         await reportSignInRefusal(env, 'link_skipped', signup.email);
         throw new AppError(500, 'server_error', 'The request could not be completed.');
     }
-    return redirect(`${env.ISSUER}/check-email?request_id=${id}`, [checkEmailCookie(pending.row.id, signup.email), clearCookie]);
+    return redirect(`${env.ISSUER}/check-email?request_id=${id}`, [checkEmailCookie(pending.row.id, signup.email, 'signup'), clearCookie]);
 }

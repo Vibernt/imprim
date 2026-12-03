@@ -146,7 +146,7 @@ export async function assertionVerify(request, env, ctx) {
         session = await getSession(request, env);
         invariant(session, 'login_required', 'Sign in first.', 401);
         await requireCsrf(request, env, session, body.csrf);
-        invariant(await attempt(env, mfaFailureKey(session.user_id)), 'rate_limit', 'Too many attempts. Wait fifteen minutes.', 429);
+        invariant(await attempt(env, mfaFailureKey(session.user_id)), 'rate_limit', 'Too many attempts. Wait fifteen minutes.', 429, undefined, 'limited_15');
     }
     const { challenge, row } = await claimChallenge(env, request, purpose, body.clientDataJSON);
     const pending = purpose === 'login' ? await pendingRequest(env, request, row.request_id) : null;
@@ -176,7 +176,7 @@ export async function assertionVerify(request, env, ctx) {
     env.SIGN_IN_ATTEMPT.audit = true;
     if (user && await appSignInBarred(env, user.email)) {
         await reportSignInRefusal(env, 'admin_address');
-        return platformAddressPage(env, pending);
+        return platformAddressPage(env, pending, user.email);
     }
     if (!user || accountUnavailable(user)) throw signInRefusal('account_unavailable', user?.email);
     if (!await admitted(env, pending.client, user.email, 'provider') &&

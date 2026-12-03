@@ -1,3 +1,4 @@
+import { appName } from '../branding/app-identity.mjs';
 import { cookies, CSRF_COOKIE, getSession, requireCsrf } from '../auth/session.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { readBody, uniqueParams } from '../lib/http.mjs';
@@ -25,21 +26,22 @@ export async function workspaceJoin(request, env) {
     requireAuthorizationSession(row, session);
     requireMethod(client, session.method, session.google_hd, true);
     invariant(state?.product && state.product === client.product && await liveWorkspaceJoin(env, pending),
-        'access_denied', 'Workspace join is unavailable for this sign-in request.', 403);
+        'access_denied', 'Workspace join is unavailable for this sign-in request.', 403, undefined, 'workspace');
     if (await appSignInBarred(env, session.email)) {
         await recordSignInRefusal(env, 'admin_address', {
             method: session.method, clientId: client.id, email: session.email, audit: true
         });
-        return platformAddressPage(env, pending);
+        return platformAddressPage(env, pending, session.email);
     }
     if (!post) {
         const workspaces = await joinableTeamWorkspaces(env, realmId(env), session.user_id, client.product, state.workspace_ids.length, state.workspace_ids);
         const products = [...new Set(workspaces.flatMap(workspace => workspace.products))];
-        const { results } = await env.DB.prepare(`SELECT product,json_extract(branding,'$.name') AS name FROM clients
-            WHERE realm_id=? AND product IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE,id`)
+        const { results } = await env.DB.prepare(`SELECT id,product,branding FROM clients
+            WHERE realm_id=? AND product IN (SELECT value FROM json_each(?)) ORDER BY id`)
             .bind(realmId(env), JSON.stringify(products)).all();
+        const apps = await Promise.all(results.map(async client => ({ product: client.product, name: await appName(env, client) })));
         const named = workspaces.map(workspace => ({ ...workspace,
-            appNames: [...new Set(results.filter(app => app.name && workspace.products.includes(app.product)).map(app => app.name))]
+            appNames: [...new Set(apps.filter(app => workspace.products.includes(app.product)).map(app => app.name).sort((a, b) => a.localeCompare(b)))]
         }));
         return workspaceJoinPage(env, pending, session.email, cookies(request)[CSRF_COOKIE], named);
     }

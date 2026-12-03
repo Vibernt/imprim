@@ -121,7 +121,7 @@ test('admin document paths serve Lit, including direct merge review and filtered
         assert.equal((await w.call(path, { headers: { accept: 'application/json', cookie: admin.cookie } })).status, 404, path);
     }
     const signedOut = await w.call('/admin/audit?target=example', { headers: { accept } });
-    assert.equal(signedOut.headers.get('location'), '/login?next=' + encodeURIComponent('/admin/audit?target=example'));
+    assert.equal(signedOut.headers.get('location'), '/admin/login?next=' + encodeURIComponent('/admin/audit?target=example'));
     w.env.DB.db.exec('UPDATE sessions SET mfa_at=0 WHERE admin_until IS NOT NULL');
     const requiresFactor = await w.call('/admin/audit?target=example', { headers: { accept, cookie: admin.cookie } });
     assert.equal(requiresFactor.headers.get('location'), '/mfa?next=' + encodeURIComponent('/admin/audit?target=example'));

@@ -42,9 +42,9 @@ test('workspace invitation renders text and branded HTML in all five languages u
         const mail = w.mails.at(-1);
         assert.equal(mail.to, 'dana@example.com');
         assert.equal(mail.subject, `${subject} ${workspace}`);
-        for (const value of ['lee@example.com', workspace, intro, products, 'notes', 'projects', link])
+        for (const value of ['lee@example.com', workspace, intro, products, 'A Projects', link])
             assert.ok(mail.text.includes(value), `${locale} text is missing ${value}`);
-        for (const value of ['Vibernt', 'lee@example.com', escaped, intro, products, 'notes', 'projects', `>${button}</a>`])
+        for (const value of ['Vibernt', 'lee@example.com', escaped, intro, products, 'A Projects', `>${button}</a>`])
             assert.ok(mail.html.includes(value), `${locale} HTML is missing ${value}`);
         assert.match(mail.html, new RegExp(`<html lang="${locale}"`));
         assert.match(mail.html, /class="im-button-text" href="https:\/\/app\.example\.com\/start\?from=invite&amp;source=notes"/);
@@ -55,6 +55,14 @@ test('workspace invitation renders text and branded HTML in all five languages u
     assert.equal(w.mails.length, 5);
 });
 
+test('an invitation with unnamed apps omits the product line', async t => {
+    const w = await fixture(t);
+    w.db.exec("UPDATE clients SET branding='{}'");
+    await w.send();
+    assert.doesNotMatch(w.mails[0].text, /Products in this workspace|\bprojects\b/);
+    assert.doesNotMatch(w.mails[0].html, /Products in this workspace|\bprojects\b/);
+    assert.ok(w.mails[0].text.includes(link));
+});
 test('account and console invitations choose the inviter’s latest product app, then sort by app display name', async t => {
     const w = await fixture(t), { db } = w;
     const projects = 'https://projects.example.com/sign-in';
@@ -83,6 +91,8 @@ test('account and console invitations choose the inviter’s latest product app,
     db.exec("UPDATE workspace_invitations SET via_client='app',invited_by='inviter'");
     await assert.rejects(w.send(), { code: 'no_sign_in_address' });
     db.prepare("UPDATE clients SET initiate_login_uri=? WHERE id='app'").run(w.env.ISSUER + '/login?next=%2Fadmin');
+    await assert.rejects(w.send(), { code: 'no_sign_in_address' });
+    db.prepare("UPDATE clients SET initiate_login_uri=? WHERE id='app'").run(w.env.ISSUER + '/admin/login');
     await assert.rejects(w.send(), { code: 'no_sign_in_address' });
     assert.equal(w.mails.length, 4);
 });

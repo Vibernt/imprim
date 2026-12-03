@@ -3,6 +3,38 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-03
+
+Migration `0035_email_link_moves.sql`. **Email links now work in any browser by default.** Set a realm's
+`email_links` to `same_browser` before you deploy to keep the old rule. Administrators sign in at `/admin/login`;
+update bookmarks and health checks that expect `/login`.
+
+- **Email links open in any browser.** People ask on a laptop and open the mail on a phone, and were refused. With
+  `email_links: "any_browser"`, the default, a sign-in, sign-up or set-password link works in whichever browser opens
+  it. The page names the app and the address first. Only the browser that confirms is signed in; the one that asked
+  gets nothing, and loses the request. The app then starts a fresh sign-in at its `initiate_login_uri`, because its
+  own state belongs to the first browser. The trade: anyone holding an unused link within 15 minutes can sign in as
+  that address ([Security](docs/SECURITY.md#email-links-in-any-browser)). Administrator links, agent and device
+  requests and email changes still need the browser that started them.
+- **Three kinds of sign-in screen, kept apart.** The admin console has its own page at `/admin/login`, always dark,
+  in Imprim's own look, with its own emails. `/login` without an app lists the realm's apps in the realm's brand and
+  has no email field, so a customer no longer asks for a link that never comes. App pages keep the app's brand
+  ([Configuration](docs/CONFIGURATION.md#three-kinds-of-sign-in-screen)).
+- **Short headings, left-aligned cards.** Headings are plain ("Sign in", "Check your email") and never hold a brand
+  name or an address; those are in the message. Everything in a card shares one left edge. Footer links stay on one
+  line. A custom `sign_in_heading` still wins.
+- **Messages for people.** Every refusal a person can meet says what happened and what to do next, in five languages,
+  instead of protocol terms. Errors show at the top of the form or on the field. Every error page has a way on.
+  Cancelling Google or GitHub returns to the same sign-in. An unknown address shows "Page not found". Error codes
+  and the English descriptions that developers read are unchanged.
+- **Words follow the task.** A sign-up link says "Create an account" and a password link "Set your password" in the
+  email, on the check-email page and when opened. Adding a second step during sign-in is one task per view, and
+  recovery codes have the card to themselves. "Second step" is the one name for it.
+- **App names and initials.** An app without a name is shown the same way everywhere. Apps whose names begin with the
+  realm's name no longer all get the same letter.
+- **Fixed:** a wrong code while setting up an authenticator app, and signing out after the session had ended, showed
+  raw JSON. Invitation emails name apps, not product ids. Dates and countries in emails are written out.
+
 ## 2026-12-02
 
 No migration. Fire only.

@@ -1,6 +1,9 @@
 // Sending one email: its locale, brand, both parts and the inline logo. Callers pick the kind (messages.mjs) and the
 // values; callers supply issuer links or validated app URLs.
 import { localeOf, brandCopyIn, htmlLang } from '../../i18n/index.mjs';
+import { isAdmin } from '../admission.mjs';
+import { appInitial } from '../../branding/app-identity.mjs';
+import { EMAILS } from './messages.mjs';
 import { resolveBranding } from '../../branding/tokens.mjs';
 import { realmId } from '../../realms/realm.mjs';
 import { subjectOf, renderText, renderHtml, footerLines } from './render.mjs';
@@ -18,18 +21,20 @@ async function inlineLogo(env, id, contentId) {
 }
 // kind: a key of EMAILS. branding: the brand the email wears (an app's resolved branding, or the realm's by default).
 // locale: the recipient's language (the request's by default). vars: the message's values; links: its *_url values.
-export async function composeEmail(env, { kind, to, vars = {}, links = {}, branding = resolveBranding(env.REALM?.branding || {}, {}), locale = localeOf(env) }) {
+export async function composeEmail(env, { kind, to, vars = {}, links = {}, branding = resolveBranding(env.REALM?.branding || {}, {}), locale = localeOf(env), anyBrowser = false, app = false }) {
     const name = branding.name || env.REALM.display_name;
     // {name} is the brand's unless the message names something else (a passkey, an authenticator).
     const values = { name, ...Object.fromEntries(Object.entries(vars).filter(([, value]) => value !== undefined && value !== null)) };
-    const all = { login_url: `${env.ISSUER}/login`, account_url: `${env.ISSUER}/account`, ...links };
+    const loginPath = EMAILS[kind].security && await isAdmin(env, to) ? '/admin/login' : '/login';
+    const all = { login_url: `${env.ISSUER}${loginPath}`, account_url: `${env.ISSUER}/account`, ...links };
     const footer = footerLines(locale, branding, brandCopyIn(locale, branding, 'footer'));
     const light = await inlineLogo(env, branding.logo_light, 'logo-light'), dark = light ? await inlineLogo(env, branding.logo_dark, 'logo-dark') : null;
-    const logos = { light: light?.contentId, dark: dark?.contentId };
+    const mark = light ? null : await inlineLogo(env, branding.mark, 'brand-mark');
+    const logos = { mark: mark?.contentId, light: light?.contentId, dark: dark?.contentId };
     const mail = { from: env.EMAIL_FROM, to, subject: subjectOf(kind, locale, { realmName: env.REALM.display_name, vars: values }),
-        text: renderText(kind, locale, { vars: values, links: all, footer }),
-        html: renderHtml(kind, locale, { vars: values, links: all, branding, name, logos, footer, lang: htmlLang(locale, branding.locale) }) };
-    const attachments = [light, dark].filter(Boolean);
+        text: renderText(kind, locale, { vars: values, links: all, footer, anyBrowser }),
+        html: renderHtml(kind, locale, { vars: values, links: all, branding, name, initial: app ? appInitial(env, name) : name, logos, footer, lang: htmlLang(locale, branding.locale), anyBrowser }) };
+    const attachments = [light, dark, mark].filter(Boolean);
     return attachments.length ? { ...mail, attachments } : mail;
 }
 export const sendEmail = async (env, options) => env.EMAIL.send(await composeEmail(env, options));

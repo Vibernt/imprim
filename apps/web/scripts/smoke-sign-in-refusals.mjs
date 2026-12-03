@@ -20,7 +20,7 @@ export function signInRefusalsSmoke(browser) {
         page.on('pageerror', error => errors.push(error.message));
         const authorize = new URLSearchParams({ client_id: 'app', redirect_uri, response_type: 'code', scope: 'openid email',
             state: 'rp-state', nonce: 'rp-nonce', code_challenge_method: 'S256', code_challenge: await challengeOf(server.verifier) });
-        const inviteCopy = 'Notes is invite-only for now. Use the address you were invited with, or ask the person who invited you.';
+        const inviteCopy = 'Use the address you were invited with, or ask the person who invited you.';
         await page.goto(server.origin + '/authorize?' + authorize);
         const requestId = await page.locator('#request').getAttribute('data-request-id');
         const signIn = '/login?request_id=' + requestId;
@@ -44,16 +44,16 @@ export function signInRefusalsSmoke(browser) {
         db.prepare("UPDATE admins SET role='platform' WHERE realm_id='default' AND email=?").run(user.email);
 
         const assertRefusal = async () => {
-            await page.getByText("This address manages Vibernt, so it can't sign in to apps. Use another address.", { exact: true }).waitFor();
-            assert.equal(await page.title(), 'Sign in · Notes');
-            const retry = page.getByRole('link', { name: 'Sign in another way' });
+            await page.getByText(`${user.email} manages Vibernt, so it can’t be used for apps.`, { exact: true }).waitFor();
+            assert.equal(await page.title(), 'Use another address · Notes');
+            const retry = page.getByRole('link', { name: 'Use another address' });
             assert.equal(await retry.getAttribute('href'), signIn);
             assert.equal(await retry.evaluate(link => document.activeElement === link), true);
             assert.equal(await page.locator('script[src^="/fire/"], [style], style').count(), 0);
             assert.ok(!(await context.cookies()).some(cookie => cookie.name === '__Host-vi_session'));
             await retry.click();
             await page.waitForURL('**' + signIn);
-            await page.getByRole('heading', { name: 'Sign in to Notes' }).waitFor();
+            await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
         };
         await page.goto(server.origin + signIn + '#token=' + token);
         await page.locator('#verify').click();

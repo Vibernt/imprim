@@ -19,8 +19,8 @@ export async function passwordSignIn(request, env) {
     assertOrigin(request, env);
     const body = await readBody(request), email = normalizeEmail(body.email);
     env.SIGN_IN_ATTEMPT.email = email;
-    invariant(typeof body.password === 'string' && body.password.length > 0 && body.password.length <= 1024, 'invalid_request', 'Enter your password.');
-    invariant(tokenShape(cookies(request)[BROWSER_COOKIE]), 'browser_binding', 'Open the sign-in page first.', 403);
+    invariant(typeof body.password === 'string' && body.password.length > 0 && body.password.length <= 1024, 'invalid_request', 'Enter your password.', 400, undefined, 'password_missing');
+    invariant(tokenShape(cookies(request)[BROWSER_COOKIE]), 'browser_binding', 'Open the sign-in page first.', 403, undefined, 'cookies');
     // Administrators sign in with email links only; password sign-in always starts from an app.
     invariant(typeof body.request_id === 'string', 'invalid_request', 'Password sign-in starts from an app.');
     const pending = await pendingRequest(env, request, body.request_id);
@@ -28,7 +28,7 @@ export async function passwordSignIn(request, env) {
     const challenge = await requireTurnstile(env, body.turnstile, request);
     if (challenge.mode === 'degraded') invariant(await limitDegradedAddress(env, request), 'rate_limit', 'Too many requests.', 429);
     const key = await passwordKey(env, email);
-    invariant(await attempt(env, key), 'rate_limit', 'Too many attempts for this account. Wait fifteen minutes, or sign in with an email link.', 429);
+    invariant(await attempt(env, key), 'rate_limit', 'Too many attempts for this account. Wait fifteen minutes, or sign in with an email link.', 429, undefined, 'limited_15');
     env.SIGN_IN_ATTEMPT.audit = challenge.mode !== 'degraded';
     // One query whether or not the account or its password exists, so timing reveals neither.
     const found = await env.DB.prepare(`SELECT u.*,p.algorithm,p.iterations,p.salt,p.hash AS password_hash FROM users u
@@ -38,11 +38,11 @@ export async function passwordSignIn(request, env) {
     if (!await verifyPassword(body.password, stored)) {
         await reportSignInRefusal(env, 'invalid_credentials');
         await audit(env, 'password_failed', user?.id ?? null, {});
-        invariant(false, 'invalid_grant', WRONG, 401);
+        invariant(false, 'invalid_grant', WRONG, 401, undefined, 'password_wrong');
     }
     if (await appSignInBarred(env, email)) {
         await reportSignInRefusal(env, 'admin_address');
-        return platformAddressPage(env, pending);
+        return platformAddressPage(env, pending, email);
     }
     await clearFailures(env, key);
     // A password proves knowledge, not current control of the mailbox, so domain rules do not admit by it.

@@ -1,6 +1,7 @@
 // Branding is tokens only: a Fire look (palette, tone, type set and the other tweaks; see look.mjs), links, copy and
 // logo asset ids. There is no custom CSS or JS, so a brand can never weaken CSP or put script on a page that handles
 // credentials. Contrast is Fire's job: its palette engine keeps text and accent legible for every palette and tone.
+import { appName } from './app-identity.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { validateLook, resolveLook } from './look.mjs';
 import { LANGUAGES, languageOf } from '../i18n/languages.mjs';
@@ -61,4 +62,8 @@ export function resolveBranding(realmBranding = {}, appOverride = {}) {
     if (languages.size) merged.locale_copy = Object.fromEntries([...languages].map(tag => [tag, { ...realmBranding.locale_copy?.[tag], ...appBranding.locale_copy?.[tag] }]));
     return merged;
 }
-export const brandingFor = (env, client) => resolveBranding(env.REALM?.branding || {}, client ? JSON.parse(client.branding || '{}') : {});
+export async function brandingFor(env, client) {
+    const app = client ? JSON.parse(client.branding || '{}') : {};
+    if (client) app.name = await appName(env, { id: client.id, branding: app });
+    return resolveBranding(env.REALM?.branding || {}, app);
+}

@@ -39,7 +39,7 @@ export function overview(data: Security, pending: boolean, actions: Actions, cha
   const addPasskey = securityAction('im-passkey-reason', t('Add passkey'), actions.passkey, pending, emailReason ?? browserReason);
   const passwordDate = data.password.updated, count = data.recovery_count;
   return html`
-    ${card(t('Two-step verification'), html`
+    ${card(t('Second step'), html`
       <div class="fd-stack" data-gap="5">
         <section class="fd-stack" data-gap="3">
           <h3 class="fd-label">${t('Authenticator apps')}</h3>

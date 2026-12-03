@@ -39,7 +39,7 @@ export function accountSmoke(open) {
         const nav = page.locator('.fd-sidebar');
         await nav.getByRole('link', { name: 'Security', exact: true }).click();
         await page.getByRole('heading', { name: 'Authenticator apps', exact: true }).waitFor();
-        await page.getByText('Two-step verification is off.', { exact: true }).waitFor();
+        await page.getByText('Second step is off.', { exact: true }).waitFor();
         assert.equal(await page.getByLabel('Passkey name', { exact: true }).count(), 0);
         assert.equal(await nav.getByRole('link', { name: 'Security', exact: true }).getAttribute('aria-current'), 'page');
         assert.equal(await nav.locator('a[href="/admin"]').count(), 0);
@@ -65,7 +65,7 @@ export function accountSmoke(open) {
         assert.equal(await page.locator('.fd-codes-item').count(), 10);
         await page.getByRole('button', { name: 'Done', exact: true }).click();
         await page.getByText('Travel phone', { exact: true }).waitFor();
-        await page.getByText('Two-step verification is on.', { exact: true }).waitFor();
+        await page.getByText('Second step is on.', { exact: true }).waitFor();
         assert.equal(await page.getByRole('button', { name: 'More actions for Travel phone' }).getAttribute('data-variant'), 'ghost');
         assert.equal(await page.locator('.fd-codes').count(), 0);
         await page.reload();

@@ -31,7 +31,7 @@ test('workspace access names only the person’s eligible teams and shows instru
     const page = await get(w, first.id, first.cookie), html = await page.text();
     assert.equal(page.status, 200);
     assertFireMarkup(html);
-    assert.match(html, /Tasks isn’t in your workspace yet/);
+    assert.match(html, /Tasks isn’t in Design &lt;team&gt; yet/);
     assert.match(html, /Ask an owner or admin of Design &lt;team&gt; to add Tasks\./);
     assert.match(html, /Signed in as owner@example\.com.*action="\/switch-account"/s);
     assert.match(html, /theme\.css\?client=other/);
@@ -43,9 +43,9 @@ test('workspace access names only the person’s eligible teams and shows instru
     addTeam(w.db, 'admin-team', member.user.id, { role: 'admin', name: 'Editorial' });
     for (let n = 0; n < 5; n++) addTeam(w.db, `viewer-${n}`, member.user.id, { role: 'viewer', name: `Team ${n}` });
     const many = await (await get(w, first.id, first.cookie)).text();
-    assert.match(many, /Tasks isn’t in your workspaces yet/);
+    assert.match(many, /Tasks isn’t in these workspaces yet/);
     assert.match(many, /Contact <a class="fd-link" href="https:\/\/app\.example\.com\/help">Tasks<\/a> to add it to Editorial/);
-    assert.equal((many.match(/class="fd-list-row"/g) || []).length, 5);
+    assert.equal((many.match(/<h2 class="fd-label">/g) || []).length, 5);
     assert.doesNotMatch(many, /Team 4|Private workspace|data-interactive/);
 });
 

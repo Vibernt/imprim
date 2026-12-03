@@ -18,9 +18,9 @@ and the ISC notice for the Lucide icons.
 How Imprim uses it:
 
 - Pages are rendered on the server. `apps/server/src/pages/ui.mjs` renders Fire components (fields, buttons,
-  callouts, lists, tables, settings rows, icons) with every text escaped. There are two layouts: a centred screen
-  for sign-in, consent and results (`pages/layout.mjs`), and Fire's app shell for the console and the account pages
-  (`pages/shell.mjs`).
+  callouts, lists, tables, settings rows, icons) with every text escaped. Realm and app sign-in, consent and results
+  use the centred `auth-centered` layout (`pages/layout.mjs`). Administrator sign-in and its second-factor steps use
+  the fixed-dark split `auth` layout (`pages/console-layout.mjs`). Signed-in account and console pages use the app shell.
 - Sign-in and consent screens load no Fire JavaScript. Shell pages load `/imprim/shell.js`, which brings in Fire's
   shell and texture modules for the sidebar, the phone menu and the hero texture. A screen with a 6-digit code, and a console page with a list, a name-and-value editor or a code field, loads
   `/imprim/forms.js`, which brings in Fire's forms module; each control is an ordinary input or text area until then,

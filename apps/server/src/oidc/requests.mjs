@@ -4,6 +4,7 @@ import { sha256, safeEqual, randomToken } from '../lib/crypto.mjs';
 import { AppError, invariant } from '../lib/errors.mjs';
 import { redirect } from '../lib/http.mjs';
 import { getClient, registeredUri } from './clients.mjs';
+import { appStartUrl } from './app-start.mjs';
 import { requireMethod } from './sign-in-methods.mjs';
 import { sessionByHash } from '../auth/session.mjs';
 import { admitSession, admissionGuard, appSignInBarred } from '../services/admission.mjs';
@@ -18,7 +19,7 @@ export const withinMaxAge = (authTime, maxAge, now = Date.now()) => Math.floor(n
 export async function pendingRequest(env, request, id) {
     const shaped = typeof id === 'string' && id.length <= 100 && id;
     if (!shaped) env.SIGN_IN_EXPIRED = true;
-    invariant(shaped, 'invalid_request', 'Authorization request required.');
+    invariant(shaped, 'invalid_request', 'Authorization request required.', 400, undefined, 'expired');
     const row = await env.DB.prepare(`SELECT r.* FROM auth_requests r JOIN clients c ON c.id=r.client_id
         WHERE r.id=? AND c.realm_id=?`).bind(id, env.REALM.id).first();
     const browser = cookies(request)[BROWSER_COOKIE];
@@ -27,11 +28,15 @@ export async function pendingRequest(env, request, id) {
     if (row && (bound || row.expires_at > Date.now())) env.SIGN_IN = { app: row.client_id };
     if (!row || row.expires_at <= Date.now()) {
         env.SIGN_IN_EXPIRED = true;
-        if (bound) useLocale(env, { client: await getClient(env, row.client_id), uiLocales: row.ui_locales });
+        if (bound) {
+            const client = await getClient(env, row.client_id);
+            env.SIGN_IN.client = client;
+            useLocale(env, { client, uiLocales: row.ui_locales });
+        }
     }
-    invariant(bound && row.expires_at > Date.now(), 'browser_binding', 'Sign-in must finish in the browser that started it.', 403);
+    invariant(bound && row.expires_at > Date.now(), 'browser_binding', 'Sign-in must finish in the browser that started it.', 403, undefined, env.SIGN_IN_EXPIRED ? 'expired' : !browser ? 'cookies' : 'other_browser');
     const client = await getClient(env, row.client_id);
-    env.SIGN_IN = { app: client.id, id: row.id };
+    env.SIGN_IN = { app: client.id, id: row.id, client };
     useLocale(env, { client, uiLocales: row.ui_locales });
     if (row.agent_client_id) await validateAgentRequest(env, row);
     else registeredUri(client, row.redirect_uri);
@@ -97,19 +102,30 @@ export async function completeAuthorization(env, request, id, session, responseC
         await validateAgentRequest(env, row, session);
         return redirect(`${env.ISSUER}/agent/consent?request_id=${row.id}`, responseCookies);
     }
-    const code = randomToken(), hash = await sha256(code), now = Date.now(), admission = admissionGuard('s.user_id', client.id);
+    const now = Date.now(), admission = admissionGuard('s.user_id', client.id);
+    const live = `id=? AND browser_hash=? AND expires_at>?
+        AND (workspace_join IS NULL OR json_extract(workspace_join,'$.user_id')=?)
+        AND (workspace_access IS NULL OR json_extract(workspace_access,'$.user_id')=?)
+        AND EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+            WHERE s.hash=? AND s.expires_at>? AND u.status='active' AND u.merged_into IS NULL AND ${admission.sql})`;
+    const liveArgs = [id, row.browser_hash, now, session.user_id, session.user_id, session.hash, now, ...admission.args];
+    if (row.email_link_move_id !== null) {
+        const start = appStartUrl(env, client);
+        const { meta } = await env.DB.prepare(`DELETE FROM auth_requests WHERE ${live} AND email_link_move_id=?`)
+            .bind(...liveArgs, row.email_link_move_id).run();
+        invariant(meta.changes === 1, 'invalid_request', 'Authorization request already completed.', 400, undefined, 'expired');
+        if (start) start.searchParams.set('iss', env.ISSUER);
+        return redirect(start?.href ?? `${env.ISSUER}/signed-in`, responseCookies);
+    }
+    const code = randomToken(), hash = await sha256(code);
     // Both statements execute as one D1 transaction. Concurrent completions can mint only one code.
     const results = await env.DB.batch([
         env.DB.prepare(`INSERT INTO codes(hash,client_id,redirect_uri,challenge,nonce,scope,session_hash,expires_at)
             SELECT ?,client_id,redirect_uri,challenge,nonce,scope,?,? FROM auth_requests
-            WHERE id=? AND browser_hash=? AND expires_at>?
-            AND (workspace_join IS NULL OR json_extract(workspace_join,'$.user_id')=?)
-            AND (workspace_access IS NULL OR json_extract(workspace_access,'$.user_id')=?)
-            AND EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
-                WHERE s.hash=? AND s.expires_at>? AND u.status='active' AND u.merged_into IS NULL AND ${admission.sql})`)
-            .bind(hash, session.hash, now + 60000, id, row.browser_hash, now, session.user_id, session.user_id, session.hash, now, ...admission.args),
+            WHERE ${live} AND email_link_move_id IS NULL`)
+            .bind(hash, session.hash, Date.now() + 60000, ...liveArgs),
         env.DB.prepare('DELETE FROM auth_requests WHERE id=? AND EXISTS(SELECT 1 FROM codes WHERE hash=?)').bind(id, hash)
     ]);
-    invariant(results[0].meta.changes === 1, 'invalid_request', 'Authorization request already completed.');
+    invariant(results[0].meta.changes === 1, 'invalid_request', 'Authorization request already completed.', 400, undefined, 'expired');
     return authorizationResponse(env, row, { code }, responseCookies);
 }

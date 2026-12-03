@@ -25,7 +25,7 @@ function matrix(glyphs) {
 export const dotMatrix = text => matrix([...String(text).toUpperCase()].map(ch => FONT[ch] || OTHER));
 const wordmark = matrix([...'IMPRIM'].map(letter => FONT[letter]));
 // The IMPRIM wordmark. `size` is "sm" for the "Powered by" line.
-export const dotLogo = (size = '') => `<svg class="fd-wordmark"${size ? ` data-size="${size}"` : ''} viewBox="0 0 ${wordmark.width} 7" fill="currentColor" role="img" aria-label="Imprim">${wordmark.paths}</svg>`;
+export const dotLogo = (size = '') => `<svg${size === 'large' ? '' : ` class="fd-wordmark"${size ? ' data-size="sm"' : ''}`} viewBox="0 0 ${wordmark.width} 7" fill="currentColor" role="img" aria-label="Imprim">${wordmark.paths}</svg>`;
 // A brand's initial as a square mark, for fd-brand-mark and fd-topbar-brand.
 export function dotMark(name) {
     const initial = String(name || '').trim().normalize('NFD')[0]?.toUpperCase() ?? '';

@@ -17,13 +17,13 @@ const setRealmBranding = (w, branding) => { w.env.DB.db.prepare("UPDATE realms S
 
 test('Accept-Language picks the page language; <html lang> follows; unknown languages get English', async t => {
     const w = await world(t);
-    const french = await (await w.call('/check-email', { headers: { 'accept-language': 'fr-CA,fr;q=0.9,en;q=0.5' } })).text();
+    const french = await (await w.call('/login', { headers: { 'accept-language': 'fr-CA,fr;q=0.9,en;q=0.5' } })).text();
     assert.match(french, /<html lang="fr" data-fd-surface="app">/);
-    assert.ok(french.includes(escaped(fr('Check your email'))));
-    const unknown = await (await w.call('/check-email', { headers: { 'accept-language': 'it, ja;q=0.8' } })).text();
+    assert.ok(french.includes(escaped(fr('Open the app you use and sign in from there.'))));
+    const unknown = await (await w.call('/login', { headers: { 'accept-language': 'it, ja;q=0.8' } })).text();
     assert.match(unknown, /<html lang="en" data-fd-surface="app">/);
-    assert.ok(unknown.includes('Check your email'));
-    const junk = await w.call('/check-email', { headers: { 'accept-language': '"><script>alert(1)</script>;q=1, ' + 'x'.repeat(5000) } });
+    assert.ok(unknown.includes('Open the app you use and sign in from there.'));
+    const junk = await w.call('/login', { headers: { 'accept-language': '"><script>alert(1)</script>;q=1, ' + 'x'.repeat(5000) } });
     assert.equal(junk.status, 200);
     const html = await junk.text();
     assert.match(html, /<html lang="en" data-fd-surface="app">/); assert.ok(!html.includes('<script>alert'));
@@ -39,8 +39,8 @@ test('ui_locales on /authorize wins over the browser, is stored sanitized, and r
     await w.post('/v1/auth/magic/request', { request_id: flow.request_id, email: 'person@example.com', turnstile: crypto.randomUUID() }, flow.cookie, { 'accept-language': 'fr' });
     await w.drain();
     const mail = w.mails.at(-1);
-    assert.equal(mail.subject, de('Sign in to {name}').replace('{name}', 'Vibernt'));
-    assert.ok(mail.text.startsWith(de('Open this link in the browser where you started, then choose Sign in. It expires in 15 minutes.')));
+    assert.equal(mail.subject, de('Sign in to {name}').replace('{name}', 'app'));
+    assert.ok(mail.text.startsWith(de('The link works once, for 15 minutes, in any browser.')));
     assert.match(mail.html, /<html lang="de"/);
 });
 test('ui_locales with nothing usable falls through to the browser, then English', async t => {
@@ -55,9 +55,9 @@ test('ui_locales with nothing usable falls through to the browser, then English'
 test('a brand that offers some languages only uses those; the default language applies when the browser asks for none', async t => {
     const w = await world(t);
     setRealmBranding(w, { locales: ['de', 'fr'], locale: 'de' });
-    const english = await (await w.call('/check-email', { headers: { 'accept-language': 'en' } })).text();
+    const english = await (await w.call('/login', { headers: { 'accept-language': 'en' } })).text();
     assert.match(english, /<html lang="de" data-fd-surface="app">/, 'English is not offered');
-    const french = await (await w.call('/check-email', { headers: { 'accept-language': 'fr' } })).text();
+    const french = await (await w.call('/login', { headers: { 'accept-language': 'fr' } })).text();
     assert.match(french, /<html lang="fr" data-fd-surface="app">/);
     const discovery = await (await w.call('/.well-known/openid-configuration')).json();
     assert.deepEqual(discovery.ui_locales_supported, ['de', 'fr']);
@@ -115,15 +115,15 @@ test('an administrator\'s two-factor reset notice goes in the person\'s language
     const reset = await admin.post(`users/${id}/reset-mfa`, { reason: 'Lost phone, verified by call' }, { 'accept-language': 'de' });
     assert.equal(reset.status, 200, await reset.clone().text()); await w.drain();
     const mail = w.mails.at(-1), pt = catalogues.get('pt-BR');
-    assert.equal(mail.subject, `Vibernt: ${pt['your two-factor authentication was reset']}`);
-    assert.ok(mail.text.startsWith(pt['An administrator reset two-factor authentication on your account (reason: {reason}). You were signed out and will set it up again at your next sign-in.'].replace('{reason}', 'Lost phone, verified by call')));
+    assert.equal(mail.subject, `Vibernt: ${pt['your second step was reset']}`);
+    assert.ok(mail.text.startsWith(pt['An administrator reset your second step (reason: {reason}). You were signed out and will set it up again at your next sign-in.'].replace('{reason}', 'Lost phone, verified by call')));
 });
 test('errors people read are translated; protocol errors stay English ASCII', async t => {
     const w = await world(t);
     const page = await (await w.call('/error', { headers: { accept: 'text/html', 'accept-language': 'de' } })).text();
     assert.ok(page.includes(escaped(de('This sign-in has expired'))));
     const unknown = await (await w.call('/authorize?client_id=nope', { headers: { accept: 'text/html', 'accept-language': 'fr' } })).text();
-    assert.ok(unknown.includes(escaped(fr('Unknown client.'))));
+    assert.ok(unknown.includes(escaped(fr('Can’t start sign-in'))));
     const json = await (await w.post('/v1/auth/magic/request', { email: 'a@example.com' }, '', { 'accept-language': 'de' })).json();
     assert.equal(json.error, 'browser_binding');
     assert.equal(json.error_description, de('Open the sign-in page first.'));
@@ -133,14 +133,16 @@ test('errors people read are translated; protocol errors stay English ASCII', as
 });
 test('page scripts come in the page language; English pages keep the plain script', async t => {
     const w = await world(t);
-    assert.match(await (await w.call('/login')).text(), /<script src="\/assets\/sign-in.js" defer>/);
-    assert.match(await (await w.call('/login', { headers: { 'accept-language': 'de' } })).text(), /<script src="\/assets\/sign-in.js\?lang=de" defer>/);
+    assert.doesNotMatch(await (await w.call('/login')).text(), /<script src="\/assets\/.*sign-in/);
+    assert.match(await (await w.authorize()).text(), /<script src="\/assets\/sign-in-any-browser.js\?v=2" defer>/);
+    const germanPage = await (await w.call('/admin/login', { headers: { 'accept-language': 'de' } })).text();
+    assert.match(germanPage, /<script src="\/assets\/console-sign-in.js\?lang=de&amp;v=2" defer>/);
     const english = await (await w.call('/assets/sign-in.js')).text();
     assert.equal(await (await w.call('/assets/sign-in.js?lang=%22%3E%3C%2Fscript%3E')).text(), english);
     assert.equal(await (await w.call('/assets/sign-in.js?lang=it')).text(), english);
     const german = await (await w.call('/assets/sign-in.js?lang=de')).text();
-    assert.ok(german.includes(JSON.stringify(de('Sign-in failed.'))) && !german.includes("'Sign-in failed.'"));
-    assert.ok((await (await w.call('/assets/passkey.js?lang=fr')).text()).includes(JSON.stringify(fr('The passkey step didn’t finish. Try again.'))));
+    assert.ok(german.includes(JSON.stringify(de('Something went wrong'))) && !german.includes("'Something went wrong'"));
+    assert.ok((await (await w.call('/assets/passkey.js?lang=fr')).text()).includes(JSON.stringify(fr('That passkey didn’t work. Try again or choose another way.'))));
 });
 test('every shipped language renders the main pages without falling back to English text', async t => {
     const w = await world(t);

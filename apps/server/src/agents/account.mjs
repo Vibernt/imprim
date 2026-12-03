@@ -1,3 +1,4 @@
+import { appName } from '../branding/app-identity.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { readBody, redirect } from '../lib/http.mjs';
 import { getSession, requireCsrf } from '../auth/session.mjs';
@@ -63,17 +64,17 @@ export async function readConnectedAgents(env, session, before = '', status) {
     status === 'ended' ? env.DB.prepare(`SELECT count(*) AS count ${from} ${where} ${life}`).bind(...owner, now).first() : null]);
     const rows = result.results, page = rows.slice(0, PAGE), last = page.at(-1);
     return {
-        agents: page.map(grant => connection(grant, now)),
+        agents: await Promise.all(page.map(grant => connection(env, grant, now))),
         ...(total ? { total: total.count } : {}),
         next: rows.length > PAGE ? `${last.created}:${last.id}` : null
     };
 }
 
-function connection(grant, now) {
+async function connection(env, grant, now) {
     const catalogue = JSON.parse(grant.agent_scope_catalogue);
     const revoked = grant.revoked_at !== null, expired = grant.expires_at <= now;
     const status = revoked ? 'revoked' : expired ? 'expired' : 'active';
-    return { id: grant.id, name: grant.client_name, app: JSON.parse(grant.branding).name || grant.app_id,
+    return { id: grant.id, name: grant.client_name, app: await appName(env, { id: grant.app_id, branding: grant.branding }),
         host: grant.registration_method === 'dynamic' ? null : new URL(grant.client_id).host,
         workspace_id: grant.workspace_id, workspace_name: grant.workspace_name,
         resource: grant.resource, resource_name: grant.resource_name,

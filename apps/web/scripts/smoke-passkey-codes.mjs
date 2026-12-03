@@ -35,14 +35,15 @@ export function passkeyCodesSmoke(browser) {
             state: 'rp-state', nonce: 'rp-nonce', code_challenge_method: 'S256', code_challenge: await challengeOf(server.verifier) });
         await page.goto(server.origin + '/authorize?' + authorize);
         await page.waitForURL('**/account/mfa?request_id=*');
-        await page.getByRole('heading', { name: 'Two-factor authentication', level: 1 }).waitFor();
-        const saved = page.getByRole('region', { name: 'Save these recovery codes now' });
+        await page.getByRole('heading', { name: 'Add a second step', level: 1 }).waitFor();
+        const saved = page.getByRole('region', { name: 'Save recovery codes' });
         assert.equal(await saved.isVisible(), false);
 
-        await page.getByRole('button', { name: 'Add passkey' }).click();
+        await page.getByRole('button', { name: 'Passkey' }).click();
         await saved.waitFor();
         assert.equal(await saved.evaluate(region => document.activeElement === region), true, 'focus moves to the codes');
-        assert.equal(await page.getByRole('button', { name: 'Add passkey' }).isVisible(), false);
+        assert.equal(await page.getByRole('button', { name: 'Passkey' }).isVisible(), false);
+        assert.equal(await page.getByRole('heading', { name: 'Add a second step' }).isVisible(), false);
         assert.equal(await page.locator('#passkey-rename').isVisible(), false, 'the name waits until the codes are saved');
         assert.equal(await page.locator('#message-box').isVisible(), false, 'success is not a danger notice');
         const codes = await saved.locator('.fd-codes-item code').allTextContents();
@@ -72,7 +73,7 @@ export function passkeyCodesSmoke(browser) {
         await page.getByRole('button', { name: 'Save name' }).click();
         await page.getByRole('button', { name: 'Continue' }).waitFor();
         assert.equal(db.prepare('SELECT name FROM webauthn_credentials').get().name, 'Desk passkey');
-        assert.equal(await page.getByRole('region', { name: 'Save these recovery codes now' }).count(), 0, 'codes are never shown again');
+        assert.equal(await page.getByRole('region', { name: 'Save recovery codes' }).count(), 0, 'codes are never shown again');
         assert.deepEqual(errors, []);
     });
 }

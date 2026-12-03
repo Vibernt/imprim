@@ -1,7 +1,8 @@
+import { personMessage } from '../pages/person-messages.mjs';
 import { liveGrantGuard } from './guards.mjs';
 import { limitAgentGrant } from '../auth/rate-limit.mjs';
 import { invariant } from '../lib/errors.mjs';
-import { readBody, json, uniqueParams, tokenShape } from '../lib/http.mjs';
+import { acceptsHtml, readBody, json, uniqueParams, tokenShape } from '../lib/http.mjs';
 import { randomToken, sha256 } from '../lib/crypto.mjs';
 import { limitAgentAddress } from '../auth/rate-limit.mjs';
 import { page } from '../pages/layout.mjs';
@@ -10,7 +11,7 @@ import { checkPolicy } from './policy.mjs';
 import { authenticateAgent } from './client-auth.mjs';
 import { getSession } from '../auth/session.mjs';
 import { beginAgentSignIn } from './authorize.mjs';
-import { t, msg } from '../i18n/index.mjs';
+import { t } from '../i18n/index.mjs';
 import { grantContext, tokenMaterial, usageStatements, dpopFor, bindStatement } from './grants.mjs';
 const DEVICE = 'urn:ietf:params:oauth:grant-type:device_code';
 export async function deviceAuthorization(request, env) {
@@ -32,19 +33,25 @@ export async function deviceAuthorization(request, env) {
     return json({ device_code: deviceCode, user_code: userCode, verification_uri: `${env.ISSUER}/device`,
         verification_uri_complete: `${env.ISSUER}/device?user_code=${userCode}`, expires_in: 600, interval: 5 });
 }
+function deviceForm(env, session, error, status = 200) {
+    const title = t(env, 'Enter your code');
+    return page(title, result('bot', 'accent', title, t(env, 'Enter the code from your agent.')) + (session ? accountLine(env, session.email) : '') +
+        `<form class="fd-stack" data-gap="4" method="get" action="/device">${field({ id: 'user_code', label: t(env, 'Device code'), name: 'user_code', required: true, autocomplete: 'off', error,
+            spellcheck: 'false', size: 'lg', placeholder: 'BCDF-GHJK', hint: t(env, 'Only enter a code from an agent you started yourself.') })}${button(t(env, 'Continue'), { variant: 'primary', size: 'lg', block: true })}</form>`, { status });
+}
 export async function devicePage(request, env) {
     const query = uniqueParams(new URL(request.url).searchParams);
-    const title = t(env, 'Enter the code from your agent');
     const session = await getSession(request, env);
-    if (!query.user_code) return page(title, result('bot', 'accent', title) + (session ? accountLine(env, session.email) : '') +
-        `<form class="fd-stack" data-gap="4" method="get" action="/device">${field({ id: 'user_code', label: t(env, 'Device code'), name: 'user_code', required: true, autocomplete: 'off',
-            spellcheck: 'false', size: 'lg', placeholder: 'BCDF-GHJK', hint: t(env, 'Only enter a code from an agent you started yourself.') })}${button(t(env, 'Continue'), { variant: 'primary', size: 'lg', block: true })}</form>`);
+    if (!query.user_code) return deviceForm(env, session);
+    env.RETRY = { href: '/device' };
     await limitAgentAddress(env, request, 'user-code');
-    // A wrong or expired code stops on a page that leads back to this form (worker.mjs, pages/next-steps.mjs).
-    env.RETRY = { label: msg('Enter the code again'), href: '/device' };
     const code = query.user_code.replaceAll('-', '').toUpperCase();
-    invariant(/^[BCDFGHJKLMNPQRSTVWXZ]{8}$/.test(code), 'invalid_request', 'That code isn’t valid. Codes are 8 letters, like BCDF-GHJK.');
+    const proper = /^[BCDFGHJKLMNPQRSTVWXZ]{8}$/.test(code);
+    const error = personMessage(env, 'device').text;
+    if (!proper && acceptsHtml(request)) return deviceForm(env, session, error, 400);
+    invariant(proper, 'invalid_request', 'That code isn’t valid. Codes are 8 letters, like BCDF-GHJK.');
     const row = await env.DB.prepare("SELECT * FROM agent_devices WHERE user_code_hash=? AND expires_at>? AND status='pending'").bind(await sha256(code), Date.now()).first();
+    if (!row && acceptsHtml(request)) return deviceForm(env, session, error, 400);
     invariant(row, 'expired_token', 'This code has expired, was already used or doesn’t exist. Get a new code from your agent.');
     const context = await checkPolicy(env, row);
     return beginAgentSignIn(request, env, row, context, row.hash);

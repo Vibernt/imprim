@@ -20,10 +20,11 @@ export async function googleStart(request, env) {
 }
 export async function googleCallback(request, env) {
     const query = uniqueParams(new URL(request.url).searchParams);
-    invariant(tokenShape(query.state), 'invalid_grant', 'Invalid Google state.', 401);
+    invariant(tokenShape(query.state), 'invalid_grant', 'Invalid Google state.', 401, undefined, 'provider_expired');
     const row = await claimProviderState(env, request, 'google', GOOGLE_COOKIE, query.state);
-    invariant(row, 'invalid_grant', 'Google state expired, used, or from another browser.', 401);
-    invariant(!query.error && typeof query.code === 'string' && /^[\x21-\x7e]{1,2048}$/.test(query.code), 'invalid_grant', 'Google sign-in cancelled or invalid.', 401);
+    invariant(row, 'invalid_grant', 'Google state expired, used, or from another browser.', 401, undefined, 'provider_expired');
+    env.PROVIDER_REQUEST = { id: row.request_id, signup: row.purpose === 'signup' };
+    invariant(!query.error && typeof query.code === 'string' && /^[\x21-\x7e]{1,2048}$/.test(query.code), 'invalid_grant', 'Google sign-in cancelled or invalid.', 401, undefined, query.error === 'access_denied' ? 'provider_cancelled' : 'provider_failed');
     const { client } = await pendingRequest(env, request, row.request_id);
     requireMethod(client, 'google'); configured(env);
     const profile = await googleProfile(env, query.code, row.verifier, row.oidc_nonce);

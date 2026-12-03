@@ -9,7 +9,7 @@ import { loading, type LoadingPreset } from '../loading';
 export const post = <T = object>(path: string, body: object = {}, send: Send = {}) =>
   api<T>(`/v1/account/${path}`, { method: 'POST', body, ...send });
 export const success = (title: string, description?: string) => overlays.toast({ title, description, tone: 'success' });
-const describe = (error: unknown) => error instanceof ApiError ? error.description : t('The request could not be completed.');
+const describe = (error: unknown) => error instanceof ApiError && error.description ? error.description : t('The request could not be completed.');
 
 export abstract class AccountScreen<T> extends FireLight {
   static override properties: PropertyDeclarations = { data: { state: true }, loadError: { state: true }, pending: { state: true } };

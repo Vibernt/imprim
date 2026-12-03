@@ -7,7 +7,7 @@ import { brandingFor } from '../branding/tokens.mjs';
 import { htmlLang, localeOf } from '../i18n/index.mjs';
 import { sha256 } from '../lib/crypto.mjs';
 import { invariant } from '../lib/errors.mjs';
-import { redirect } from '../lib/http.mjs';
+import { acceptsHtml, redirect } from '../lib/http.mjs';
 import { fireDataScript, fireLabelScript } from '../pages/fire-labels.mjs';
 import { accountWorkspacesPath, canSeeAccountWorkspaces } from '../workspaces/account-read.mjs';
 
@@ -48,17 +48,12 @@ function matches(pattern, path) {
 const knownPath = path => [...WEB_PATHS].some(pattern => matches(pattern, path));
 const normalizedPath = path => path.replace(/\/+$/, '');
 const adminDocuments = new Set(['/admin/branding/preview', '/admin/branding/email-preview']);
+export const isAdminDocument = path => adminDocuments.has(normalizedPath(path));
 const accountDocuments = new Set(['/account/mfa', '/account/password', '/account/email/confirm']);
 
 export function webRequest(request, path) {
-    const html = request.headers.get('accept')?.split(',').some(item => {
-        const [type, ...params] = item.trim().toLowerCase().split(';');
-        return type.trim() === 'text/html' && !params.some(param => /^q\s*=\s*0(?:\.0*)?$/.test(param.trim()));
-    });
     const routePath = normalizedPath(path);
-    return request.method === 'GET' && html && !adminDocuments.has(routePath) && !accountDocuments.has(routePath) &&
-        !/^\/admin\/api(?:\/|$)/.test(path) &&
-        (knownPath(routePath) || /^\/(?:account|admin)\//.test(path));
+    return request.method === 'GET' && acceptsHtml(request) && !isAdminDocument(path) && !accountDocuments.has(routePath) && knownPath(routePath);
 }
 
 function rewriteShell(response, { lang, attributes, opening, stylesheet }) {
@@ -79,12 +74,12 @@ const asset = id => id ? `/assets/brand/${id}` : undefined;
 
 export async function serveWeb(request, env, url) {
     const next = encodeURIComponent(url.pathname + url.search);
-    // Only admins can sign in at /login directly. A signed-out person on /account gets the account area's own
-    // message (sign in to an app first), as before; a signed-out admin path goes to /login.
+    // Only admins can sign in at /admin/login directly. A signed-out person on /account gets the account area's own
+    // message (sign in to an app first), as before; a signed-out admin path goes to /admin/login.
     const viewer = await getSession(request, env);
     if (!viewer) {
         invariant(url.pathname.startsWith('/admin'), 'login_required', 'Sign in to an app first, then return to your account.', 401);
-        return redirect(`/login?next=${next}`);
+        return redirect(`/admin/login?next=${next}`);
     }
     const admin = url.pathname.startsWith('/admin');
     const path = normalizedPath(url.pathname);
@@ -111,7 +106,7 @@ export async function serveWeb(request, env, url) {
     const index = await env.ASSETS.fetch(new Request(new URL(WEB_INDEX, url)));
     invariant(index.ok && index.headers.get('content-type')?.startsWith('text/html'), 'assets_config', 'The account interface is unavailable.', 503);
 
-    const brand = brandingFor(env), version = await sha256(themeCss(brand));
+    const brand = await brandingFor(env), version = await sha256(themeCss(brand));
     const rewritten = rewriteShell(index, {
         lang: admin ? 'en' : htmlLang(localeOf(env), brand.locale),
         attributes: lookAttributeEntries(brand.look),

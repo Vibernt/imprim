@@ -75,7 +75,7 @@ test('a realm administrator can use a passkey, and promotion to platform bars it
     assert.equal((await signIn(barred, barred.flow.cookie, { origin: 'https://other.example.com' })).status, 403);
     const refused = await signIn(barred);
     assert.equal(refused.status, 200);
-    assert.match(await refused.text(), /This address manages Vibernt/);
+    assert.match(await refused.text(), /manages Vibernt/);
     assert.equal((await signIn(barred)).status, 400);
     assert.deepEqual(db.prepare('SELECT sign_count,last_used FROM webauthn_credentials').get(), credential);
     assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n, 0);
@@ -190,9 +190,9 @@ test('the account page lists passkeys with escaped names; the second-factor step
     const html = await (await w.call(location.pathname + location.search, { headers: { cookie: jar } })).text();
     assertFireMarkup(html);
     assert.ok(html.includes(`<button class="fd-btn" type="button" data-variant="outline" data-size="lg" data-block id="passkey-mfa" data-request-id="${location.searchParams.get('request_id')}" data-next="">`));
-    assert.ok(html.includes('<script src="/assets/passkey.js" defer></script>'));
+    assert.ok(html.includes('<script src="/assets/passkey.js?v=2" defer></script>'));
     // Script failures appear in a danger notice that stays hidden until there is one.
-    assert.match(html, /<div class="fd-callout" id="message-box" hidden data-tone="danger" role="alert">.*?<p class="fd-callout-body" id="message"><\/p><\/div><\/div>/);
+    assert.match(html, /<div class="fd-callout" id="message-box" tabindex="-1" hidden data-tone="danger" role="alert">.*?<p class="fd-callout-body" id="message"><\/p><\/div><\/div>/);
 });
 
 test('hosted passkey registration uses a default name and a fresh same-account form can rename it', async t => {

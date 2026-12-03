@@ -33,8 +33,9 @@ export function accountDirectorySmoke(open) {
         assert.equal(await cards.count(), 0);
 
         const at = Date.UTC(2026, 0, 10, 1, 30), href = 'https://notes.example.com/sign-in';
-        const brandApp = db.prepare('UPDATE clients SET branding=?,initiate_login_uri=? WHERE id=?');
-        brandApp.run(JSON.stringify({ name: 'Notes', summary: 'Collect and share your notes.' }), href, 'app');
+        const brand = db.prepare("UPDATE clients SET branding=?,initiate_login_uri=?,redirect_uris=json_insert(redirect_uris,'$[#]',?) WHERE id=?");
+        const brandApp = (branding, address, id) => brand.run(branding, address, new URL(address).origin + '/callback', id);
+        brandApp(JSON.stringify({ name: 'Notes', summary: 'Collect and share your notes.' }), href, 'app');
         db.prepare("UPDATE client_admissions SET last_signed_in=? WHERE client_id='app' AND user_id=?").run(at, user.id);
         const { sid } = db.prepare('SELECT sid FROM sessions WHERE user_id=?').get(user.id);
         db.prepare("INSERT INTO app_sessions(client_id,user_id,sid,created) VALUES('app',?,?,?)").run(user.id, sid, at);
@@ -73,8 +74,8 @@ export function accountDirectorySmoke(open) {
         assert.equal(count(), 0);
 
         db.prepare("INSERT INTO clients(id,redirect_uris) VALUES('calendar','[]')").run();
-        brandApp.run(JSON.stringify({ name: 'Tasks' }), 'https://tasks.example.com/sign-in', 'other');
-        brandApp.run(JSON.stringify({ name: 'Calendar' }), 'https://calendar.example.com/sign-in', 'calendar');
+        brandApp(JSON.stringify({ name: 'Tasks' }), 'https://tasks.example.com/sign-in', 'other');
+        brandApp(JSON.stringify({ name: 'Calendar' }), 'https://calendar.example.com/sign-in', 'calendar');
         const admit = db.prepare('INSERT INTO client_admissions(user_id,client_id,created) VALUES(?,?,?)');
         for (const id of ['other', 'calendar']) admit.run(user.id, id, at);
         await tabs.getByRole('link', { name: 'Apps', exact: true }).click();
@@ -88,18 +89,15 @@ export function accountDirectorySmoke(open) {
         await assertPhoneFit(page, ['Profil', 'Apps', 'Sicherheit', 'Sitzungen', 'Agents']);
     });
 
-    test('unknown account and admin documents show a 404 within their shell', async t => {
+    test('unknown account and admin documents show a realm-branded 404', async t => {
         const paths = ['/account/unknown/details', '/admin/unknown/details'];
         const { page, server } = await open(t, { role: 'platform', expectedNotFound: paths });
         for (const path of paths) {
             assert.equal((await page.goto(server.origin + path)).status(), 404);
-            const shell = page.locator('app-shell');
-            await shell.getByRole('heading', { name: 'Page not found', exact: true }).waitFor();
-            assert.equal(await page.getByRole('heading', { name: 'Sign-in stopped' }).count(), 0);
-            if (path.startsWith('/admin')) await shell.locator('.fd-sidebar').getByRole('link', { name: 'Signing keys' }).waitFor();
-            await shell.locator('main').getByRole('link', { name: 'Profile', exact: true }).click();
-            await page.locator('screen-profile #display_name').waitFor();
-            assert.equal(new URL(page.url()).pathname, '/account');
+            await page.getByRole('heading', { name: 'Page not found', exact: true }).waitFor();
+            await page.getByText('Open the app you use and sign in from there.', { exact: true }).waitFor();
+            assert.equal(await page.locator('app-shell').count(), 0);
+            assert.equal(await page.getByRole('link', { name: 'Open the console' }).getAttribute('href'), '/admin/login');
         }
     });
 }

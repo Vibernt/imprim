@@ -36,7 +36,7 @@ async function refusedChoice(w, flow, scopes, message, replace = '') {
     const browser = await submit(w, flow, scopes, { replace, headers: { accept: 'text/html' } });
     assert.equal(browser.status, 400);
     const html = await browser.text();
-    assert.ok(html.includes(message));
+    assert.ok(html.includes(message === 'That permission was not offered.' ? 'One of those permissions is unavailable. Choose again.' : message));
     assert.ok(html.includes(`href="${consentPath(flow)}"`));
     assert.match(html, />Choose again</);
 }

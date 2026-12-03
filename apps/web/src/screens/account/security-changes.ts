@@ -56,7 +56,7 @@ export class SecurityChanges {
 
   removalQuestion(kind: FactorKind, factor: Factor) {
     return this.confirmation.view({
-      id: factorRowId(kind, factor.id), text: t('Remove {name}? Two-step verification turns off.', { name: factor.name }),
+      id: factorRowId(kind, factor.id), text: t('Remove {name}? Second step turns off.', { name: factor.name }),
       action: kind === 'authenticator' ? t('Remove authenticator app') : t('Remove passkey'), cancelLabel: t('Cancel'),
       request: () => this.removeFactor(kind, factor),
       done: () => this.removed(kind),

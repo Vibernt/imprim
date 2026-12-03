@@ -92,7 +92,9 @@ export const htmlLang = (locale, brandLocale) => brandLocale && canonicalTag(bra
 // Per request: the host's realm is known first; the app, the authorization request's ui_locales and the signed-in
 // person arrive as handlers load them (useLocale). The admin console stays English.
 export function startLocale(env, request, url) {
-    env.I18N = { accept: parseAcceptLanguage(request.headers.get('accept-language')), ui: [], user: null, client: null, fixed: /^\/admin(\/|$)/.test(url.pathname) ? 'en' : null };
+    const consoleSignIn = ['/admin/login', '/admin/check-email'].includes(url.pathname);
+    env.I18N = { accept: parseAcceptLanguage(request.headers.get('accept-language')), ui: [], user: null, client: null,
+        consoleSignIn, fixed: !consoleSignIn && /^\/admin(\/|$)/.test(url.pathname) ? 'en' : null };
     settle(env);
 }
 export function useLocale(env, { client, uiLocales, user } = {}) {
@@ -102,8 +104,13 @@ export function useLocale(env, { client, uiLocales, user } = {}) {
     if (user !== undefined) env.I18N.user = user;
     settle(env);
 }
+export function useConsoleLocale(env) {
+    if (!env.I18N) return;
+    env.I18N.consoleSignIn = true;
+    settle(env);
+}
 function settle(env) {
-    const state = env.I18N, realm = env.REALM?.branding || {};
+    const state = env.I18N, realm = state.consoleSignIn ? {} : env.REALM?.branding || {};
     const app = state.client ? JSON.parse(state.client.branding || '{}') : {};
     const branding = resolveBranding(realm, app);
     state.locale = state.fixed || negotiate({ ui: state.ui, user: state.user, accept: state.accept, appLocale: app.locale || null,

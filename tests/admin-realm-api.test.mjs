@@ -172,7 +172,7 @@ test('settings and the sample email expose the saved realm and no secrets, mail 
     assert.equal(preview.headers.get('cache-control'), 'no-store');
     assert.equal(preview.headers.get('x-robots-tag'), 'noindex');
     const html = await preview.text();
-    assert.match(html, /Sign in to Example &lt;brand&gt;/);
+    assert.match(html, /alt="Example &lt;brand&gt;"/);
     assert.match(html, /src="data:image\/png;base64,iVBORw0KGgo="/);
     assert.match(html, /href="#sample"/);
     assert.doesNotMatch(html, /#token=|<script/);

@@ -14,8 +14,8 @@ const appOrigin = id => `https://${id}.example`;
 const resourceAt = (app, id) => `${appOrigin(app)}/w/${id}/mcp`;
 const actor = login => ({ actorToken: login.idToken });
 
-async function fixture(t) {
-    const w = await world(t, 'invited');
+async function fixture(t, emailLinks) {
+    const w = await world(t, 'invited', { emailLinks });
     const db = w.env.DB.db;
     const queued = [], posts = [];
     const secretHash = await sha256('secret');
@@ -264,7 +264,7 @@ const rejectWorkspace = (request, code, status) => assert.rejects(request, {
 });
 
 test('a workspace invitation from alpha admits a beta member and delivers versioned events to all shared apps', async t => {
-    const w = await fixture(t);
+    const w = await fixture(t, 'same_browser');
     const { alpha, beta, 'beta-console': console } = w.apps;
     w.env.DB.db.exec("UPDATE admins SET role='realm' WHERE email='admin@example.com'");
     const betaAdmin = await appGuest(w, beta, 'admin@example.com');
@@ -299,7 +299,7 @@ test('a workspace invitation from alpha admits a beta member and delivers versio
     assert.equal(mail.to, memberEmail);
     assert.equal(mail.subject, 'Invitation to ' + teamName);
     assert.ok(mail.html.includes('class="im-button-text" href="https://alpha.example/start"'));
-    for (const value of [ownerEmail, teamName, 'alpha', 'beta', 'https://alpha.example/start']) assert.ok(mail.text.includes(value));
+    for (const value of [ownerEmail, teamName, 'https://alpha.example/start']) assert.ok(mail.text.includes(value));
     assert.deepEqual(await beta.workspaceInvitations(group.id), { invitations: [{
         ...invitation, email: memberEmail, role: 'member'
     }] });
@@ -380,7 +380,7 @@ test('removing a member revokes their registered beta grant, logs both apps out 
 });
 
 test('leaving the first workspace preserves alpha admission and the grant for a second alpha workspace', async t => {
-    const w = await fixture(t), group = await joinedTeam(w);
+    const w = await fixture(t, 'same_browser'), group = await joinedTeam(w);
     const { alpha, beta, 'beta-console': console } = w.apps;
     const admin = await workspaceAdmin(w, group);
     const second = await console.createWorkspace({ name: 'Alpha team', firstOwnerEmail: ownerEmail, ...actor(group.owner) });

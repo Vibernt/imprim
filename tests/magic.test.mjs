@@ -21,7 +21,7 @@ test('magic replay refused; session and CSRF stored hashed with host-only cookie
     }
 });
 test('magic from another browser cannot complete or consume original request', async t => {
-    const w = await world(t); turnstile(t);
+    const w = await world(t, 'open', { emailLinks: 'same_browser' }); turnstile(t);
     const first = await begin(w), second = await begin(w);
     await request(w, first);
     const token = tokenOf(w);
@@ -128,7 +128,7 @@ test('operator can bootstrap email sign-in with zero registered clients', async 
     await w.drain();
     const response = await w.post('/v1/auth/magic/verify', { token: tokenOf(w), browser_response: true }, cookie);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).redirect, w.env.ISSUER + '/signed-in');
+    assert.equal((await response.json()).redirect, w.env.ISSUER + '/admin');
     assert.equal((await w.call('/signed-in', { headers: { cookie: cookieJar(response) } })).status, 200);
 });
 test('browser JSON completion carries cookies and redirect without cross-origin fetch', async t => {

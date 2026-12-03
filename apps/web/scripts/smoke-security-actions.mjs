@@ -55,9 +55,9 @@ export function securityActionsSmoke(open) {
         await dismissRowConfirm(page, confirm, await remove(remaining), lastPosts);
         await dismissRowConfirm(page, confirm, await remove(remaining), lastPosts, 'Escape');
         await remove(remaining);
-        await confirm.getByText(`Remove ${remaining.name}? Two-step verification turns off.`, { exact: true }).waitFor();
+        await confirm.getByText(`Remove ${remaining.name}? Second step turns off.`, { exact: true }).waitFor();
         await confirm.getByRole('button', { name: 'Remove ' + last, exact: true }).click();
-        await page.getByText('Two-step verification is off.', { exact: true }).waitFor();
+        await page.getByText('Second step is off.', { exact: true }).waitFor();
         assert.deepEqual(lastPosts, [{ [remaining.key]: remaining.id }]);
         await server.drain();
     });
@@ -73,10 +73,10 @@ export function securityActionsSmoke(open) {
         await page.goto(server.origin + '/account/security');
         await openAction(page, 'More actions for Travel phone', 'Remove');
         db.prepare('DELETE FROM mfa_factors WHERE id=?').run(id);
-        const confirmation = page.getByRole('group', { name: /Remove .*Two-step verification turns off/ });
+        const confirmation = page.getByRole('group', { name: /Remove .*Second step turns off/ });
         const posts = postsTo(page, path);
         await confirmation.getByRole('button', { name: 'Remove authenticator app' }).click();
-        await confirmation.getByRole('alert').filter({ hasText: 'Factor not found.' }).waitFor();
+        await confirmation.getByRole('alert').filter({ hasText: 'This was already removed. Reload the page.' }).waitFor();
         await page.waitForFunction(() => document.activeElement?.matches('.fd-confirm-row [data-fd-confirm-row-submit]'));
         assert.equal(await confirmation.getAttribute('aria-busy'), null);
         assert.equal(posts.length, 1);

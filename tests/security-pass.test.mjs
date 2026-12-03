@@ -34,12 +34,12 @@ test('S1: device and loopback consents mark unverified agents and warn about rem
     const w = await agentWorld(t);
     const loopback = await w.start();
     const html = await (await w.call(`/agent/consent?request_id=${loopback.id}`, { headers: { cookie: loopback.cookie } })).text();
-    assert.match(html, /<h1 class="fd-h1">Connect an unverified agent calling itself “Example Agent”\?<\/h1>/);
+    assert.match(html, /<h1 class="fd-h1 im-auth-title">Connect agent<\/h1><p class="fd-muted">An unverified agent called “Example Agent” wants to connect\./);
     assert.doesNotMatch(html, />Agent host</);
     assert.match(html, /<div class="fd-callout" data-tone="warning" role="note">.*Approve only a connection you started yourself, just now\./s);
     const https = await w.start({ redirect_uri: 'https://agent.example/callback' });
     const verified = await (await w.call(`/agent/consent?request_id=${https.id}`, { headers: { cookie: https.cookie } })).text();
-    assert.match(verified, /verified by its HTTPS callback/);
+    assert.match(verified, /Web address verified for/);
     assert.doesNotMatch(verified, /role="alert"/);
     assert.match(html, /<form class="fd-form" method="post" action="\/agent\/consent"><input type="hidden" name="request_id" value="[^"]+"><input type="hidden" name="csrf" value="[^"]+">/);
     assert.match(html, /data-variant="primary"[^>]*value="approve"><span>Approve<\/span><\/button><button[^>]*data-variant="secondary"[^>]*value="deny"/);
@@ -56,7 +56,7 @@ test('S1: a key-bound agent must sign every token request; a claimed client_id a
     assert.equal(device.status, 200, await device.clone().text());
     // Code flow: consent says the host is verified by key, and the code is useless without an assertion.
     const flow = await w.start();
-    assert.match(await (await w.call(`/agent/consent?request_id=${flow.id}`, { headers: { cookie: flow.cookie } })).text(), /verified by its signing key/);
+    assert.match(await (await w.call(`/agent/consent?request_id=${flow.id}`, { headers: { cookie: flow.cookie } })).text(), /Agent verified at/);
     const code = new URL((await w.approve(flow)).headers.get('location')).searchParams.get('code');
     await error(await w.exchange(code), 'invalid_client', 401);
     const signed = await assertion(pair);

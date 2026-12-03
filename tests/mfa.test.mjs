@@ -293,8 +293,8 @@ test('the two-factor pages are Fire markup and escape factor names and carried v
     assert.doesNotMatch(overview, /class="fd-empty"/);
     assert.match(overview, /<button class="fd-btn" type="button" data-variant="outline" data-size="lg" id="passkey-add">/);
     // Script failures appear in a danger notice that stays hidden until there is one.
-    assert.match(overview, /<div class="fd-callout" id="message-box" hidden data-tone="danger" role="alert">.*?<p class="fd-callout-body" id="message"><\/p><\/div><\/div>/);
-    assert.ok(overview.includes('<script src="/assets/passkey.js" defer></script>'));
+    assert.match(overview, /<div class="fd-callout" id="message-box" tabindex="-1" hidden data-tone="danger" role="alert">.*?<p class="fd-callout-body" id="message"><\/p><\/div><\/div>/);
+    assert.ok(overview.includes('<script src="/assets/passkey.js?v=2" defer></script>'));
     assert.ok(!overview.includes('data-variant="primary"'), 'with a factor, adding another is not the primary action');
     const codes = await (await form(w, '/account/mfa', { csrf, action: 'recovery' }, jar)).text();
     assertFireMarkup(codes);
@@ -313,13 +313,13 @@ test('the two-factor pages are Fire markup and escape factor names and carried v
     assert.equal(wrong.status, 401);
     const refused = await wrong.text();
     assert.ok(refused.includes('<div class="fd-otp" data-fd-otp data-length="6" role="group" aria-label="Code"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus aria-invalid="true" aria-describedby="code-error"></div>'));
-    assert.match(refused, /<p class="fd-field-error" id="code-error">.*<span>That code didn’t work\. Enter the newest code from your app\.<\/span><\/p>/);
+    assert.match(refused, /<p class="fd-field-error" role="alert" id="code-error">.*<span>That code didn’t work\. Enter the newest code from your app\.<\/span><\/p>/);
     assert.ok(refused.includes('<script type="module" src="/imprim/forms.js"></script>'));
     // A recovery code has its own field, reached by a link that keeps where the person was going.
     assert.match(refused, /<a class="fd-link" href="\/mfa\?recovery=1">Use a recovery code<\/a>/);
     const recovery = await (await w.call('/mfa?recovery=1&next=/account/mfa', { headers: { cookie: jar } })).text();
     assertFireMarkup(recovery);
-    assert.match(recovery, /<h1 class="fd-h1">Enter a recovery code<\/h1>/);
+    assert.match(recovery, /<h1 class="fd-h1 im-auth-title">Enter a recovery code<\/h1>/);
     assert.match(recovery, /<input type="hidden" name="recovery" value="1">/);
     assert.match(recovery, /<input class="fd-input" id="code" data-size="lg" aria-describedby="code-hint" name="code" autocomplete="off" autocapitalize="characters" inputmode="text" maxlength="11" required autofocus spellcheck="false">/);
     assert.ok(!recovery.includes('fd-otp') && !recovery.includes('/imprim/forms.js'), 'a recovery code is not six digits: a plain field, no boxes');
@@ -348,7 +348,7 @@ test('an administrator sent from the console to add a second factor is told why'
     const console = await w.call('/admin', { headers: { cookie } });
     assert.equal(console.status, 303); assert.match(console.headers.get('location'), /\/account\/mfa\?next=%2Fadmin$/);
     const html = await (await w.call('/account/mfa?next=%2Fadmin', { headers: { cookie } })).text();
-    assert.match(html, /Add a second factor to open the admin console/);
+    assert.match(html, /Add a second step/);
     assert.doesNotMatch(await (await w.call('/account/mfa', { headers: { cookie } })).text(), /open the admin console/);
 });
 
@@ -360,11 +360,11 @@ test('recovery codes on the hosted pages: escaped, carried through sign-in, and 
     // Mid sign-in with no factor: the passkey section holds an empty, hidden list for the codes a first passkey brings.
     const overview = await (await w.call(location.pathname + location.search, { headers: { cookie: jar } })).text();
     assertFireMarkup(overview);
-    assert.match(overview, /<div class="fd-stack" data-gap="3" id="passkey-saved" role="region" aria-label="Save these recovery codes now" tabindex="-1" hidden>/);
-    assertRecoveryCodes(overview, { id: 'passkey-codes', count: 0, level: 3 });
-    assert.match(overview, /<button class="fd-btn" type="button" data-variant="primary" id="passkey-codes-saved"><span>I’ve saved these<\/span><\/button>/);
+    assert.match(overview, /<section class="fd-stack" data-gap="4" id="passkey-saved" role="region" aria-label="Save recovery codes" tabindex="-1" hidden>/);
+    assertRecoveryCodes(overview, { id: 'passkey-codes', count: 0, level: 2 });
+    assert.match(overview, /<button class="fd-btn" type="button" data-variant="primary" data-size="lg" data-block id="passkey-codes-saved"><span>I’ve saved these<\/span><\/button>/);
     assert.ok(overview.indexOf('id="passkey-saved"') < overview.indexOf('id="passkey-rename"'), 'the codes come before the name');
-    assert.ok(overview.includes('<script src="/assets/passkey.js" defer></script>'));
+    assert.ok(overview.includes('<script src="/assets/passkey.js?v=2" defer></script>'));
     const mfa = await enrolMfa(w, jar, csrf);
     assertRecoveryCodes(mfa.html);
     // Regenerating mid sign-in returns to the sign-in step, not the plain account page.

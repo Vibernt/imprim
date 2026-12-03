@@ -5,7 +5,7 @@ import { realmId } from '../realms/realm.mjs';
 import { confirmedFactors, ADMIN_MFA_MS } from '../auth/mfa.mjs';
 import { invariant } from '../lib/errors.mjs';
 export const ADMIN_FRESH_MS = 600000;
-const SCOPED_SIGN_IN = 'Sign in at /login with an administrator magic link. Admin access lasts one hour.';
+const SCOPED_SIGN_IN = 'Sign in at /admin/login with an administrator magic link. Admin access lasts one hour.';
 // The first rule this session fails before it may use the admin console, as [code, message], or null. The console's
 // pages and API enforce it (adminSession); /v1/me reports it, so the navigation shows only what the session can open.
 export async function adminBlock(env, session, role, api = false) {
@@ -35,7 +35,7 @@ export async function adminMutation(request, env, session, body, destructive = f
 }
 export function requireAdminFresh(session) {
     invariant(session.auth_time * 1000 > Date.now() - ADMIN_FRESH_MS, 'reauth_required',
-        'Sign in again at /login before this action (ten-minute authentication required).', 403);
+        'Sign in again at /admin/login before this action (ten-minute authentication required).', 403);
 }
 export function auditStatement(env, actor, event, target, detail = {}) {
     return env.DB.prepare('INSERT INTO audit(event,actor,target,detail,created,realm_id) VALUES(?,?,?,?,?,?)')

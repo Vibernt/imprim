@@ -57,7 +57,7 @@ class ScreenSecurity extends AccountScreen<Security> {
     const code = this.code;
     void this.mutate(async () => {
       const result = await post<Recovery>('mfa/confirm', { factor_id, name: fields.get('name'), code });
-      if (this.isConnected) success(t('Two-step verification is on'));
+      if (this.isConnected) success(t('Second step is on'));
       this.showCodes(result, false);
     });
   };
@@ -88,9 +88,13 @@ class ScreenSecurity extends AccountScreen<Security> {
         try {
           const result = await createPasskey(controller.signal).catch((error: unknown) => {
             if (error instanceof ApiError) throw error;
-            throw new ApiError(400, 'passkey_failed', t('The passkey step didn’t finish. Try again.'));
+            if (error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name)) {
+              if (this.isConnected) success(t('No passkey was used. Try again or choose another way.'));
+              return null;
+            }
+            throw new ApiError(400, 'passkey_failed', t('That passkey didn’t work. Try again or choose another way.'));
           });
-          if (this.isConnected) {
+          if (this.isConnected && result) {
             success(t('Passkey added'));
             this.show({ passkey: result });
           }
@@ -124,7 +128,7 @@ class ScreenSecurity extends AccountScreen<Security> {
         step.regenerated ? t('Your old codes stopped working. Save these before you leave.') : t('They are shown once. Each code signs you in one time.'),
         () => recoveryView(step.recovery, this.done));
     }
-    const status = this.data ? (hasSecondFactor(this.data) ? t('Two-step verification is on.') : t('Two-step verification is off.')) : '';
+    const status = this.data ? (hasSecondFactor(this.data) ? t('Second step is on.') : t('Second step is off.')) : '';
     return this.page(t('Security'), status, data => overview(data, this.pending, this.actions, this.changes));
   }
 }

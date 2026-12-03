@@ -7,7 +7,7 @@ A realm is one brand on a shared Imprim deployment. Each realm has:
 | Issuer and host, for example `https://id.example.com` | `realms.issuer`, plus a custom domain route on the Worker |
 | Signing keys and JWKS | `signing_keys.realm_id` (one ring, one rotation schedule, one emergency revocation per realm) |
 | Users, provider identities, sessions, admissions | `users.realm_id`, `user_identities.realm_id` |
-| Provider credentials, Turnstile, email sender, branding | `realms.config`, with secrets named as Worker secrets |
+| Provider credentials, Turnstile, email sender, email-link policy, branding | `realms.config`, with secrets named as Worker secrets |
 | Admins | `admins(realm_id, email, role)` |
 | Audit | `audit.realm_id` |
 
@@ -28,6 +28,7 @@ refuses a literal Turnstile secret or provider client secret, so no secret is ev
 ```json
 {
   "email": { "from": "signin@example.com", "from_name": "Acme", "reply_to": "support@example.com" },
+  "email_links": "any_browser",
   "turnstile": { "site_key": "0x4AAAA…", "secret": { "env": "ACME_TURNSTILE_SECRET" } },
   "providers": {
     "google": { "client_id": "1234.apps.googleusercontent.com", "client_secret": { "env": "ACME_GOOGLE_CLIENT_SECRET" } },
@@ -37,7 +38,21 @@ refuses a literal Turnstile secret or provider client secret, so no secret is ev
 }
 ```
 
-**More providers.** Any other key under `providers` is a provider id, with a `type`:
+### Email links
+
+Set `email_links` in the realm's **Config** editor under **Realms**, or in `config` when running `scripts/realm.mjs`.
+
+- `any_browser` is the default when the key is omitted. It lets people confirm an eligible app sign-in, sign-up or set-password link in any browser. Anyone
+  holding the unused link within 15 minutes can confirm it. For sign-in, the browser that confirms gets the session.
+  Set each app's `initiate_login_uri` so it can start a fresh authorization in that browser.
+- Set `same_browser` to require the browser that requested the link.
+
+Administrator sign-in links, agent and device requests, and email-change confirmation still require their original browser.
+Changing to `same_browser` stops outstanding links from moving a request. See [Security](SECURITY.md#email-links-in-any-browser).
+
+### More providers
+
+Any other key under `providers` is a provider id and has a `type`.
 
 ```json
 "providers": {

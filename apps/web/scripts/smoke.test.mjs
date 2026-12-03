@@ -16,6 +16,9 @@ import { signInRefusalsSmoke } from './smoke-sign-in-refusals.mjs';
 import { passkeyCodesSmoke } from './smoke-passkey-codes.mjs';
 import { hostedStatusSmoke } from './smoke-hosted-status.mjs';
 import { workspaceConsentSmoke } from './smoke-workspace-consent.mjs';
+import { emailLinksSmoke } from './smoke-email-links.mjs';
+import { signInSurfacesSmoke } from './smoke-sign-in-surfaces.mjs';
+
 import { forgetRealms } from '../../server/src/realms/realm.mjs';
 
 const browser = await chromium.launch();
@@ -120,6 +123,9 @@ workspaceConsentSmoke(browser);
 hostedStatusSmoke(browser);
 providerSignupSmoke(browser);
 signInRefusalsSmoke(browser);
+emailLinksSmoke(browser);
+signInSurfacesSmoke(browser);
+
 passkeyCodesSmoke(browser);
 machineClientSmoke(browser, open);
 

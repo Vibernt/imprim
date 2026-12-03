@@ -6,9 +6,9 @@ delivery latency, email and browser flows, and integration with a real app are r
 
 ## Authentication and routes
 
-Open `/admin`, then sign in at `/login` with a browser-bound email link for an address in the realm's D1 admin
+Open `/admin`, then sign in at `/admin/login` with a browser-bound email link for an address in the realm's D1 admin
 roster (`admins` table; see [Realms](REALMS.md#admins)). Standalone email verification sets `sessions.admin_until`
-one hour ahead and appends `admin_sign_in` in the same batch. The normal 30-day identity session alone does not
+one hour ahead and appends `admin_sign_in` in the same batch. The link returns to `/admin` for the second-factor check. The normal 30-day identity session alone does not
 grant admin access, and an app's sign-in for an administrator carries no admin scope.
 
 Every admin request checks the active user, verified email, the email method, the roster and the admin scope's

@@ -4,12 +4,12 @@ import { realmId } from '../realms/realm.mjs';
 import { appAddressAllowedSql, appPolicySql, domainOf } from '../services/admission.mjs';
 import { openWorkspaceInvitationSql, reachesProductSql } from './access.mjs';
 
-export const signupGuard = (sql, args, code, message, status = 409) => ({ sql, args, code, message, status });
+export const signupGuard = (sql, args, code, message, status = 409, reason) => ({ sql, args, code, message, status, reason });
 
 export function signupSettingsGuard(env, client, mode) {
     return signupGuard(`EXISTS(SELECT 1 FROM clients c WHERE c.realm_id=? AND c.id=? AND c.product=?
         AND ${signupSettingsSql} AND ${mode ? signupModeIsSql : enabledSignupModeSql})`,
-    [realmId(env), client.id, client.product, ...(mode ? [mode] : [])], 'access_denied', signupOff, 403);
+    [realmId(env), client.id, client.product, ...(mode ? [mode] : [])], 'access_denied', signupOff, 403, 'signup_closed');
 }
 
 // Browser-driven sign-up has a pending authorization request and browser binding.
@@ -49,7 +49,7 @@ export function signupAccessGuard(env, client, email, now) {
         OR ${appPolicySql('?')} OR ${reachesProductSql('c.realm_id', 'c.product',
             '(SELECT id FROM users WHERE realm_id=c.realm_id AND email=?)')} OR ${openWorkspaceInvitationSql}))`,
     [client.id, realmId(env), email, 'mailbox', domainOf(email), 'mailbox', email, now, email, email, now],
-    'conflict', msg('Access changed. Request a new email link.'));
+    'conflict', msg('Access changed. Request a new email link.'), 409, 'access_changed');
 }
 
 export function signupProviderMethodGuard(env, client, provider, hostedDomain) {
@@ -60,7 +60,7 @@ export function signupProviderMethodGuard(env, client, provider, hostedDomain) {
         ${checkDomain ? `AND (json_array_length(c.google_hosted_domains)=0
             OR EXISTS(SELECT 1 FROM json_each(c.google_hosted_domains) WHERE value=?))` : ''})`,
     [realmId(env), client.id, provider, ...(checkDomain ? [hostedDomain] : [])], 'access_denied',
-    msg('Sign-in method or hosted domain is not allowed for this app.'), 403);
+    msg('Sign-in method or hosted domain is not allowed for this app.'), 403, 'method');
 }
 
 export function signupAccountRoleGuard(env, email) {

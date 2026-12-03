@@ -102,7 +102,7 @@ test('GitHub verified email does not satisfy an allowed domain (S4)', async t =>
     w.env.DB.db.exec(`UPDATE clients SET allowed_domains='["example.com"]'`);
     const response = await callback(w, await start(w));
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /isn&#39;t invited to Vibernt/);
+    assert.match(await response.text(), /doesn’t have access to app/);
     assert.equal(w.env.DB.db.prepare('SELECT count(*) AS n FROM users').get().n, 0);
 });
 for (const kind of ['admin email', 'linked admin', 'blocked', 'deleted', 'invited unknown']) test(`GitHub refuses ${kind}`, async t => {
@@ -115,7 +115,7 @@ for (const kind of ['admin email', 'linked admin', 'blocked', 'deleted', 'invite
     const response = await callback(w, await start(w));
     const platform = kind.includes('admin'), informational = platform || kind === 'invited unknown';
     assert.equal(response.status, informational ? 200 : 403);
-    if (informational) assert.match(await response.text(), platform ? /This address manages Vibernt/ : /is invite-only for now/);
+    if (informational) assert.match(await response.text(), platform ? /manages Vibernt/ : /doesn’t have access to/);
     else assert.equal((await response.json()).error_description, 'Account unavailable.');
     assert.equal(w.env.DB.db.prepare('SELECT count(*) AS n FROM sessions').get().n, 0);
 });

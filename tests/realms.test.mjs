@@ -88,8 +88,10 @@ test('a platform admin creates a realm and its first admin; secrets must be env 
     const admin = await adminLogin(w);
     const literal = await admin.post('realms', { id: 'beta', issuer: 'https://id.beta.test', display_name: 'Beta', config: { turnstile: { secret: 'plaintext' } } });
     assert.equal(literal.status, 400);
-    const created = await admin.post('realms', { id: 'beta', issuer: 'https://id.beta.test', display_name: 'Beta', config: { email: { from: 'signin@beta.test' }, turnstile: { secret: { env: 'BETA_TURNSTILE_SECRET' } } } });
+    const created = await admin.post('realms', { id: 'beta', issuer: 'https://id.beta.test', display_name: 'Beta', config: { email_links: 'any_browser', email: { from: 'signin@beta.test' }, turnstile: { secret: { env: 'BETA_TURNSTILE_SECRET' } } } });
     assert.equal(created.status, 200, await created.clone().text());
+    assert.equal((await created.json()).realm.config.email_links, 'any_browser');
+    assert.equal((await admin.post('realms/beta', { config: { email_links: 'on' }, version: 1 })).status, 400);
     assert.equal((await admin.post('realms', { id: 'gamma', issuer: 'https://id.beta.test', display_name: 'Dup' })).status, 409);
     assert.equal((await admin.post('realms/beta/admins', { email: 'Ops@Beta.test', role: 'realm' })).status, 200);
     assert.equal(w.env.DB.db.prepare("SELECT role FROM admins WHERE realm_id='beta' AND email='ops@beta.test'").get().role, 'realm');
@@ -102,6 +104,9 @@ test('realm config refuses unknown fields and literal secrets', () => {
     for (const config of [{ unknown: {} }, { email: { colour: 'x' } }, { providers: { github: { client_secret: 'abc' } } }, { turnstile: { secret: { env: 'lower' } } }, []])
         assert.throws(() => validateRealmConfig(config), error => error.code === 'realm_config', JSON.stringify(config));
     assert.ok(validateRealmConfig({ providers: { google: { client_id: 'id.apps.googleusercontent.com', client_secret: { env: 'ACME_GOOGLE_SECRET' } } } }));
+    for (const email_links of ['same_browser', 'any_browser']) assert.equal(validateRealmConfig({ email_links }).email_links, email_links);
+    for (const email_links of [null, 'on', true, { env: 'EMAIL_LINKS' }])
+        assert.throws(() => validateRealmConfig({ email_links }), { code: 'realm_config' });
 });
 test('the scheduled sweep keeps one ring per realm; queue delivery signs as the client realm', async t => {
     const { w, acme } = await twoRealms(t);
@@ -131,7 +136,7 @@ test('scripts/realm.mjs generates SQL that creates a working realm, and refuses 
     const { writeFileSync, mkdtempSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const dir = mkdtempSync(tmpdir() + '/realm-'), good = dir + '/good.json', bad = dir + '/bad.json';
-    writeFileSync(good, JSON.stringify({ id: 'acme', issuer: ACME, display_name: "Acme's", config: { email: { from: 'signin@acme.test' } }, admins: [{ email: 'Ops@Acme.test', role: 'realm' }] }));
+    writeFileSync(good, JSON.stringify({ id: 'acme', issuer: ACME, display_name: "Acme's", config: { email_links: 'any_browser', email: { from: 'signin@acme.test' } }, admins: [{ email: 'Ops@Acme.test', role: 'realm' }] }));
     writeFileSync(bad, JSON.stringify({ id: 'acme', issuer: ACME, display_name: 'Acme', config: { providers: { google: { client_secret: 'plain' } } } }));
     const run = file => spawnSync(process.execPath, [new URL('../scripts/realm.mjs', import.meta.url).pathname, file], { encoding: 'utf8' });
     const refused = run(bad);
@@ -144,5 +149,6 @@ test('scripts/realm.mjs generates SQL that creates a working realm, and refuses 
     const discovery = await worker.fetch(new Request(ACME + '/.well-known/openid-configuration'), w.env, {});
     assert.equal((await discovery.json()).issuer, ACME);
     assert.equal(w.env.DB.db.prepare("SELECT display_name FROM realms WHERE id='acme'").get().display_name, "Acme's");
+    assert.equal(w.env.DB.db.prepare("SELECT json_extract(config,'$.email_links') AS mode FROM realms WHERE id='acme'").get().mode, 'any_browser');
     assert.equal(w.env.DB.db.prepare("SELECT role FROM admins WHERE realm_id='acme' AND email='ops@acme.test'").get().role, 'realm');
 });

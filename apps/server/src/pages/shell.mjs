@@ -12,8 +12,8 @@ const ADMIN = { id: 'admin', label: 'Admin console', home: '/admin', sections: [
     { items: [['clients', 'Clients', 'blocks', '/admin/clients'], ['services', 'Services', 'server', '/admin/services'], ['users', 'Users', 'users', '/admin/users'], ['workspaces', 'Workspaces', 'workflow', '/admin/workspaces']] },
     { label: 'Realm', items: [['branding', 'Branding', 'palette', '/admin/branding'], ['audit', 'Audit log', 'scroll-text', '/admin/audit'], ['settings', 'Settings', 'settings', '/admin/settings']] },
     { label: 'Platform', only: 'platform', items: [['keys', 'Signing keys', 'key-round', '/admin/keys'], ['realms', 'Realms', 'globe', '/admin/realms']] }],
-    actions: env => `<a class="fd-btn" data-variant="ghost" data-only="desktop" href="/login">${icon('refresh-cw')}<span>Sign in again</span></a><a class="fd-btn" data-only="desktop" href="/account">${icon('user')}<span>Your account</span></a>${SIGN_OUT(env)}`,
-    phone: [['Your account', '/account'], ['Sign in again', '/login'], ['Sign out', '/logout']] };
+    actions: env => `<a class="fd-btn" data-variant="ghost" data-only="desktop" href="/admin/login">${icon('refresh-cw')}<span>Sign in again</span></a><a class="fd-btn" data-only="desktop" href="/account">${icon('user')}<span>Your account</span></a>${SIGN_OUT(env)}`,
+    phone: [['Your account', '/account'], ['Sign in again', '/admin/login'], ['Sign out', '/logout']] };
 const ACCOUNT = { id: 'account', label: msg('Your account'), home: '/account', sections: [
     { items: [['profile', msg('Profile'), 'user', '/account'], ['apps', msg('Apps'), 'blocks', '/account/apps'], ['security', msg('Security'), 'shield-check', '/account/security'], ['sessions', msg('Sessions'), 'monitor', '/account/sessions'], ['agents', msg('Agents'), 'bot', '/account/agents']] },
     { label: msg('Administration'), only: 'admin', items: [['admin', msg('Admin console'), 'settings', '/admin']] }],

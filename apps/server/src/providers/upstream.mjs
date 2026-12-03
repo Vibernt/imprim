@@ -1,12 +1,12 @@
 // Registry providers: any OpenID Connect issuer, Microsoft (Entra ID) and Sign in with Apple. Authorization code with
 // PKCE S256, state and nonce, a browser-bound cookie, and an ID token verified against the provider's JWKS.
 // GitHub and Google keep their dedicated modules.
-import { randomToken, sha256, challengeOf, safeEqual, b64url, from64 } from '../lib/crypto.mjs';
+import { randomToken, challengeOf, safeEqual, b64url, from64 } from '../lib/crypto.mjs';
 import { tokenShape, uniqueParams, redirect, readBody } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { pendingRequest } from '../oidc/requests.mjs';
 import { requireMethod } from '../oidc/sign-in-methods.mjs';
-import { claimProviderState } from '../auth/provider-state.mjs';
+import { claimProviderState, storeProviderState } from '../auth/provider-state.mjs';
 import { completeProviderCallback } from '../auth/provider-callback.mjs';
 import { normalizeEmail } from '../services/admission.mjs';
 export const UPSTREAM_COOKIE = '__Host-vi_up';
@@ -106,8 +106,7 @@ export async function providerStart(request, env, id) {
     requireMethod(client, id);
     const provider = providerConfig(env, id), meta = await metadata(env, id, provider);
     const state = randomToken(), browser = randomToken(), verifier = randomToken(), nonce = randomToken();
-    await env.DB.prepare('INSERT INTO oauth_states(hash,browser_hash,verifier,request_id,expires_at,provider,oidc_nonce) VALUES(?,?,?,?,?,?,?)')
-        .bind(await sha256(state), await sha256(browser), verifier, row.id, Date.now() + STATE_MS, id, nonce).run();
+    await storeProviderState(env, row, { provider: id, state, browserNonce: browser, verifier, nonce });
     const params = new URLSearchParams({ client_id: provider.client_id, redirect_uri: callbackUrl(env, id), response_type: 'code', state, nonce,
         scope: provider.type === 'apple' ? 'openid email' : (provider.scopes || 'openid email profile'), code_challenge: await challengeOf(verifier), code_challenge_method: 'S256' });
     if (provider.type === 'apple') params.set('response_mode', 'form_post');
@@ -124,10 +123,11 @@ export async function providerCallback(request, env, id) {
         return redirect(`${callbackUrl(env, id)}?${forward}`);
     }
     const values = uniqueParams(new URL(request.url).searchParams);
-    invariant(tokenShape(values.state), 'invalid_grant', 'Invalid sign-in state.', 401);
+    invariant(tokenShape(values.state), 'invalid_grant', 'Invalid sign-in state.', 401, undefined, 'provider_expired');
     const row = await claimProviderState(env, request, id, UPSTREAM_COOKIE, values.state);
-    invariant(row, 'invalid_grant', 'Sign-in state expired, used, or from another browser.', 401);
-    invariant(!values.error && typeof values.code === 'string' && /^[\x21-\x7e]{1,4096}$/.test(values.code), 'invalid_grant', 'Sign-in cancelled or invalid.', 401);
+    invariant(row, 'invalid_grant', 'Sign-in state expired, used, or from another browser.', 401, undefined, 'provider_expired');
+    env.PROVIDER_REQUEST = { id: row.request_id, signup: false };
+    invariant(!values.error && typeof values.code === 'string' && /^[\x21-\x7e]{1,4096}$/.test(values.code), 'invalid_grant', 'Sign-in cancelled or invalid.', 401, undefined, values.error === 'access_denied' ? 'provider_cancelled' : 'provider_failed');
     const { client } = await pendingRequest(env, request, row.request_id);
     requireMethod(client, id);
     const provider = providerConfig(env, id), meta = await metadata(env, id, provider);
@@ -139,11 +139,11 @@ export async function providerCallback(request, env, id) {
     const { data } = await boundedJson(id, meta.token_endpoint, { method: 'POST', headers, body: form.toString() });
     invariant(data && !data.error && typeof data.id_token === 'string', 'provider_unavailable', '{provider}: {problem}', 502, { provider: id, problem: 'Token exchange refused.' });
     const claims = await verifyIdToken(env, id, provider, meta, data.id_token, row.oidc_nonce);
-    invariant(typeof claims.email === 'string', 'access_denied', 'The provider did not share an email address.', 403);
+    invariant(typeof claims.email === 'string', 'access_denied', 'The provider did not share an email address.', 403, undefined, 'provider_unverified');
     const email = normalizeEmail(claims.email);
     // Microsoft sends no email_verified; xms_edov says the tenant verified the email's domain.
     const verified = claims.email_verified === true || claims.email_verified === 'true' || (provider.type === 'microsoft' && [true, 'true', '1', 1].includes(claims.xms_edov));
-    invariant(verified || provider.type === 'microsoft', 'access_denied', 'A verified email is required.', 403);
+    invariant(verified || provider.type === 'microsoft', 'access_denied', 'A verified email is required.', 403, undefined, 'provider_unverified');
     // Mailbox proof only where the realm says this provider is authoritative for the email's domain: for Microsoft,
     // a pinned tenant that owns the domain. Otherwise the email is a provider claim (security pass S4); an
     // unvouched Microsoft email is weaker still and never satisfies an invitation (nOAuth).

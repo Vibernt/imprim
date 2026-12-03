@@ -18,9 +18,9 @@ test('app directory returns only personal, launchable apps and remembers a redee
     const [person, stranger] = ['person@example.com', 'other@example.com'].map(email => db.prepare('SELECT id FROM users WHERE email=?').get(email).id);
     foreignRealm(db);
     const mark = 'a'.repeat(64);
-    db.prepare(`UPDATE clients SET listed=0,initiate_login_uri=?,branding=? WHERE id='app'`)
+    db.prepare(`UPDATE clients SET listed=0,redirect_uris=json_insert(redirect_uris,'$[#]','https://app.example.com/callback'),initiate_login_uri=?,branding=? WHERE id='app'`)
         .run('https://app.example.com/start', JSON.stringify({ name: 'Notes', summary: 'Team notes', mark }));
-    db.exec(`UPDATE clients SET initiate_login_uri='https://tasks.example.com/start' WHERE id='other';
+    db.exec(`UPDATE clients SET initiate_login_uri='https://tasks.example.com/start',redirect_uris=json_insert(redirect_uris,'$[#]','https://tasks.example.com/callback') WHERE id='other';
         INSERT INTO clients(id,redirect_uris) VALUES('no-launch','[]');`);
     const admission = db.prepare('INSERT INTO client_admissions(user_id,client_id,created) VALUES(?,?,0)');
     admission.run(stranger, 'other');
@@ -28,7 +28,7 @@ test('app directory returns only personal, launchable apps and remembers a redee
     admission.run(person, 'no-launch');
     const read = (path, cookie = '') => w.call(path, { headers: { cookie } });
     const post = (path, body, cookie = owner.cookie, headers = {}) => w.post(path, body, cookie, { 'x-csrf-token': csrfOf(cookie), ...headers });
-    const app = { id: 'app', name: 'Notes', summary: 'Team notes', mark, href: 'https://app.example.com/start', last_signed_in: null };
+    const app = { id: 'app', name: 'Notes', initial: 'N', summary: 'Team notes', mark, href: 'https://app.example.com/start', last_signed_in: null };
     assert.equal((await read(appsPath)).status, 401);
     assert.equal((await w.call(appsPath, { method: 'PUT', headers: { cookie: owner.cookie } })).status, 404);
     assert.deepEqual(await (await read(appsPath, owner.cookie)).json(), { apps: [app] });

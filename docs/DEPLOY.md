@@ -77,7 +77,7 @@ Then return to `apps/server` for Wrangler commands.
    ```
 
 8. **Check.** Fetch `https://<host>/.well-known/openid-configuration`, `/.well-known/jwks.json` and
-   `/fire/fire.css` (static assets, with `X-Content-Type-Options: nosniff`). Then sign in at `https://<host>/login`
+   `/fire/fire.css` (static assets, with `X-Content-Type-Options: nosniff`). Then sign in at `https://<host>/admin/login`
    as the platform admin, add a second factor at `/account/mfa` when asked, and open `/admin`.
 9. **Register apps** in the console or with `scripts/seed-client.mjs`. See [Integrating](INTEGRATE.md).
 

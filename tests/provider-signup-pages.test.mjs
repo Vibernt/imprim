@@ -22,9 +22,9 @@ test('ordinary Google GET returns the no-account page with a usable signup view 
     });
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, /<h1 class="fd-h1">No Notes account yet<\/h1><p class="fd-muted">person@gmail\.com has no Notes account\./);
+    assert.match(html, /<h1 class="fd-h1 im-auth-title">No account yet<\/h1><p class="fd-muted">person@gmail\.com doesn’t have an account here\./);
     assert.ok(html.includes(`href="/login?request_id=${flow.request_id}&amp;view=signup"`));
-    assert.ok(html.includes(`href="/login?request_id=${flow.request_id}">Sign in another way`));
+    assert.ok(html.includes(`href="/login?request_id=${flow.request_id}">Use another address`));
     assert.doesNotMatch(html, /\sstyle=|<style|\/fire\/js\//);
     assert.doesNotMatch(response.headers.get('set-cookie'), /vi_session/);
     unchanged(w.db, before);
@@ -49,8 +49,8 @@ test('ordinary provider refusal explains an invitation is needed when app sign-u
     const response = await providerCallback(w, flow);
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, /person@example\.com isn&#39;t invited to Notes/);
-    assert.match(html, /Notes is invite-only for now/);
+    assert.match(html, /person@example\.com doesn’t have access to Notes/);
+    assert.match(html, /Use the address you were invited with/);
     assert.ok(html.includes(`href="/login?request_id=${flow.request_id}"`));
     assert.doesNotMatch(html, /Create an account|\/fire\/js\/|\sstyle=/);
     unchanged(w.db);

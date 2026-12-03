@@ -25,7 +25,7 @@ async function verifyGoogleToken(env, token, nonce) {
         typeof claims.nonce === 'string' && typeof nonce === 'string' && await safeEqual(claims.nonce, nonce) &&
         typeof claims.sub === 'string' && claims.sub.length > 0 && claims.sub.length <= 255,
     'invalid_grant', 'Invalid Google token claims.', 401);
-    invariant(claims.email_verified === true, 'access_denied', 'A verified Google email is required.', 403);
+    invariant(claims.email_verified === true, 'access_denied', 'A verified Google email is required.', 403, undefined, 'provider_unverified');
     invariant(claims.hd === undefined || (typeof claims.hd === 'string' && claims.hd.length <= 253), 'invalid_grant', 'Invalid Google hosted domain.', 401);
     return { providerId: claims.sub, email: normalizeEmail(claims.email), hd: claims.hd ?? null };
 }

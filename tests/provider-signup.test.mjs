@@ -100,7 +100,7 @@ for (const provider of ['google', 'github']) {
         assert.equal(response.status, 303, await response.clone().text());
         assert.equal(locationOf(response).pathname, '/signup-pending');
         const pending = await w.call(locationOf(response).pathname + locationOf(response).search, { headers: { cookie: flow.cookie } });
-        assert.match(await pending.text(), /Your request is waiting for approval/);
+        assert.match(await pending.text(), /Awaiting approval/);
         unchanged(w.db, { ...before, signup_requests: 1 });
         await w.drain();
         assert.match(w.mails.at(-1).text, new RegExp('Sign-up method: ' + (google ? 'Google' : 'GitHub')));

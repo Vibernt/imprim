@@ -1,3 +1,4 @@
+import { appName } from '../branding/app-identity.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { liveAdmissionSql } from '../services/admission.mjs';
@@ -12,17 +13,22 @@ const visible = `FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.
     WHERE w.realm_id=? AND m.user_id=? AND w.status='active' AND EXISTS(${realmWorkspacesOn})`;
 
 const countMembers = (condition = '') => `(SELECT count(*) FROM workspace_members WHERE workspace_id=w.id ${condition})`;
-const displayName = "coalesce(nullif(json_extract(c.branding,'$.name'),''),c.id)";
 const products = `(SELECT json_group_array(json_object('product',p.product,'apps',json((
-        SELECT json_group_array(json_object('id',app.id,'name',app.name,'initiate_login_uri',app.address))
-        FROM (SELECT c.id,${displayName} AS name,
+        SELECT json_group_array(json_object('id',app.id,'brand_name',app.brand_name,'initiate_login_uri',app.address))
+        FROM (SELECT c.id,json_extract(c.branding,'$.name') AS brand_name,
             CASE WHEN c.listed=1 OR (${liveAdmissionSql}) THEN c.initiate_login_uri END AS address
             FROM clients c LEFT JOIN client_admissions a ON a.client_id=c.id AND a.user_id=m.user_id
             WHERE c.realm_id=w.realm_id AND c.product=p.product AND c.workspaces='shared'
-            ORDER BY name COLLATE NOCASE,c.id) app
+            ORDER BY c.id) app
     )))) FROM (SELECT product FROM workspace_products WHERE workspace_id=w.id ORDER BY product) p)`;
 const columns = `w.id AS workspace_id,w.name,w.kind,m.role,${countMembers()} AS members,${products} AS products`;
-const withApps = row => ({ ...row, products: JSON.parse(row.products) });
+async function withApps(env, row) {
+    const enrich = async ({ id, brand_name, initiate_login_uri }) =>
+        ({ id, name: await appName(env, { id, branding: { name: brand_name } }), initiate_login_uri });
+    const products = await Promise.all(JSON.parse(row.products).map(async ({ product, apps }) =>
+        ({ product, apps: (await Promise.all(apps.map(enrich))).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) })));
+    return { ...row, products };
+}
 const visibilityArgs = (env, sub) => [realmId(env), sub, realmId(env)];
 
 export async function canSeeAccountWorkspaces(env, sub, id) {
@@ -35,7 +41,7 @@ export async function accountWorkspaces(env, sub) {
     const { results } = await env.DB.prepare(`SELECT ${columns} ${visible} ORDER BY w.name COLLATE NOCASE,w.id`)
         .bind(...visibilityArgs(env, sub)).all();
     requireVisibleWorkspace(results.length);
-    return results.map(withApps);
+    return Promise.all(results.map(row => withApps(env, row)));
 }
 
 export async function accountWorkspace(env, sub, id, after) {
@@ -48,7 +54,7 @@ export async function accountWorkspace(env, sub, id, after) {
         openInvitationRows(env, id, manage)
     ]);
     requireVisibleWorkspace(record.results[0]);
-    const { role, ...workspace } = withApps(record.results[0]);
+    const { role, ...workspace } = await withApps(env, record.results[0]);
     return { workspace, role, members: memberPage(members.results, 50),
         ...(role === 'owner' || role === 'admin' ? { invitations: invitations.results } : {}) };
 }

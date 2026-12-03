@@ -2,7 +2,7 @@
 // Generates reviewable SQL for a realm and its first admins. It never connects to a database.
 // Usage: node scripts/realm.mjs realm.json > realm.sql
 //   { "id": "acme", "issuer": "https://id.example.com", "display_name": "Acme",
-//     "config": { ... see docs/REALMS.md ... }, "admins": [{ "email": "ops@example.com", "role": "realm" }],
+//     "config": { "email_links": "any_browser" }, "admins": [{ "email": "ops@example.com", "role": "realm" }],
 //     "update": false }
 // With "update": true, an existing realm's issuer, name and config are replaced (the id is the key).
 import { readFile } from 'node:fs/promises';

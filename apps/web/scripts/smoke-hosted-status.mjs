@@ -20,9 +20,9 @@ async function hosted(t, browser) {
 export function hostedStatusSmoke(browser) {
     test('hosted public and personal app rows and the one-app redirect', async t => {
         const { server, db, user, page } = await hosted(t, browser);
-        const registerEntry = db.prepare('UPDATE clients SET initiate_login_uri=?,branding=?,listed=? WHERE id=?');
-        registerEntry.run(notes, JSON.stringify({ name: 'Notes', summary: 'Write with your team' }), 1, 'app');
-        registerEntry.run(tasks, JSON.stringify({ name: 'Tasks', summary: 'Plan with your team' }), 0, 'other');
+        const registerEntry = db.prepare("UPDATE clients SET initiate_login_uri=?,branding=?,listed=?,redirect_uris=json_insert(redirect_uris,'$[#]',?) WHERE id=?");
+        registerEntry.run(notes, JSON.stringify({ name: 'Notes', summary: 'Write with your team' }), 1, new URL(notes).origin + '/callback', 'app');
+        registerEntry.run(tasks, JSON.stringify({ name: 'Tasks', summary: 'Plan with your team' }), 0, callback, 'other');
         db.prepare("INSERT INTO client_admissions(user_id,client_id,created) VALUES(?,'other',0)").run(user.id);
         await page.goto(server.origin + '/signed-out');
         const publicList = page.getByRole('list', { name: 'Sign in to an app' });
@@ -55,7 +55,7 @@ export function hostedStatusSmoke(browser) {
         const openAccess = async () => {
             const response = await page.goto(authorization);
             assert.equal(response.status(), 200);
-            await page.getByRole('heading', { name: 'Tasks isn’t in your workspace yet' }).waitFor();
+            await page.getByRole('heading', { name: 'Not in your workspace yet' }).waitFor();
             await page.getByText('Ask an owner or admin of Editorial team to add Tasks.').waitFor();
             assert.equal(await page.locator('script[src^="/fire/"], [style], style').count(), 0);
             return new URL(page.url()).searchParams.get('request_id');
@@ -72,7 +72,7 @@ export function hostedStatusSmoke(browser) {
         await page.getByText(`Signed in as ${user.email}`, { exact: true }).waitFor();
         await page.getByRole('button', { name: 'Not you?', exact: true }).click();
         await page.waitForURL(`**/login?request_id=${pending}`);
-        await page.getByRole('heading', { name: 'Sign in to Tasks' }).waitFor();
+        await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
         assert.equal(await page.locator('#request').getAttribute('data-request-id'), pending);
         assert.ok(!(await context.cookies()).some(cookie => cookie.name === '__Host-vi_session'));
         assert.ok(db.prepare('SELECT id FROM auth_requests WHERE id=?').get(pending));

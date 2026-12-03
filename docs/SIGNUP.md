@@ -31,8 +31,9 @@ request a workspace and the sign-in page offers **Create an account**.
 Realm administrators can sign up under the same admission rules as other people. A platform roster address
 cannot sign up or sign in to the realm's apps, and an email-link request for it stays neutral.
 
-The sign-up link verifies the mailbox. It works once, within 15 minutes, in the browser that started the request.
-In `open` mode, verification creates the account and workspace and resumes authorization.
+The sign-up link verifies the mailbox. It works once, within 15 minutes. With the default [`any_browser`](REALMS.md#email-links) setting, a person can confirm it elsewhere. Set `same_browser` to require the original browser.
+In `open` mode, verification creates the account and workspace. The confirming browser continues sign-in. If the
+request moved, it finishes at the app's sign-in address so the app can start a fresh authorization.
 
 ### Google and GitHub
 
@@ -43,7 +44,8 @@ restrictions still apply. Agent requests and registry providers do not get sign-
 Sign-up needs proof that the person controls the mailbox. A verified Gmail address qualifies, as does a verified
 Google address whose domain exactly equals Google's signed `hd` claim. GitHub and other Google addresses receive
 an Imprim link at the verified address the provider returned. The OAuth round trip serves as the bot check.
-Email and address limits still apply. The link works only in the original browser. Until the person redeems it,
+Email and address limits still apply. The OAuth round trip stays in its original browser. The email link follows
+the realm's `email_links` setting. Until the person redeems it,
 Imprim saves the pending link and provider identity, with no account, workspace, admission or approval request.
 
 After mailbox proof, `open` creates the workspace and links the provider identity in the same write. Direct Google
@@ -63,7 +65,8 @@ These pages create no account, admission, session or provider link.
 ## Approval
 
 In `approval` mode the hosted page confirms that the request is waiting for approval. The verified request grants
-no session, account, workspace or app admission. A realm can have one pending request per email and product.
+no session, account, workspace or app admission. After a move, the waiting page is available in the confirming
+browser. After approval, the applicant starts a new sign-in from the app. A realm can have one pending request per email and product.
 A repeat from any app for that product keeps the original request and sends no duplicate admin notice. Pending
 requests expire 30 days after verification. Maintenance records the expired status.
 
@@ -110,3 +113,5 @@ and enforces the pending-request limit.
 
 Migration `0034_provider_signup.sql` adds the OAuth purpose and workspace name, and stores pending Google or
 GitHub identity metadata on links and verified requests.
+
+Migration `0035_email_link_moves.sql` records when a request has moved to the confirming browser.

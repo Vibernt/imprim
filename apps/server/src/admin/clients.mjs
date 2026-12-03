@@ -1,5 +1,6 @@
 import { invariant } from '../lib/errors.mjs';
 import { registeredUri } from '../oidc/clients.mjs';
+import { appStartAddress, pointsToIssuerLogin } from '../oidc/app-start.mjs';
 import { validateSignInSettings } from '../oidc/sign-in-methods.mjs';
 import { validateAgentSettings, settingNames } from '../agents/settings.mjs';
 import { randomToken, sha256 } from '../lib/crypto.mjs';
@@ -39,11 +40,7 @@ function validateWorkspaceSettings({ product = null, workspaces = 'app', persona
     invariant(join_workspaces === 'off' || workspaces === 'shared', 'invalid_request', 'Workspace join at sign-in requires shared workspaces.');
     if (initiate_login_uri === null) return;
     const message = 'The initiate login URL must be HTTPS, without credentials, and use a registered redirect URL’s origin.';
-    invariant(typeof initiate_login_uri === 'string' && /^https:\/\/[^/]/i.test(initiate_login_uri) && !/[\s\\\x00-\x1f\x7f]/.test(initiate_login_uri),
-        'invalid_request', message);
-    let url;
-    try { url = new URL(initiate_login_uri); } catch { invariant(false, 'invalid_request', message); }
-    invariant(!url.username && !url.password && redirect_uris.some(uri => new URL(uri).origin === url.origin), 'invalid_request', message);
+    invariant(appStartAddress(initiate_login_uri, redirect_uris), 'invalid_request', message);
 }
 // Shared with scripts/seed-client.mjs. The redirect URLs have already been validated.
 export function validatePolicySettings(config, agent) {
@@ -125,6 +122,8 @@ export async function saveClient(env, actor, id, input, draft = null) {
     let value;
     try {
         value = validate(config);
+        invariant(!config.initiate_login_uri || !pointsToIssuerLogin(env.ISSUER, new URL(config.initiate_login_uri)),
+            'invalid_request', 'Use the app’s own sign-in address. Imprim’s sign-in pages are reserved.');
         for (const key of ['logo_light', 'logo_dark', 'mark']) if (config.branding?.[key]) invariant(await assetExists(env, config.branding[key]), 'branding', `branding.${key} is not an uploaded asset.`);
     }
     catch (error) {

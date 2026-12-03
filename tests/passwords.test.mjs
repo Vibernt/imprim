@@ -182,7 +182,7 @@ test('a realm administrator can sign in with a password but a platform administr
     const { flow, response } = await signIn(w, GOOD, 'admin@example.com');
     assert.equal(response.status, 200);
     const html = await response.text();
-    assert.match(html, /This address manages Vibernt, so it can&#39;t sign in to apps/);
+    assert.match(html, /manages Vibernt, so it can’t be used for apps/);
     assert.ok(html.includes(`href="/login?request_id=${flow.request_id}"`));
     assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n, 0);
     assert.equal(db.prepare('SELECT count(*) n FROM client_admissions').get().n, 0);
@@ -205,7 +205,7 @@ test('promoting a realm administrator bars completion of an outstanding app pass
     assert.equal((await form(w, '/account/password', { request_id: flow.request_id, csrf: 'wrong', password: GOOD }, jar)).status, 403);
     const response = await form(w, '/account/password', { request_id: flow.request_id, csrf, password: GOOD }, jar);
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /This address manages Vibernt/);
+    assert.match(await response.text(), /manages Vibernt/);
     assert.equal(db.prepare('SELECT count(*) AS n FROM user_passwords').get().n, 0);
     assert.equal(db.prepare('SELECT count(*) AS n FROM codes').get().n, 0);
 });

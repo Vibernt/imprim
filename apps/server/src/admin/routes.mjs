@@ -41,7 +41,7 @@ export async function admin(request, env, ctx) {
 async function handle(request, env, ctx) {
     const url = new URL(request.url), api = url.pathname === '/admin/api' || url.pathname.startsWith('/admin/api/');
     if (!api && webRequest(request, url.pathname)) return serveWeb(request, env, url);
-    if (request.method === 'GET' && !api && !await getSession(request, env)) return redirect(env.ISSUER + '/login');
+    if (request.method === 'GET' && !api && !await getSession(request, env)) return redirect(env.ISSUER + '/admin/login');
     let session;
     try { session = await adminSession(request, env, api); }
     catch (error) {

@@ -5,8 +5,8 @@ export const requestPath = '/v1/auth/magic/request';
 export const verifyPath = '/v1/auth/magic/verify';
 export const person = 'person@example.com';
 
-export async function signupWorld(t, { realmSignup = 'open', realmWorkspaces = 'on', appSignup = 'on', workspaces = 'shared', botCheck = false } = {}) {
-    const w = await world(t, 'invited'), db = w.env.DB.db;
+export async function signupWorld(t, { realmSignup = 'open', realmWorkspaces = 'on', appSignup = 'on', workspaces = 'shared', botCheck = false, emailLinks } = {}) {
+    const w = await world(t, 'invited', { emailLinks }), db = w.env.DB.db;
     db.prepare("UPDATE realms SET config=json_set(config,'$.signup',?,'$.workspaces',?)").run(realmSignup, realmWorkspaces);
     if (!botCheck) db.exec("UPDATE realms SET config=json_remove(config,'$.turnstile')");
     db.prepare(`UPDATE clients SET workspaces=?,product='notes',self_signup=?,backchannel_uri=?,branding='{"name":"Notes"}'

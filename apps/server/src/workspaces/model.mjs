@@ -144,7 +144,7 @@ export async function guardedWrite(env, { client, actor, auditActor, id, now = D
         const guard = failed?.failure == null ? null : guards[failed.failure];
         if (guard) {
             const message = typeof guard.message === 'function' ? await guard.message() : guard.message;
-            invariant(false, guard.code, message, guard.status);
+            invariant(false, guard.code, message, guard.status, undefined, guard.reason);
         }
         invariant(false, 'conflict', msg('Workspace or permissions changed. Reload and try again.'), 409);
     }

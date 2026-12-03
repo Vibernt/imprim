@@ -15,11 +15,11 @@ for (const methods of [['google'], ['github'], ['email'], ['google','email','git
         // Each provider button carries that provider's mark: Google's file as an image, the others inline.
         assert.equal(controls.includes('<img class="fd-icon" src="/imprim/google-g.svg" alt=""'), methods.includes('google'));
         assert.equal(/<svg class="fd-icon" viewBox="0 0 16 16"[^>]*>.*?<\/svg><span>Sign in with GitHub/.test(controls), methods.includes('github'));
-        assert.match(html, /<script src="\/assets\/sign-in.js" defer><\/script>/);
-        const script = await (await w.call('/assets/sign-in.js')).text();
+        assert.match(html, /<script src="\/assets\/sign-in-any-browser.js\?v=2" defer><\/script>/);
+        const script = await (await w.call('/assets/sign-in-any-browser.js')).text();
         runInNewContext(script, { URLSearchParams, location: { hash: '' }, document: { getElementById(id) {
             if (id === 'email-form' && !methods.includes('email')) return null;
-            return { addEventListener() {} };
+            return { elements: { namedItem() { return null; } }, addEventListener() {} };
         } } });
     });
 for (const method of ['email','github','google']) test(`${method} start/request is refused when pending client excludes it`, async t => {

@@ -4,6 +4,7 @@ import { readBody, redirect, uniqueParams } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { getSession, requireCsrf, cookies, CSRF_COOKIE, issueSession } from '../auth/session.mjs';
 import { pendingRequest, completeAuthorization } from '../oidc/requests.mjs';
+import { authorizationFormTargets } from '../oidc/app-start.mjs';
 import { page } from '../pages/layout.mjs';
 import { accountPage } from '../pages/shell.mjs';
 import { heading, field, hidden, button, callout, actions } from '../pages/ui.mjs';
@@ -16,12 +17,12 @@ import { platformAddressPage } from '../pages/sign-in-refusal.mjs';
 async function platformRefusal(env, pending, session) {
     if (!pending || !await appSignInBarred(env, session.email)) return null;
     await recordSignInRefusal(env, 'admin_address', { method: 'password', clientId: pending.client.id, email: session.email, audit: true });
-    return platformAddressPage(env, pending);
+    return platformAddressPage(env, pending, session.email);
 }
 function form(env, request, session, values, password, saved, pending) {
     const current = password.current_password_required
         ? field({ id: 'current_password', label: t(env, 'Current password'), type: 'password', name: 'current_password', autocomplete: 'current-password', required: true }) : '';
-    const title = password.updated !== null ? t(env, 'Change password') : t(env, 'Set a password');
+    const title = password.updated !== null ? t(env, 'Change password') : t(env, 'Set your password');
     const description = t(env, 'Use it to sign in to apps that offer passwords.');
     const body = `${saved ? callout(t(env, 'Password saved'), t(env, 'Your other sessions were signed out.'), { tone: 'success', role: 'status' }) : ''}
 <form class="fd-form" method="post" action="/account/password">${hidden('csrf', cookies(request)[CSRF_COOKIE] || '')}${hidden('request_id', values.request_id || '')}
@@ -29,7 +30,7 @@ ${current}${field({ id: 'password', label: t(env, 'New password'), type: 'passwo
 ${callout('', t(env, 'We check new passwords against known data breaches. Saving signs out your other sessions and forgets remembered browsers.'), { tone: 'info' })}
 ${values.request_id ? button(t(env, 'Save password'), { variant: 'primary', size: 'lg', block: true }) : actions(button(t(env, 'Save password'), { variant: 'primary' }))}</form>`;
     // Mid sign-in (an app is waiting) this is a centred screen; otherwise it sits in the account pages.
-    return values.request_id ? page(title, heading(title, description) + body, { client: pending.client, formTargets: [pending.row.redirect_uri] })
+    return values.request_id ? page(title, heading(title, description) + body, { client: pending.client, formTargets: authorizationFormTargets(env, pending) })
         : accountPage(title, body, { env, session, active: 'security', description, back: [t(env, 'Security'), '/account/security'], normalBack: true });
 }
 export async function passwordPage(request, env, ctx) {

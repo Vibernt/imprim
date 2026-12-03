@@ -15,27 +15,29 @@ const page = async (w, path, cookie = '') => {
 const signInAgain = id => `href="/login?request_id=${id}"`;
 const setLoginUri = (w, id, uri, name) => w.env.DB.db.prepare('UPDATE clients SET initiate_login_uri=?, branding=? WHERE id=?')
     .run(uri, JSON.stringify(name ? { name } : {}), id);
+const registerOrigin = (w, id, origin) => w.env.DB.db.prepare("UPDATE clients SET redirect_uris=json_insert(redirect_uris,'$[#]',?) WHERE id=?")
+    .run(origin + '/callback', id);
 
-test('/login with a live request of this browser is that app’s sign-in page again; any other request_id is ignored', async t => {
-    const w = await world(t), flow = await begin(w), other = await begin(w);
+test('/login with a live request of this browser is that app’s sign-in page again; any other request_id lands on the realm in same-browser mode', async t => {
+    const w = await world(t, 'open', { emailLinks: 'same_browser' }), flow = await begin(w), other = await begin(w);
     const again = await page(w, `/login?request_id=${flow.request_id}`, flow.cookie);
     assert.equal(again.response.status, 200);
     assert.match(again.text, new RegExp(`data-request-id="${flow.request_id}"`));
     assert.doesNotMatch(again.text, /Administrators sign in by email/);
     // Negative: another browser's request, an unknown id, an expired request and no browser cookie all give the
-    // administrators' page, with no request in it.
+    // realm page, with no form or request in it.
     for (const [id, cookie] of [[flow.request_id, other.cookie], ['nope', flow.cookie], [flow.request_id, '']]) {
         const plain = await page(w, `/login?request_id=${id}`, cookie);
         assert.equal(plain.response.status, 200);
-        assert.match(plain.text, /data-request-id=""/);
+        assert.doesNotMatch(plain.text, /<form|data-request-id=/);
         assert.doesNotMatch(plain.text, /Administrators sign in by email/);
     }
     w.env.DB.db.prepare('UPDATE auth_requests SET expires_at=0 WHERE id=?').run(flow.request_id);
-    assert.match((await page(w, `/login?request_id=${flow.request_id}`, flow.cookie)).text, /data-request-id=""/);
+    assert.doesNotMatch((await page(w, `/login?request_id=${flow.request_id}`, flow.cookie)).text, /<form|data-request-id=/);
 });
 
-test('an app’s email link carries its request, so an expired link sits on the app’s sign-in page; an administrator’s does not', async t => {
-    const w = await world(t); turnstile(t);
+test('an app’s email link carries its request, so an expired link sits on the app’s sign-in page; an administrator’s goes to the console', async t => {
+    const w = await world(t, 'open', { emailLinks: 'same_browser' }); turnstile(t);
     const flow = await begin(w);
     await w.post('/v1/auth/magic/request', { request_id: flow.request_id, email: 'person@example.com', turnstile: crypto.randomUUID() }, flow.cookie);
     await w.drain();
@@ -45,11 +47,12 @@ test('an app’s email link carries its request, so an expired link sits on the 
     const opened = await page(w, new URL(link).pathname + new URL(link).search, flow.cookie);
     assert.match(opened.text, new RegExp(`data-request-id="${flow.request_id}"`));
     const script = await (await w.call('/assets/sign-in.js')).text();
-    assert.match(script, /document\.getElementById\('confirm'\)\.hidden=true;document\.getElementById\('request'\)\.hidden=false;/);
-    const admin = await w.call('/login'), jar = cookieJar(admin);
+    assert.match(script, /if\(!response\.ok\)throw new PageProblem\(body\.problem/);
+    assert.match(opened.text, new RegExp(`id="confirm-retry" href="/login\\?request_id=${flow.request_id}"`));
+    const admin = await w.call('/admin/login'), jar = cookieJar(admin);
     await w.post('/v1/auth/magic/request', { email: 'admin@example.com', turnstile: crypto.randomUUID() }, jar);
     await w.drain();
-    assert.match(w.mails.at(-1).text, /https:\/\/id\.example\.com\/login#token=/);
+    assert.match(w.mails.at(-1).text, /https:\/\/id\.example\.com\/admin\/login#token=/);
 });
 
 test('a sign-in that stops offers "Sign in again" only to the browser that started it', async t => {
@@ -57,16 +60,16 @@ test('a sign-in that stops offers "Sign in again" only to the browser that start
     // Signed out on a step of the request (the hosted join page, the second-factor page).
     const join = await page(w, `/workspace-join?request_id=${flow.request_id}`, flow.cookie);
     assert.equal(join.response.status, 401);
-    assert.match(join.text, /Sign-in stopped/);
+    assert.match(join.text, /You’re not signed in/);
     assert.ok(join.text.includes(signInAgain(flow.request_id)), 'Sign in again links to this request');
-    assert.doesNotMatch(join.text, /Go back to the app and start again/);
+    assert.doesNotMatch(join.text, /fd-list-link/);
     const mfa = await page(w, `/mfa?request_id=${flow.request_id}`, flow.cookie);
     assert.equal(mfa.response.status, 401);
     assert.ok(mfa.text.includes(signInAgain(flow.request_id)), 'Sign in again links to this request');
     // Negative: another browser gets no link into this request: the app's page if it has one, else the plain line.
     const foreign = await page(w, `/workspace-join?request_id=${flow.request_id}`, other.cookie);
     assert.doesNotMatch(foreign.text, /request_id=/);
-    assert.match(foreign.text, /Go back to the app and start again/);
+    assert.match(foreign.text, /Continue where you started/);
     setLoginUri(w, 'app', 'https://app.example/start', 'Example App');
     const withApp = await page(w, `/workspace-join?request_id=${flow.request_id}`, other.cookie);
     assert.doesNotMatch(withApp.text, /request_id=/);
@@ -81,7 +84,7 @@ test('with no app in view, the pages that say "sign in" list the realm’s apps 
     const w = await world(t);
     // None configured: the pages keep their words and invent no address.
     const none = await page(w, '/error');
-    assert.match(none.text, /Go back to the app and start again/);
+    assert.match(none.text, /Choose an app to sign in/);
     assert.doesNotMatch((await page(w, '/account')).text, /app\.example\/start/);
     setLoginUri(w, 'app', 'https://app.example/start', 'Example App');
     const error = await page(w, '/error');
@@ -90,22 +93,23 @@ test('with no app in view, the pages that say "sign in" list the realm’s apps 
     assert.match(error.text, /fd-list-title">Example App/);
     const account = await page(w, '/account');
     assert.equal(account.response.status, 401);
-    assert.match(account.text, /Sign in to see your account/);
+    assert.match(account.text, /Your account/);
     assert.match(account.text, /href="https:\/\/app\.example\/start"/);
     assert.match((await page(w, '/signed-out')).text, /href="https:\/\/app\.example\/start"/);
     const login = await page(w, '/login');
-    assert.match(login.text, /Signing in to an app\? Start from the app:/);
-    assert.match(login.text, /<a class="fd-link" href="https:\/\/app\.example\/start">Example App<\/a>/);
+    assert.match(login.text, /Choose an app/);
+    assert.match(login.text, /<a class="fd-list-link" href="https:\/\/app\.example\/start"><div class="fd-list-title">Example App<\/div>/);
     // An app without a name is listed by its id; a branding name with markup is escaped.
+    registerOrigin(w, 'other', 'https://other.example');
     setLoginUri(w, 'other', 'https://other.example/start', '<b>Other</b>');
     const two = (await page(w, '/signed-out')).text;
     assert.match(two, /fd-list-title">&lt;b&gt;Other&lt;\/b&gt;/);
     assert.doesNotMatch(two, /<b>Other<\/b>/);
     // More apps than a short choice: none are listed.
     for (let i = 0; i < MAX_LISTED_APPS; i += 1) w.env.DB.db.prepare(`INSERT INTO clients(id,redirect_uris,initiate_login_uri) VALUES(?,?,?)`)
-        .run(`extra-${i}`, JSON.stringify(['https://app.example/callback']), `https://extra-${i}.example/start`);
-    assert.doesNotMatch((await page(w, '/signed-out')).text, /\.example\/start/);
-    assert.match((await page(w, '/error')).text, /Go back to the app and start again/);
+        .run(`extra-${i}`, JSON.stringify(['https://app.example/callback']), `https://app.example/extra-${i}/start`);
+    assert.doesNotMatch((await page(w, '/signed-out')).text, /fd-list-link/);
+    assert.match((await page(w, '/error')).text, /Choose an app to sign in/);
 });
 
 test('an unavailable app list fails explicitly on the signed-out and error pages', async t => {
@@ -116,11 +120,11 @@ test('an unavailable app list fails explicitly on the signed-out and error pages
     t.after(() => { w.env.DB.prepare = prepare; });
     const out = await page(w, '/signed-out');
     assert.equal(out.response.status, 500);
-    assert.match(out.text, /The request could not be completed/);
+    assert.match(out.text, /Something went wrong/);
     assert.doesNotMatch(out.text, /app\.example/);
     const error = await page(w, '/error');
     assert.equal(error.response.status, 500);
-    assert.match(error.text, /The request could not be completed/);
+    assert.match(error.text, /Something went wrong/);
 });
 
 test('another realm’s apps are never offered', async t => {
@@ -135,8 +139,8 @@ test('a wrong device code leads back to the code form', async t => {
     const w = await world(t);
     const wrong = await page(w, '/device?user_code=BCDF-GHJK');
     assert.equal(wrong.response.status, 400);
-    assert.match(wrong.text, /href="\/device"/);
-    assert.match(wrong.text, /Enter the code again/);
+    assert.match(wrong.text, /action="\/device"/);
+    assert.match(wrong.text, /That code isn’t valid/);
 });
 
 test('a refused consent form answers a page, not JSON, to a browser; scripts still get JSON', async t => {
@@ -145,7 +149,7 @@ test('a refused consent form answers a page, not JSON, to a browser; scripts sti
     assert.equal(refused.status, 403);
     assert.match(refused.headers.get('content-type'), /^text\/html/);
     const text = await refused.text();
-    assert.match(text, /Sign-in stopped/);
+    assert.match(text, /Reload and try again/);
     assert.ok(text.includes(signInAgain(flow.id)), 'Sign in again links to this request');
     const script = await w.form('/agent/consent', { request_id: flow.id, csrf: 'wrong', decision: 'approve' }, flow.cookie);
     assert.match(script.headers.get('content-type'), /^application\/json/);

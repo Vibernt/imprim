@@ -41,17 +41,18 @@ export function agentAssurance(row, agent, method) {
 }
 // Shown whenever the code or callback can reach someone other than the person at this screen.
 const phishing = env => callout('', t(env, 'Approve only a connection you started yourself, just now.'), { tone: 'warning' });
-export function consentPage(request, env, row, context, { workspaceName, resourceName, workspaces }, choices, session) {
+export async function consentPage(request, env, row, context, { workspaceName, resourceName, workspaces }, choices, session) {
     const { agent, app, settings, method } = context;
     const assurance = agentAssurance(row, agent, method), name = agent.client_name;
     const verified = assurance === 'key' || assurance === 'redirect';
-    const title = verified ? t(env, 'Connect {name}?', { name })
-        : t(env, 'Connect an unverified agent calling itself “{name}”?', { name });
+    const title = t(env, 'Connect agent');
     const host = verified ? { html: code(new URL(agent.client_id).host) } : null;
-    const identity = assurance === 'key' ? tHtml(env, '{host}, verified by its signing key', { host })
-        : verified ? tHtml(env, '{host}, verified by its HTTPS callback', { host }) : '';
+    const identity = assurance === 'key' ? tHtml(env, 'Agent verified at {host}', { host })
+        : verified ? tHtml(env, 'Web address verified for {host}', { host }) : '';
     const csrf = cookies(request)[CSRF_COOKIE];
-    const brand = brandingFor(env, app), intro = brandCopy(env, brand, 'consent_intro'), days = settings.agent_max_grant_days;
+    const brand = await brandingFor(env, app), intro = brandCopy(env, brand, 'consent_intro'), days = settings.agent_max_grant_days;
+    const description = verified ? t(env, 'Connect {name} to {app}.', { name, app: brand.name })
+        : t(env, 'An unverified agent called “{name}” wants to connect.', { name });
     const workspaceValue = workspaceName === null ? code(workspace(row.resource)) : e(workspaceName);
     const resourceValue = resourceName ? `${e(resourceName)}<br>${code(row.resource)}` : code(row.resource);
     const scopes = [...choices.scopes].map(([scope, alreadyAllowed]) => {
@@ -61,9 +62,9 @@ export function consentPage(request, env, row, context, { workspaceName, resourc
         return checkbox('scope', '', { value: scope, checked: true,
             html: `${breakableText(settings.agent_scope_catalogue[scope])} <code class="fd-mono-sm">${breakableText(scope)}</code>${previous.filter(Boolean).map(label => ` · ${e(label)}`).join('')}` });
     }).join('');
-    return page(t(env, 'Connect agent'), heading(title, intro || t(env, 'Approving lets it act as you, within the access below.')) +
+    return page(t(env, 'Connect agent'), heading(title, description) + (intro ? `<p class="fd-muted">${breakableText(intro)}</p>` : '') +
         accountLine(env, session.email, { id: row.id, csrf }) +
-        kv([...(verified ? [[t(env, 'Agent host'), identity]] : []), [t(env, 'App'), e(brand.name || app.id)],
+        kv([...(verified ? [[t(env, 'Agent host'), identity]] : []), [t(env, 'App'), e(brand.name)],
             ...(!workspaces ? [[t(env, 'Workspace'), workspaceValue]] : []), [t(env, 'Resource'), resourceValue]], 1) +
         `<form class="fd-form" method="post" action="/agent/consent">${hidden('request_id', row.id)}${hidden('csrf', csrf)}
 ${workspaceOptions(env, workspaces)}

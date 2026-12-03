@@ -29,7 +29,7 @@ export async function inspectProviderIdentity(env, client, provider, profile, pe
 
 export function requireProviderLink(identity, session) {
     invariant(!identity.needsLink || session?.user_id === identity.matching.id, 'link_required',
-        'An account already uses this email. Sign in with an email link first, then continue with this provider in the same browser.', 403);
+        'An account already uses this email. Sign in with an email link first, then continue with this provider in the same browser.', 403, { email: identity.email }, 'link_required');
 }
 
 export async function providerIdentity(env, client, provider, profile, session = null, pending = null) {

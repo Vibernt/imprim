@@ -23,5 +23,5 @@ export function allowsMethod(client, method, hd = null, checkDomain = false) {
     return methods.includes(method) && (!checkDomain || method !== 'google' || !domains.length || domains.includes(hd));
 }
 export function requireMethod(client, method, hd = null, checkDomain = false) {
-    invariant(allowsMethod(client, method, hd, checkDomain), 'access_denied', 'Sign-in method or hosted domain is not allowed for this app.', 403);
+    invariant(allowsMethod(client, method, hd, checkDomain), 'access_denied', 'Sign-in method or hosted domain is not allowed for this app.', 403, undefined, 'method');
 }

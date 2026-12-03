@@ -15,10 +15,11 @@ export function icon(name, size) {
     return `<svg class="fd-icon" viewBox="0 0 24 24"${size ? ` data-size="${size}"` : ''} aria-hidden="true">${ICONS[name]}</svg>`;
 }
 export { dotLogo, dotMark } from './dots.mjs';
-// The head of a centred screen: its heading and one line, centred.
-export const heading = (title, description = '') => `<header class="fd-screen-head"><h1 class="fd-h1">${e(title)}</h1>${description ? `<p class="fd-muted">${breakableText(description)}</p>` : ''}</header>`;
-// The top of a result screen (link sent, signed out, stopped): an icon tile, then the heading, centred.
-export const result = (name, tone, title, description = '', { muted = true } = {}) => `<header class="fd-screen-head"><span class="fd-tile" data-size="44" data-tone="${tone}">${icon(name)}</span><h1 class="fd-h1">${e(title)}</h1>${description ? `<p class="${muted ? 'fd-muted' : 'fd-body'}">${e(description)}</p>` : ''}</header>`;
+// The auth reference's left-aligned stack inside the auth-centered card.
+export const heading = (title, description = '', { lead = '', muted = true, ...options } = {}) =>
+    `<header class="fd-stack im-auth-copy" data-gap="2"${attrs(options)}>${lead}<h1 class="fd-h1 im-auth-title">${e(title)}</h1>${description ? `<p class="${muted ? 'fd-muted' : 'fd-body'}">${breakableText(description)}</p>` : ''}</header>`;
+export const result = (name, tone, title, description = '', options = {}) =>
+    heading(title, description, { ...options, lead: `<span class="fd-tile" data-size="44" data-tone="${tone}">${icon(name)}</span>` });
 export const section = (title, description, body) => `<section class="fd-stack" data-gap="3"><div class="fd-stack" data-gap="1"><h2 class="fd-h3">${e(title)}</h2>${description ? `<p class="fd-small fd-muted">${e(description)}</p>` : ''}</div>${body}</section>`;
 // A button. `html` is already-safe inner markup (an icon plus escaped text); otherwise `label` is escaped.
 export function button(label, { variant, size, block, type = 'submit', icon: name, mark, html, truncate = false, ...rest } = {}) {
@@ -26,14 +27,15 @@ export function button(label, { variant, size, block, type = 'submit', icon: nam
 }
 export const linkButton = (label, href, { variant, size, block, icon: name } = {}) =>
     `<a class="fd-btn"${attrs({ href, 'data-variant': variant, 'data-size': size, 'data-block': block })}>${name ? icon(name) : ''}<span>${e(label)}</span></a>`;
-export function field({ id, label, hint, error, size, ...input }) {
+export function field({ id, label, hint, error, size, labelAction, ...input }) {
     const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
     const control = input.multiline
         ? `<textarea class="fd-textarea"${attrs({ id, 'data-mono': input.mono, rows: input.rows ?? 6, name: input.name, required: input.required, spellcheck: input.mono ? 'false' : undefined, 'aria-describedby': describedBy })}>${e(input.value ?? '')}</textarea>`
         : `<input class="fd-input"${attrs({ id, 'data-size': size, 'aria-invalid': error ? 'true' : undefined, 'aria-describedby': describedBy, type: input.type, name: input.name, value: input.value,
             placeholder: input.placeholder, autocomplete: input.autocomplete, autocapitalize: input.autocapitalize, inputmode: input.inputmode, maxlength: input.maxlength, minlength: input.minlength, pattern: input.pattern,
-            required: input.required, disabled: input.disabled, autofocus: input.autofocus, readonly: input.readonly, spellcheck: input.spellcheck })}>`;
-    return `<div class="fd-field"><label class="fd-field-label" for="${e(id)}">${e(label)}</label>${control}${hint ? `<p class="fd-field-hint" id="${e(id)}-hint">${e(hint)}</p>` : ''}${error ? `<p class="fd-field-error" id="${e(id)}-error">${icon('circle-alert', 14)}<span>${e(error)}</span></p>` : ''}</div>`;
+            required: input.required, disabled: input.disabled, autofocus: input.autofocus || Boolean(error), readonly: input.readonly, spellcheck: input.spellcheck })}>`;
+    const caption = `<label class="fd-field-label" for="${e(id)}">${e(label)}</label>`;
+    return `<div class="fd-field">${labelAction ? `<div class="fd-row" data-justify="between">${caption}${labelAction}</div>` : caption}${control}${hint ? `<p class="fd-field-hint" id="${e(id)}-hint">${e(hint)}</p>` : ''}${error ? `<p class="fd-field-error" role="alert" id="${e(id)}-error">${icon('circle-alert', 14)}<span>${e(error)}</span></p>` : ''}</div>`;
 }
 // A 6-digit code in Fire's one-time-code boxes. It is one ordinary input, so the form works without script;
 // /imprim/forms.js (FORMS_MODULE in forms.mjs; load it with the page) turns it into the boxes, and the form posts the same `name` either way.
@@ -41,7 +43,7 @@ export function otp({ id, label, name, hint, error, autofocus, length = 6 }) {
     const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
     return `<div class="fd-field"><label class="fd-field-label" for="${e(id)}">${e(label)}</label><div class="fd-otp" data-fd-otp data-length="${length}" role="group" aria-label="${e(label)}"><input${attrs({ id, name,
         inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: length, pattern: `[0-9]{${length}}`, required: true, autofocus, 'aria-invalid': error ? 'true' : undefined, 'aria-describedby': describedBy })}></div>${
-        hint ? `<p class="fd-field-hint" id="${e(id)}-hint">${e(hint)}</p>` : ''}${error ? `<p class="fd-field-error" id="${e(id)}-error">${icon('circle-alert', 14)}<span>${e(error)}</span></p>` : ''}</div>`;
+        hint ? `<p class="fd-field-hint" id="${e(id)}-hint">${e(hint)}</p>` : ''}${error ? `<p class="fd-field-error" role="alert" id="${e(id)}-error">${icon('circle-alert', 14)}<span>${e(error)}</span></p>` : ''}</div>`;
 }
 // Fire's forms.js puts this mark in an empty box (fire/js/forms.js, CHECK_SVG) and keeps one already there. Server
 // pages that load no Fire JavaScript (consent) render it themselves, or a ticked box shows no tick.
@@ -50,15 +52,15 @@ const CHECK_MARK = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false
 export const checkbox = (name, label, { value = '1', checked, required, html } = {}) =>
     `<label class="fd-checkbox"><input type="checkbox"${attrs({ name, value, checked, required })}><span class="fd-checkbox-box">${CHECK_MARK}</span><span class="fd-checkbox-text"><span class="fd-checkbox-label">${html ?? e(label)}</span></span></label>`;
 export const radio = (name, label, { value, checked, required, description } = {}) =>
-    `<label class="fd-radio"><input type="radio"${attrs({ name, value, checked, required })}><span class="fd-radio-box"></span><span class="fd-radio-text"><span class="fd-radio-label">${e(label)}</span>${description ? `<span class="fd-radio-desc">${e(description)}</span>` : ''}</span></label>`;
+    `<label class="fd-radio"><input type="radio"${attrs({ name, value, checked, required })}><span class="fd-radio-box"></span><span class="fd-radio-text"><span class="fd-radio-label">${breakableText(label)}</span>${description ? `<span class="fd-radio-desc">${e(description)}</span>` : ''}</span></label>`;
 export const hidden = (name, value) => `<input type="hidden" name="${e(name)}" value="${e(value ?? '')}">`;
 const TONE_ICON = { danger: 'circle-alert', warning: 'triangle-alert', success: 'circle-check', info: 'info' };
 export const callout = (title, body = '', { tone, role = tone === 'danger' ? 'alert' : 'note' } = {}) =>
     `<div class="fd-callout"${attrs({ 'data-tone': tone, role })}>${icon(TONE_ICON[tone] || 'info').replace('class="fd-icon"', 'class="fd-icon fd-callout-icon"')}<div class="fd-callout-content">${title ? `<p class="fd-callout-title">${e(title)}</p>` : ''}${body ? `<p class="fd-callout-body">${e(body)}</p>` : ''}</div></div>`;
 // Where a page's script reports a failure (sign-in.js, passkey.js): a danger notice, hidden until there is a message.
 export const messageBox = () => callout('', '', { tone: 'danger' })
-    .replace('<div class="fd-callout"', '<div class="fd-callout" id="message-box" hidden')
-    .replace('<div class="fd-callout-content"></div>', '<div class="fd-callout-content"><p class="fd-callout-body" id="message"></p></div>');
+    .replace('<div class="fd-callout"', '<div class="fd-callout" id="message-box" tabindex="-1" hidden')
+    .replace('<div class="fd-callout-content"></div>', '<div class="fd-callout-content"><p class="fd-callout-title" id="message-title" hidden></p><p class="fd-callout-body" id="message"></p></div>');
 // A settings row: title and description on the left, a control (already-safe markup) on the right.
 export const setting = (title, description, control = '') => `<div class="fd-setting"><div class="fd-setting-text"><h3 class="fd-setting-title">${e(title)}</h3>${description ? `<p class="fd-setting-desc">${description}</p>` : ''}</div>${control ? `<div class="fd-setting-control">${control}</div>` : ''}</div>`;
 // Key-value pairs; values are already-safe markup. fd-kv-value is a flex row, so mixed text and code go in one fd-kv-text.
@@ -74,6 +76,7 @@ export const table = (label, headers, rows) => `<div class="fd-table-wrap"><div 
 export const actions = (...buttons) => `<div class="fd-form-actions">${buttons.join('')}</div>`;
 // "or" between two ways to do one thing.
 export const orDivider = (env, hidden = false) => { const or = e(t(env, 'or')); return `<div class="fd-row" data-gap="3" role="separator" aria-label="${or}"${attrs({ hidden })}><hr class="fd-divider fd-grow"><span class="fd-eyebrow">${or}</span><hr class="fd-divider fd-grow"></div>`; };
+export const cardNote = html => `<p class="fd-small fd-muted im-auth-copy">${html}</p>`;
 export const small = text => `<p class="fd-small fd-muted">${e(text)}</p>`;
 // One-time recovery codes in Fire's fd-codes part, as the account app shows them. Copy all and Download come from
 // Fire's forms.js (FORMS_MODULE), which the page loads; until it runs they stay hidden and the codes are selectable
@@ -89,10 +92,10 @@ export const recoveryCodes = (env, codes, { id = 'recovery-codes', level = 2 } =
 };
 
 export function appRows(label, apps) {
-    const rows = apps.map(({ name, summary, mark, href }) => `<li class="fd-list-row">
+    const rows = apps.map(({ name, initial, summary, mark, href }) => `<li class="fd-list-row">
 <span class="fd-list-lead" data-tone="accent" aria-hidden="true">${mark
-        ? `<img src="/assets/brand/${e(mark)}" alt="">` : e(Array.from(name)[0].toLocaleUpperCase())}</span>
-<div class="fd-list-body"><a class="fd-list-link" href="${e(href)}"><div class="fd-list-title">${e(name)}</div></a>${summary ? `<span class="fd-list-desc">${breakableText(summary)}</span>` : ''}</div>
+        ? `<img src="/assets/brand/${e(mark)}" alt="">` : e(initial)}</span>
+<div class="fd-list-body"><a class="fd-list-link" href="${e(href)}"><div class="fd-list-title">${breakableText(name)}</div></a>${summary ? `<span class="fd-list-desc">${breakableText(summary)}</span>` : ''}</div>
 <span class="fd-list-trail fd-list-chevron">${icon('chevron-right')}</span></li>`).join('');
     return `<section class="fd-stack" data-gap="1"><h2 class="fd-label" id="app-list-title">${e(label)}</h2>
 <ul class="fd-list" data-divided data-interactive aria-labelledby="app-list-title">${rows}</ul></section>`;

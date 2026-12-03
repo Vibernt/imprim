@@ -15,11 +15,11 @@ export async function listWorkspaceChoices(env, app, userId) {
     return results;
 }
 
-export function requireWorkspaceChoices(env, app, workspaces) {
+export async function requireWorkspaceChoices(env, app, workspaces) {
     if (workspaces.length) return;
     env.SIGN_IN = { app: app.id };
     invariant(false, 'access_denied', 'You are not in any workspace that uses {app}.', 403,
-        { app: brandingFor(env, app).name || app.id });
+        { app: (await brandingFor(env, app)).name }, 'workspace_membership');
 }
 
 export const workspaceChoiceGuard = (env, app, userId, id) => ({

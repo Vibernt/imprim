@@ -19,7 +19,18 @@ test('a signed-out account visit gets the account sign-in message, never /login,
     const response = await w.call('/account?changed=email', { headers: accept });
     assert.equal(response.status, 401);
     assert.equal(response.headers.get('location'), null);
-    assert.match(await response.text(), /Sign in to see your account/);
+    const empty = await response.text();
+    assert.match(empty, /Your account/);
+    assert.match(empty, /Open the app you use and sign in from there\./);
+    assert.doesNotMatch(empty, /one of these apps|Choose an app|href="\/login"/);
+
+    w.env.DB.db.exec("UPDATE clients SET listed=1,initiate_login_uri='https://app.example/start' WHERE id='app'");
+    const listed = await w.call('/account', { headers: accept });
+    assert.equal(listed.status, 401);
+    const html = await listed.text();
+    assert.match(html, /Sign in to one of these apps to open it\./);
+    assert.match(html, /href="https:\/\/app\.example\/start"/);
+    assert.doesNotMatch(html, /Open the app you use and sign in from there/);
 });
 
 test('the signed-in shell uses the person’s language, realm look, and strict headers', async t => {
@@ -74,7 +85,7 @@ test('the signed-in shell uses the person’s language, realm look, and strict h
         assert.equal((await w.call(path, { headers: accept })).status, 401);
     }
     const admin = await w.call('/admin/clients', { headers: accept });
-    assert.equal(admin.headers.get('location'), '/login?next=%2Fadmin%2Fclients');
+    assert.equal(admin.headers.get('location'), '/admin/login?next=%2Fadmin%2Fclients');
     assert.equal((await w.call('/ui/index.html', { headers: { ...accept, cookie } })).status, 404);
     assert.equal(requests.length, 5);
 });
@@ -87,7 +98,7 @@ test('a missing or misrouted asset fails as unavailable', async t => {
         w.env.ASSETS = { fetch: async () => response };
         const result = await get();
         assert.equal(result.status, 503);
-        assert.match(await result.text(), /The account interface is unavailable/);
+        assert.match(await result.text(), /Something went wrong/);
     }
 });
 
@@ -104,7 +115,7 @@ test('a parameterized admin path is subject to the existing scoped MFA and platf
     const get = (cookie, target = path) => w.call(target, { headers: { ...accept, cookie } });
     let reads = 0;
     w.env.ASSETS = { fetch() { reads++; return new Response(index, { headers: { 'content-type': 'text/html' } }); } };
-    assert.equal((await get('')).headers.get('location'), '/login?next=%2Fadmin%2Fkeys%2Fcurrent');
+    assert.equal((await get('')).headers.get('location'), '/admin/login?next=%2Fadmin%2Fkeys%2Fcurrent');
     assert.equal((await get(person.cookie)).status, 403);
     db.prepare("UPDATE admins SET role='realm'").run();
     assert.equal((await get(admin.cookie)).status, 403);
@@ -115,11 +126,11 @@ test('a parameterized admin path is subject to the existing scoped MFA and platf
     assert.equal(reads, 0);
     const unknown = await get(admin.cookie, path + '/extra');
     assert.equal(unknown.status, 404);
-    assert.match(await unknown.text(), /<app-shell><\/app-shell>/);
+    assert.match(await unknown.text(), />Page not found</);
     const shell = await get(admin.cookie);
     assert.equal(shell.status, 200);
     assert.match(await shell.text(), /<app-shell><\/app-shell>/);
-    assert.equal(reads, 2);
+    assert.equal(reads, 1);
 });
 
 test('the Lit shell registers all account and admin routes', () => {
@@ -164,7 +175,7 @@ test('ported admin URLs serve the English Lit shell and keep the preview paths o
         '/admin/workspaces', '/admin/workspaces?create=1', '/admin/workspaces/ws_test', '/admin/workspaces/ws_test/close',
         '/admin/branding', '/admin/settings', '/admin/keys', '/admin/realms'];
     for (const path of paths) {
-        assert.equal((await w.call(path, { headers: accept })).headers.get('location'), '/login?next=' + encodeURIComponent(path), path);
+        assert.equal((await w.call(path, { headers: accept })).headers.get('location'), '/admin/login?next=' + encodeURIComponent(path), path);
         assert.equal((await w.call(path, { headers: { ...accept, cookie: person.cookie } })).status, 403, path);
         const response = await w.call(path, { headers: { ...accept, cookie: admin.cookie, 'accept-language': 'fr' } });
         assert.equal(response.status, 200, path);
@@ -190,34 +201,30 @@ test('ported admin URLs serve the English Lit shell and keep the preview paths o
     for (const path of ['/admin/branding/preview/extra', '/admin/api/branding/preview/extra', '/admin/api/branding/email-preview']) {
         assert.equal((await w.call(path, { headers: { ...accept, cookie: admin.cookie } })).status, 404, path);
     }
-    assert.equal(shellReads, paths.length + 1);
+    assert.equal(shellReads, paths.length);
 });
 
-test('unknown account and admin documents are 404 shells only after their own session checks', async t => {
-    globalThis.HTMLRewriter = TestHTMLRewriter;
-    t.after(() => { delete globalThis.HTMLRewriter; });
+test('unknown account and admin addresses are realm 404s even without a session', async t => {
     const w = await world(t), person = await login(w, t), admin = await adminLogin(w);
     let reads = 0;
     w.env.ASSETS = { fetch() { reads++; return new Response(index, { headers: { 'content-type': 'text/html' } }); } };
-    const accountPath = '/account/missing/nested', adminPath = '/admin/missing/nested/more';
     const get = (path, cookie = '', headers = accept) => w.call(path, { headers: { ...headers, cookie } });
-    assert.equal((await get(accountPath)).status, 401);
-    assert.equal((await get(adminPath)).headers.get('location'), '/login?next=' + encodeURIComponent(adminPath));
-    assert.equal((await get(adminPath, person.cookie)).status, 403);
-    assert.doesNotMatch(await (await get(accountPath, person.cookie, { accept: 'application/json' })).text(), /<app-shell>/);
+    for (const path of ['/account/missing/nested', '/admin/missing/nested/more']) {
+        for (const cookie of ['', person.cookie, admin.cookie]) {
+            const response = await get(path, cookie);
+            assert.equal(response.status, 404);
+            assert.match(await response.text(), />Page not found</);
+        }
+        const api = await get(path, admin.cookie, { accept: 'application/json' });
+        assert.equal(api.status, 404);
+        assert.equal((await api.json()).error, 'not_found');
+    }
     for (const path of ['/admin/api', '/admin/api/missing']) {
         const response = await get(path, admin.cookie);
         assert.equal(response.status, 404);
         assert.match(response.headers.get('content-type'), /application\/json/);
     }
     assert.equal(reads, 0);
-    for (const [path, cookie] of [[accountPath, person.cookie], [adminPath, admin.cookie]]) {
-        const response = await get(path, cookie);
-        assert.equal(response.status, 404);
-        assert.equal(response.headers.get('content-security-policy'), csp);
-        assert.match(await response.text(), /<app-shell><\/app-shell>/);
-    }
-    assert.equal(reads, 2);
 });
 
 test('workspace documents and the account navigation use live membership and the realm switch', async t => {

@@ -24,7 +24,7 @@ Imprim is a Cloudflare Worker with D1 state, an email binding, rate-limit bindin
 
 ## D1 schema
 
-Migrations `0001` through `0034` create or extend these tables. Workspace child tables are scoped through the workspace's `realm_id`. Timestamps are stored in milliseconds unless a protocol claim says otherwise.
+Migrations `0001` through `0035` create or extend these tables. Workspace child tables are scoped through the workspace's `realm_id`. Timestamps are stored in milliseconds unless a protocol claim says otherwise.
 
 | Table | Contents |
 |---|---|
@@ -32,8 +32,8 @@ Migrations `0001` through `0034` create or extend these tables. Workspace child 
 | `user_identities` | A provider id and that provider's subject (GitHub numeric id, Google `sub`, or a registry provider's `sub`) linked to a user. |
 | `clients` | App credentials, URLs, admission, sign-in and agent policy. |
 | `client_drafts` | Reserved app IDs and registration essentials before activation. |
-| `auth_requests` | Browser-bound pending app or agent authorization request, with its sanitized `ui_locales` and any workspace-join or access offer bound to the person and product. A join offer also records the offered workspaces. |
-| `magic_links` | Hashed, browser-bound email link, request reference and optional pending sign-up identity. |
+| `auth_requests` | Browser-bound pending app or agent authorization request with sanitized `ui_locales`, a nullable email-link move marker and any workspace-join or access offer. A join offer also records the offered workspaces. |
+| `magic_links` | Hashed email link, original browser binding, request reference and optional pending sign-up identity. |
 | `oauth_states` | Hashed upstream state, PKCE verifier, provider, nonce and sign-in or sign-up purpose. |
 | `sessions` | Hashed identity session and CSRF, `sid`, method, `amr`, second-factor time, admin scope, device, place and Google `hd`. |
 | `codes` | Single-use human OIDC code, redirect, challenge and session. |
@@ -74,7 +74,7 @@ Migrations `0001` through `0034` create or extend these tables. Workspace child 
 
 **App authorization code.** The app starts a browser-bound login transaction with `state`, `nonce` and PKCE S256. `/authorize` checks client and exact redirect, then binds the pending request to the identity browser cookie. An existing allowed identity session can continue; otherwise the person uses an enabled method. Imprim issues a 60-second code and returns `code`, `state` and `iss`. `/token` authenticates the app, checks the exact redirect and verifier, atomically consumes the code, and returns an ES256 ID token plus an opaque UserInfo token. The app validates the ID token and applies local admission before issuing its own session. Human app flows have no refresh token.
 
-**Magic link.** A same-origin POST checks the browser, optional Turnstile and rate limits, then returns neutral `{accepted:true}`. Eligible addresses receive a 15-minute link at `/login#token=…`. The person clicks Sign in in the original browser. Verification atomically consumes the hash, rechecks admission and method policy, and issues an identity session. A GET or link prefetch cannot consume the token.
+**Magic link.** A same-origin POST checks the browser, optional Turnstile and rate limits, then returns neutral `{accepted:true}`. Eligible addresses receive a 15-minute link with its token in a URL fragment. Realms default to `any_browser` for eligible app links. A person can confirm in another browser after seeing the app and address. A realm can set `same_browser` to require the original browser. Administrator links to `/admin/login` always require the original browser. The Worker consumes the link, changes the request's browser binding and invalidates its outstanding OAuth states in one D1 batch. The moved request can continue browser-bound sign-in steps. Its completion deletes the request and sends the confirming browser to the app's start URL with `iss`, or to `/signed-in`. The code insert independently excludes moved rows. A GET, inspection POST or prefetch cannot consume the token. See [Protocol](PROTOCOL.md#sign-in-and-sessions).
 
 **Upstream providers.** GitHub, Google and every registry provider (Microsoft, Apple, any OIDC issuer) start from a pending authorization and store hashed, browser-bound OAuth state with PKCE. Their callbacks consume state before network I/O, exchange the provider code and recheck current client policy. GitHub links by stable numeric ID. Google and registry providers verify a signed ID token, audience, nonce and email, then link by the provider's `sub`. A Google-restricted app also checks the signed `hd` claim. No provider access token is stored. Provider sign-up uses separate same-origin POST starts for Google and GitHub. It requires mailbox proof before workspace creation or approval. An email links an existing account only with mailbox proof ([Protocol](PROTOCOL.md#sign-in-and-sessions)).
 

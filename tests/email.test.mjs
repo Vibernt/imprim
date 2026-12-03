@@ -12,13 +12,15 @@ const TIME = Date.UTC(2026, 10, 17, 9, 30);
 const footer = '\n\n--\nAcme accounts run on Imprim.\nHelp: help@acme.example\n© Acme Ltd';
 const branding = { name: 'Acme', legal_name: 'Acme Ltd', support_email: 'help@acme.example', copy: { footer: 'Acme accounts run on Imprim.' } };
 const realm = { name: 'Vibernt', copy: { footer: 'Acme accounts run on Imprim.' }, legal_name: 'Acme Ltd', support_email: 'help@acme.example' };
-const security = `\n\nIf this was not you, sign in with an email link at ${ISSUER}/login, then review your account at ${ISSUER}/account.`;
+const security = `\n\nIf this was not you, start at ${ISSUER}/login, then review your account at ${ISSUER}/account.`;
 // Exact English text and subjects for every kind, including the original copy for established messages.
 const ENGLISH = {
     sign_in_link: [{ links: { link: `${ISSUER}/login#token=abc` }, branding }, 'Sign in to Acme',
         `Open this link in the browser where you started, then choose Sign in. It expires in 15 minutes.\n\n${ISSUER}/login#token=abc\n\nIgnore this email if you did not request it.${footer}`],
+    admin_sign_in_link: [{ links: { link: `${ISSUER}/admin/login#token=abc` }, branding: { name: 'Vibernt' } }, 'Sign in to the Vibernt admin console',
+        `Open this link in the browser where you started, then choose Sign in. It expires in 15 minutes.\n\n${ISSUER}/admin/login#token=abc\n\nIgnore this email if you did not request it.`],
     signup_link: [{ links: { link: `${ISSUER}/login#token=abc` }, branding }, 'Create an account for Acme',
-        `Open this link in the browser where you started, then choose Sign in to verify your email. The link expires in 15 minutes.\n\n${ISSUER}/login#token=abc\n\nIgnore this email if you did not request it.${footer}`],
+        `Open this link in the browser where you started, then choose Create account to verify your email. The link expires in 15 minutes.\n\n${ISSUER}/login#token=abc\n\nIgnore this email if you did not request it.${footer}`],
     signup_admin_request: [{ vars: { email: 'person@example.com', workspace: 'Team Notes', app: 'Notes', client: 'app', product: 'notes', method: 'Email' },
         links: { requests_url: `${ISSUER}/admin/signups` }, branding }, 'New sign-up request',
         `person@example.com requested the workspace Team Notes in Notes (app) for product notes.\n\nSign-up method: Email\n\n${ISSUER}/admin/signups${footer}`],
@@ -31,12 +33,12 @@ const ENGLISH = {
         `Open this link in the browser where you asked for the change, then choose Confirm. It expires in 15 minutes.\n\n${ISSUER}/account/email/confirm?token=abc\n\nIgnore this email if you did not ask for it.`],
     workspace_invitation: [{ vars: { inviter: 'lee@example.com', workspace: 'team-one', products: 'notes' }, links: { invitation_url: 'https://app.example/start' } },
         'Invitation to team-one', `lee@example.com invited you to join team-one.\n\nProducts in this workspace: notes.\n\nhttps://app.example/start${footer}`],
-    new_sign_in: [{ vars: { device: 'Chrome on macOS', time: TIME } }, 'Vibernt: new sign-in', `Your account was signed in from Chrome on macOS on ${new Date(TIME).toUTCString()}.${security}${footer}`],
-    new_sign_in_at: [{ vars: { device: 'Firefox', place: 'Berlin, DE', time: TIME } }, 'Vibernt: new sign-in', `Your account was signed in from Firefox in Berlin, DE on ${new Date(TIME).toUTCString()}.${security}${footer}`],
-    password_changed: [{ vars: { time: TIME } }, 'Vibernt: your password was changed', `Your password was changed on ${new Date(TIME).toUTCString()}. Other signed-in sessions were signed out.${security}${footer}`],
-    password_set: [{ vars: { time: TIME } }, 'Vibernt: a password was set on your account', `A password was set for your account on ${new Date(TIME).toUTCString()}. Other signed-in sessions were signed out.${security}${footer}`],
-    mfa_reset: [{ vars: { reason: 'Lost phone' } }, 'Vibernt: your two-factor authentication was reset', `An administrator reset two-factor authentication on your account (reason: Lost phone). You were signed out and will set it up again at your next sign-in.${security}${footer}`],
-    recovery_code_used: [{}, 'Vibernt: a recovery code was used', `A recovery code was used to sign in. You have one fewer left; generate a new set at /account/mfa if you are running low.${security}${footer}`],
+    new_sign_in: [{ vars: { device: 'Chrome on macOS', time: TIME } }, 'Vibernt: new sign-in', `Your account was signed in from Chrome on macOS on 17 November 2026, 09:30 GMT.${security}${footer}`],
+    new_sign_in_at: [{ vars: { device: 'Firefox', place: 'Berlin, DE', time: TIME } }, 'Vibernt: new sign-in', `Your account was signed in from Firefox (Berlin, Germany) on 17 November 2026, 09:30 GMT.${security}${footer}`],
+    password_changed: [{ vars: { time: TIME } }, 'Vibernt: your password was changed', `Your password was changed on 17 November 2026, 09:30 GMT. Other signed-in sessions were signed out.${security}${footer}`],
+    password_set: [{ vars: { time: TIME } }, 'Vibernt: a password was set on your account', `A password was set for your account on 17 November 2026, 09:30 GMT. Other signed-in sessions were signed out.${security}${footer}`],
+    mfa_reset: [{ vars: { reason: 'Lost phone' } }, 'Vibernt: your second step was reset', `An administrator reset your second step (reason: Lost phone). You were signed out and will set it up again at your next sign-in.${security}${footer}`],
+    recovery_code_used: [{}, 'Vibernt: a recovery code was used', `A recovery code was used to sign in. You can get new codes under Security.${security}${footer}`],
     agent_connected: [{ vars: { agent: 'Claude Code', app: 'Notes', workspace: 'team-one', scopes: 'read write' }, links: { agents_url: `${ISSUER}/account/agents` } }, 'Vibernt: an agent was connected',
         `"Claude Code" can now act for you in Notes (team-one) with: read write. Review or revoke it at ${ISSUER}/account/agents.${security}${footer}`],
     machine_client_approved: [{ vars: { machine: 'Editorial bot', app: 'Notes', workspace: 'team-one', scopes: 'read' },
@@ -44,8 +46,8 @@ const ENGLISH = {
         `"Editorial bot" can now act in Notes for team-one with these scopes: read. Review or disable it at ${ISSUER}/account/agents.${security}${footer}`],
     passkey_added: [{ vars: { name: 'Work laptop' } }, 'Vibernt: a passkey was added', `A passkey ("Work laptop") was added to your account.${security}${footer}`],
     passkey_removed: [{ vars: { name: 'Work laptop' } }, 'Vibernt: a passkey was removed', `The passkey "Work laptop" was removed from your account.${security}${footer}`],
-    factor_added: [{ vars: { name: 'Phone' } }, 'Vibernt: a second factor was added', `An authenticator app ("Phone") was added to your account. Remembered browsers were signed out of their second-factor exemption.${security}${footer}`],
-    factor_removed: [{ vars: { name: 'Phone' } }, 'Vibernt: a second factor was removed', `The authenticator "Phone" was removed from your account.${security}${footer}`],
+    factor_added: [{ vars: { name: 'Phone' } }, 'Vibernt: a second step was added', `An authenticator app ("Phone") was added to your account. Remembered browsers will need to sign in again.${security}${footer}`],
+    factor_removed: [{ vars: { name: 'Phone' } }, 'Vibernt: a second step was removed', `The authenticator "Phone" was removed from your account.${security}${footer}`],
     recovery_codes_regenerated: [{}, 'Vibernt: new recovery codes were generated', `Your recovery codes were replaced. The old ones no longer work.${security}${footer}`],
     email_change_requested: [{ vars: { email: 'new@example.com' } }, 'Vibernt: email change requested', `Someone signed in to your account asked to change its email to new@example.com. Nothing changes until that address is confirmed.${security}${footer}`],
     email_changed: [{ vars: { old: 'old@example.com', new: 'new@example.com' } }, 'Vibernt: your email was changed', `Your account's email changed from old@example.com to new@example.com. If you did not do this, contact the app you use.${security}${footer}`],
@@ -56,7 +58,7 @@ async function setup(t) {
     w.env.REALM.branding = realm;
     return w;
 }
-test('every kind of email has an exact English text part, unchanged, and an HTML part', async t => {
+test('every kind of email has an exact English text part and an HTML part', async t => {
     const w = await setup(t);
     assert.deepEqual(Object.keys(ENGLISH).sort(), Object.keys(EMAILS).sort(), 'every kind is covered');
     for (const [kind, [options, subject, text]] of Object.entries(ENGLISH)) {
@@ -123,6 +125,19 @@ test('a PNG or JPEG logo travels inline; an SVG logo, or none, draws the initial
     const svg = await composeEmail(w.env, { kind: 'sign_in_link', to: 'p@example.com', branding: { ...branding, logo_light: 'b'.repeat(64) }, links: { link: `${ISSUER}/login#token=a` } });
     assert.equal(svg.attachments, undefined);
     assert.ok(svg.html.includes('class="im-dot"') && !svg.html.includes('cid:'));
+    for (const [id, type] of [['a', 'image/png'], ['c', 'image/jpeg'], ['b', 'image/svg+xml']]) {
+        const mail = await composeEmail(w.env, { kind: 'sign_in_link', to: 'p@example.com',
+            branding: { ...branding, mark: id.repeat(64) }, links: { link: `${ISSUER}/login#token=a` } });
+        if (type === 'image/svg+xml') {
+            assert.equal(mail.attachments, undefined);
+            assert.match(mail.html, /class="im-dot"/);
+        } else {
+            assert.deepEqual(mail.attachments.map(item => [item.contentId, item.type]), [['brand-mark', type]]);
+            assert.match(mail.html, /src="cid:brand-mark"/);
+        }
+        assert.match(mail.html, />Sign in<\/h1>/);
+        assert.equal(mail.subject, 'Sign in to Acme');
+    }
     // Another realm's asset id is not this realm's logo.
     w.env.DB.db.prepare("INSERT INTO realms(id,display_name,config,status,created) VALUES('other','Other','{}','active',0)").run();
     w.env.DB.db.prepare("UPDATE brand_assets SET realm_id='other' WHERE id=?").run('d'.repeat(64));

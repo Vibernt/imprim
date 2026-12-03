@@ -25,7 +25,7 @@ async function hold(w, options) {
 }
 
 test('approval verifies in the original browser, holds without access and deduplicates verified requests across apps', async t => {
-    const w = await signupWorld(t, { realmSignup: 'approval', botCheck: true });
+    const w = await signupWorld(t, { realmSignup: 'approval', botCheck: true, emailLinks: 'same_browser' });
     const { db } = w;
     turnstile(t);
     db.exec(`INSERT INTO admins(realm_id,email,role,created) VALUES('default','admin2@example.net','realm',0);
@@ -46,7 +46,7 @@ test('approval verifies in the original browser, holds without access and dedupl
     await refused(await w.call(path, { headers: { cookie: second.cookie } }), 403, 'browser_binding');
     const html = await (await w.call(path, { headers: { cookie: first.cookie, 'accept-language': 'de' } })).text();
     assert.match(html, /<html lang="fr"/);
-    assert.match(html, /Votre demande est en attente d’approbation/);
+    assert.match(html, /En attente d’approbation/);
     assert.match(html, /Nous vous enverrons un e-mail/);
     assert.match(html, /Notes/);
     await refused(await verify(w, first), 401, 'invalid_grant');
@@ -73,6 +73,21 @@ test('approval verifies in the original browser, holds without access and dedupl
     await w.drain();
     assert.equal(w.mails.length, sent);
     await refused(await w.call('/v1/me', { headers: { cookie: first.cookie } }), 401, 'login_required');
+});
+
+test('an invitation arriving after the approval link was sent shows Access changed', async t => {
+    const w = await approvalWorld(t);
+    const flow = await mint(w);
+    invite(w.db);
+
+    const response = await verify(w, flow, { browser_response: true }, { 'x-imprim-page': '1' });
+    assert.equal(response.status, 409);
+    const { error, problem } = await response.json();
+    assert.equal(error, 'conflict');
+    assert.equal(problem.reason, 'access_changed');
+    assert.equal(problem.title, 'Access changed');
+    assert.equal(count(w.db, 'signup_requests'), 0);
+    assert.equal(count(w.db, 'sessions'), 0);
 });
 
 test('a realm admin approves in one batch, dispatches product events and sends branded mail in the stored locale', async t => {

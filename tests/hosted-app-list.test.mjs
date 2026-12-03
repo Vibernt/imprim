@@ -10,7 +10,8 @@ const launch = 'https://app.example.com/start';
 const browse = (w, path, cookie = '', extra = {}) => w.call(path, { headers: { accept: 'text/html', cookie, ...extra } });
 const links = html => [...html.matchAll(/class="fd-list-link" href="([^"]+)"/g)].map(match => match[1]);
 const target = (db, id, { href = launch, listed = 1, branding = {} } = {}) =>
-    db.prepare('UPDATE clients SET initiate_login_uri=?,listed=?,branding=? WHERE id=?').run(href, listed, JSON.stringify(branding), id);
+    db.prepare("UPDATE clients SET redirect_uris=json_insert(redirect_uris,'$[#]',?),initiate_login_uri=?,listed=?,branding=? WHERE id=?")
+        .run(new URL(href).origin + '/callback', href, listed, JSON.stringify(branding), id);
 const admit = (db, user, client, source = 'app') =>
     db.prepare('INSERT INTO client_admissions(user_id,client_id,created,source) VALUES(?,?,0,?)').run(user, client, source);
 
@@ -47,7 +48,7 @@ test('personal apps share live admission rules and rank by newest app session, t
 test('personal app limit applies after live, realm-scoped filtering', async t => {
     const w = await joinWorld(t), { user } = await w.person();
     w.db.exec("INSERT INTO realms(id,issuer,display_name,created) VALUES('foreign','https://foreign.example.com','Foreign',0)");
-    const put = w.db.prepare(`INSERT INTO clients(id,redirect_uris,initiate_login_uri,realm_id) VALUES(?,'[]',?,?)`);
+    const put = w.db.prepare(`INSERT INTO clients(id,redirect_uris,initiate_login_uri,realm_id) VALUES(?,'["https://app.example.com/callback"]',?,?)`);
     for (let n = 0; n < 15; n++) {
         const id = `app-${String(n).padStart(2, '0')}`;
         put.run(id, `https://app.example.com/${n}`, n === 0 ? 'foreign' : 'default');
@@ -68,7 +69,7 @@ test('skips only with one personal app, and the error loop guard is app-specific
     assert.equal(signedIn.status, 303);
     assert.equal(signedIn.headers.get('location'), launch);
     assert.match(signedIn.headers.get('set-cookie'), /^__Host-vi_app_skip=.*Secure.*Max-Age=60.*HttpOnly/);
-    // An administrator lands here from /login on the way to the console: never skipped away from its link.
+    // A roster member can open the console from this page too.
     w.db.prepare("INSERT INTO admins(realm_id,email,role,created) VALUES('default',?,'realm',0)").run(user.email);
     const admin = await browse(w, '/signed-in', cookie);
     assert.equal(admin.status, 200);

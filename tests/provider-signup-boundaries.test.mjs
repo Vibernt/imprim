@@ -124,7 +124,7 @@ for (const [name, sql] of [
 });
 
 for (const mode of ['open', 'approval']) test(`a pending provider link refuses an identity claimed elsewhere before ${mode} verification`, async t => {
-    const w = await signupWorld(t, { realmSignup: mode });
+    const w = await signupWorld(t, { realmSignup: mode, emailLinks: 'same_browser' });
     githubProfile(t, w);
     const flow = await startProvider(w, 'github');
     assert.equal(locationOf(await providerCallback(w, flow)).pathname, '/check-email');
@@ -183,7 +183,7 @@ for (const reason of ['claimed provider id', 'blocked', 'merged', 'deleted-and-m
             const response = await providerCallback(w, await startProvider(w, 'github', { signup }), { accept: 'text/html' });
             assert.equal(response.status, 403);
             const html = await response.text();
-            assert.match(html, /Account unavailable\./);
+            assert.match(html, /This account can’t sign in/);
             assert.doesNotMatch(html, /No Notes account|person@example\.com/);
             unchanged(w.db, before);
         }

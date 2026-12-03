@@ -29,6 +29,16 @@ Turnstile: both keys absent turns the challenge off (for development); one witho
 `turnstile_config`. Provider credentials are needed only for apps that enable that provider. Provider callbacks are
 listed in [Operations](OPERATIONS.md#provider-apps-per-realm).
 
+## Three kinds of sign-in screen
+
+| Screen | Who and where | Brand and Fire reference | Managed in |
+|---|---|---|---|
+| Console | Platform and realm administrators at `/admin/login` | Built-in dark Imprim look, split Fire `auth` | The realm's admin roster controls entry. The screen has no branding settings. |
+| Realm | Anyone without an app in view. `/login`, `/signed-out`, signed-out `/account` and pages that stop without an app | Realm brand and app list, Fire `auth-centered`. No email form. | **Branding** in the console. **Realms** for realm settings, available to platform administrators. |
+| App | App users at `/authorize`, `/login?request_id=…` and the steps that follow | App brand over the realm's, Fire `auth-centered` | **Clients** → the app for its name, sign-in methods, who may sign up and brand overrides. Unset brand settings inherit from the realm. |
+
+An unnamed app uses the realm's name if it is the only app there. In a realm with several apps, an unnamed app uses its client ID.
+
 ## App client settings (`clients`)
 
 A realm admin creates and edits clients in the console or with `POST /admin/api/clients`
@@ -78,7 +88,7 @@ to create workspaces immediately after email verification. Both enabled modes re
 In the app editor or seed configuration, set `self_signup` to `on` for a shared app with a product and email sign-in.
 Set `initiate_login_uri` to the app's sign-in entry point for approval emails. See [Self-serve sign-up](SIGNUP.md).
 The same URL is the next step on Imprim's pages that stop or end: an error page, `/signed-out`, the signed-out account page and
-the administrators' `/login` link to it ([next steps](PROTOCOL.md#next-steps-on-pages-that-stop)). Without it, those
+the realm entry page at `/login` link to it ([next steps](PROTOCOL.md#next-steps-on-pages-that-stop)). Without it, those
 pages cannot send people back to the app.
 
 ## Runtime limits

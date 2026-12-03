@@ -16,10 +16,11 @@ apps can opt in to membership and base roles managed by Imprim. Users imported w
 | `POST /token` | Form-encoded authorization-code exchange; confidential clients use HTTP Basic or `client_secret_post`. |
 | `GET /userinfo` or `POST /userinfo` | Bearer opaque access token in the header, or as `access_token` in a POST form body (RFC 6750 §2.2), never both and never in the query; `sub`, and email claims if `email` was authorized. |
 | `GET /logout` | Validate client/return URI, show confirmation; no cookie-authenticated destructive GET. With no `client_id` it is a person signing out from Imprim's own pages: a return URI is refused, a lone `state` is ignored (it only travels with a return URI), and it ends at `/signed-out`. |
-| `POST /logout` | Form-encoded same-origin CSRF confirmation; deletes identity session and associated tokens/codes. |
+| `POST /logout` | Form-encoded same-origin CSRF confirmation; deletes identity session and associated tokens/codes. A same-origin browser form submitted after the session ends goes to the local signed-out page. |
 | `POST /v1/invitations` | JSON `{email}`, confidential client Basic authentication; upserts a 30-day invitation. |
 | `POST /v1/auth/magic/request` | JSON `{email, request_id, turnstile}` with optional `purpose` and sign-up `workspace_name`. Neutral `{accepted:true}` after browser and challenge checks. |
-| `POST /v1/auth/magic/verify` | JSON `{token}`; explicit same-origin POST, browser-bound single use, resumes authorization. |
+| `POST /v1/auth/magic/inspect` | JSON `{token}` with issuer Origin and a browser cookie. Returns `{email, app, purpose, other_browser}` for a live link this browser can confirm. `purpose` is `sign_in`, `signup`, or `password`. Does not consume the link. |
+| `POST /v1/auth/magic/verify` | JSON `{token}` with issuer Origin and a browser cookie. Consumes the link once and continues the sign-in in the confirming browser. |
 | `GET /v1/auth/github/start?request_id=…` | Browser-bound pending request, PKCE S256 GitHub sign-in start. |
 | `POST /v1/auth/github/signup` | Same-origin form `request_id` and optional `workspace_name`. Starts GitHub sign-up for a browser-bound app request. |
 | `GET /auth/github/callback` | Consumes hashed OAuth state, checks browser, exchanges the code and continues the stored sign-in or sign-up purpose. |
@@ -32,19 +33,20 @@ apps can opt in to membership and base roles managed by Imprim. Users imported w
 | `POST /v1/auth/passkey/options`, `/v1/auth/passkey/verify` | Passkey sign-in ceremony (below). |
 | `GET`/`POST /mfa` | Second-factor challenge for a pending authorization, agent consent or the console. The page asks for the 6-digit authenticator code in one-time-code boxes; `?recovery=1` shows a field for a recovery code instead. The POST accepts either in `code`. |
 | `GET`/`POST /workspace-join` | [Hosted workspace choice](WORKSPACES.md#adding-a-product-to-an-existing-workspace) for a pending interactive app authorization. Requires its browser and signed-in account. The form posts `request_id`, `workspace_id`, `action` and CSRF from the issuer's Origin. |
-| `GET`/`POST /workspace-access` | Explains a refused shared-app sign-in when the signed-in member has a team that does not use the product and there was no hosted join offer. Requires the original browser and account. POST takes `request_id` and session CSRF from the issuer's Origin, consumes the request once and returns `access_denied`, `state` and `iss` to the registered callback. |
-| `POST /switch-account` | Takes `request_id` and session CSRF from the issuer's Origin. Checks the original browser, signs out the identity session with back-channel logout, and returns to `/login?request_id=…` with the authorization request still open. |
-| `GET /login` | Email fragment confirmation, or a standalone email request restricted to the realm's admin roster. With `request_id` of a sign-in still open in this browser (an app's email link, or Sign in again on a page that stopped) it is that app's sign-in page again. `view=signup` opens the sign-up view when the request qualifies; any other `request_id` is ignored. Without one, it links to the short public app list ([next steps](#next-steps-on-pages-that-stop)). |
+| `GET`/`POST /workspace-access` | Explains a refused shared-app sign-in when the signed-in member has a team that does not use the product and there was no hosted join offer. Requires the browser currently bound to the request and the account. POST takes `request_id` and session CSRF from the issuer's Origin, consumes the request once and returns `access_denied`, `state` and `iss` to the registered callback. |
+| `POST /switch-account` | Takes `request_id` and session CSRF from the issuer's Origin. Checks the current browser binding, signs out the identity session with back-channel logout, and returns to `/login?request_id=…` with the authorization request still open. |
+| `GET /login` | App email fragment confirmation or realm entry. The browser bound to a live `request_id` can reopen the app's sign-in form. `view=signup` opens sign-up when the request qualifies. In `any_browser`, confirmation may show the app's brand and language for an eligible live request in another browser. With no app in view, the page links to the short public app list ([next steps](#next-steps-on-pages-that-stop)). |
+| `GET /admin/login`, `POST /admin/login`, `GET /admin/check-email` | Built-in Imprim console sign-in, link confirmation and check-email screens. The same-origin form uses the administrator roster and the original browser. |
 | `GET /check-email`, `/signup-pending`, `/signed-in`, `/signed-out`, `/error` | Hosted confirmation and [next steps](#next-steps-on-pages-that-stop). `/signed-in` requires a current identity session. |
 | `GET /device`, `GET`/`POST /agent/consent` | The code entry, account check and approval pages for agents. A valid device code starts a browser-bound app request. A signed-in person can continue to consent or switch accounts. |
 | `GET /account`, `/account/apps`, `/account/workspaces`, `/account/workspaces/{id}`, `/account/security`, `/account/sessions`, `/account/agents`, `/account/password`, `/account/mfa`, `/account/email/confirm` | Account pages for profile, apps, workspaces, security, sessions, connected agents, and password, factor and email changes. |
 | `POST /account/{profile,sessions,apps,devices,email,email/confirm,delete,password,mfa,revoke}` | Account changes; same Origin and CSRF. |
 | `POST /account/passkeys/{options,register,remove}` | Passkey registration and removal. In the hosted setup, `POST /account/mfa` with `action=rename-passkey` saves the new passkey's name with session CSRF, Origin and recent MFA. |
-| `GET /v1/account/apps` | `{apps:[{id,name,summary,mark,href,last_signed_in}]}` for the signed-in person. These are the same live admissions with registered sign-in addresses as the hosted personal list (up to 12 in this realm). `summary`, `mark` and `last_signed_in` can be null. |
+| `GET /v1/account/apps` | `{apps:[{id,name,initial,summary,mark,href,last_signed_in}]}` for the signed-in person. These are the same live admissions with registered sign-in addresses as the hosted personal list (up to 12 in this realm). `summary`, `mark` and `last_signed_in` can be null. |
 | `GET /v1/account/sessions` | Current sessions, remembered browsers and app sessions. Each identity session includes `expires_at` in Unix milliseconds. Each app session includes a nullable `href` for its registered sign-in address. |
 | `POST /v1/account/apps` | JSON `{client_id}` signs the person out of that app, without clearing its last-sign-in time. |
 | `POST /v1/account/passkeys/rename` | JSON `{id,name}` names a passkey owned by this person in this realm, with recent MFA. Returns `{}`. |
-| `GET /assets/local.css`, `/assets/sign-in.js`, `/assets/passkey.js` | Imprim's stopgap CSS (empty unless Fire lacks something; pages link it only when it has rules, with a hash of its content as `?v=`) and its two page scripts; one-hour cache. |
+| `GET /assets/local.css`, `/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/console-sign-in.js`, `/assets/passkey.js` | Imprim's stopgap CSS (empty unless Fire lacks something; pages link it only when it has rules, with a hash of its content as `?v=`) and hosted page scripts; one-hour cache. |
 | `GET /assets/theme.css[?client=id]` | The brand's Fire look as `<html>`-level custom properties for the realm, or an app in it; five-minute cache ([Branding](BRANDING.md)). |
 | `GET /assets/brand/<sha256>` | An uploaded logo or mark of this realm, sandboxed (`CSP: default-src 'none'; style-src 'unsafe-inline'; sandbox`, `nosniff`); 404 otherwise. |
 | `GET /fire/*`, `/imprim/*` | Static assets (Fire, and the console's branding editor module), served before the Worker with `nosniff` and `Cross-Origin-Resource-Policy: same-origin`. |
@@ -122,8 +124,9 @@ an exact port/path. The issuer itself always uses HTTPS and Secure `__Host-` coo
 
 An unknown client or untrusted redirect produces a local error without redirecting. Errors after that boundary
 return `error`, `state`, and `iss`. Success returns `code`, `state`, and `iss` (RFC 9207).
-The pending authorization is valid for 30 minutes and bound to the hash of `__Host-vi_browser`. It is consumed
-atomically with code insertion. A link opened in a different browser cannot complete or spend the original request.
+The pending authorization is valid for 30 minutes and bound to the hash of `__Host-vi_browser`. Code insertion
+consumes it atomically. In an opted-in realm, email-link confirmation can move an eligible request to another
+browser. A moved request cannot issue a code.
 
 ## Token exchange and claims
 
@@ -191,8 +194,7 @@ must equal the issuer. Credentials are discoverable and need user verification (
   one exists). Removing one needs a fresh second factor. Each change is audited and emailed.
 
 **Account pages** (`/account`, `/account/security`, `/account/sessions`, `/account/agents`). A signed-out visit to `/account…` or `/mfa` gets a 401 page explaining that
-the account opens from an app's sign-in, with that sign-in's [next step](#next-steps-on-pages-that-stop) (administrators can use `/login`); POSTs to those paths answer JSON
-`login_required`. A signed-in person manages:
+the account opens from an app's sign-in, with that sign-in's [next step](#next-steps-on-pages-that-stop) (administrators can use `/admin/login`). API POSTs without a live session answer JSON `login_required`. A signed-in person manages:
 - **Profile:** a display name, sent as `name` with the `profile` scope.
 - **Email:** changing it needs proof at both ends. That is an email-link sign-in within ten minutes for the current
   address, then a single-use, browser-bound confirmation (a POST, not the link itself) from the new address. The old
@@ -258,12 +260,34 @@ trusted browsers, and emails a notice. Proof
 of the mailbox for an unverified account removes any password, with its provider links. A password is not mailbox
 proof, so `allowed_domains` does not admit by it.
 
-Email links live 15 minutes. The token appears only in the fragment of `/login#token=…` (an app's link is
-`/login?request_id=…#token=…`, so the page around it is that app's sign-in page), is removed from history by page script,
-and is sent only after a Sign in click. A link that fails (expired, used, another browser) shows the sign-in form again. Link prefetch GETs cannot consume it. Verification checks Origin, browser
-binding, single use, current account state and current admission; invitation expiry/revocation applies at verification.
+Email links live 15 minutes and work once. The token stays in the fragment of `/admin/login#token=…` or
+`/login?request_id=…#token=…` and in the inspection and verification POST bodies. The page removes the fragment from
+history. A GET or prefetch cannot consume it. Verification checks Origin, browser binding, single use, current
+account state and current admission. Invitation expiry and revocation apply at verification.
+
+The realm's [`email_links`](REALMS.md#email-links) setting defaults to `any_browser`. An ordinary
+app sign-in, sign-up or set-password link can be confirmed in another browser. Set `same_browser` to require
+the browser that requested it. Changing to `same_browser` applies to outstanding links immediately. Administrator
+links without an app request, and links for agent or device requests, always require the original browser. Email changes, OAuth states
+and passkey challenges keep their own browser bindings.
+
+The confirmation page uses `POST /v1/auth/magic/inspect` to show the purpose, app and address before enabling
+**Sign in**. Inspection and verification share the auth rate limiter and Origin and browser-cookie requirements.
+A used, expired or ineligible link returns `401 invalid_grant` without an address or app in the response. Inspection
+checks whether the browser can confirm the link. Current account, admission and sign-in policy are checked during
+verification and continuation. A failed link shows a way to request a new one.
+
+Foreign verification atomically consumes the link and changes the authorization request's browser binding. The
+confirming browser continues the ordinary checks and steps, including second factor and workspace steps. Any session
+goes to that browser. When the moved request would issue an authorization code, Imprim deletes it and redirects
+to the app's validated `initiate_login_uri` with `iss`, or to `/signed-in` if the URL is unavailable or unusable.
+The app starts a fresh `/authorize` with new `state`, nonce and PKCE values. The confirming browser's session is
+eligible for SSO under the app's current policy. A confirmation in the original browser completes with the usual code.
+
 `browser_response:true` makes verification return `{redirect}` plus session cookies instead of a 303, allowing the
-page to navigate without fetch following a cross-origin redirect. A platform roster refusal after proof returns
+page to navigate without fetch following a cross-origin redirect. The app script includes `inspected:true` after showing identity details. The console script sends
+`admin_console:true` to confirm only a standalone administrator link. A hosted page without the inspection step cannot move a request.
+A platform roster refusal after proof returns
 an app-branded `200 text/html` page from email-link verification, password sign-in or passkey verification.
 The page links back to the current browser-bound request and issues no session.
 
@@ -282,8 +306,8 @@ consumes state once, bound to the browser and provider, and rechecks settings af
 checks `google_hosted_domains` when the app restricts it.
 
 A verified Gmail address or a verified Google address with an exact match between the email domain and the
-signed `hd` claim proves the mailbox. GitHub and other Google addresses require a 15-minute browser-bound
-Imprim sign-up link sent to the verified provider address. The OAuth round trip serves as the bot check for
+signed `hd` claim proves the mailbox. GitHub and other Google addresses require a 15-minute Imprim sign-up link
+sent to the verified provider address. The link follows the realm's email-link setting. The OAuth round trip serves as the bot check for
 that email. The per-email and address delivery limits still apply. Open sign-up links the identity atomically
 with the workspace write and uses session method `google` for direct Google verification or `email` for a
 follow-up link. If current app policy admits the address after mailbox confirmation, the provider follow-up
@@ -307,11 +331,12 @@ satisfies a domain rule. An account that exists for another app is **not** admit
 applies again on SSO, at agent consent and in the `/token` transaction. A refused SSO returns `error=access_denied`
 to the client's redirect URI, including under `prompt=none`.
 Open clients allow new verified users. Blocked/deleted/merged users always fail. Invitations do not grant app access.
-An admin in the realm's D1 roster can sign in by email at `/login` before any app is registered. Standalone login is
+An admin in the realm's D1 roster can sign in by email at `/admin/login` before any app is registered. Standalone login is
 restricted to that roster; entries are compared case-insensitively. A `realm` roster entry grants no special app
 access or administrator scope to an app session. A `platform` entry bars app sign-in, admission and self-serve
 sign-up in that realm. Provider sign-in checks both the authenticated address and the linked account address.
-An administrator email-link session can authorize an app if it meets the app's method and admission rules.
+An administrator link continues to `/admin`, where the console checks the second factor. An administrator
+email-link session can authorize an app if it meets the app's method and admission rules.
 
 GitHub's stable numeric id is the identity key, not login/email. First linking uses only a verified primary email;
 a linked numeric id retains its original user after a provider email change to an unclaimed address. A verified
@@ -396,33 +421,35 @@ See [Control plane](CONTROL_PLANE.md) for admin authentication, API, delivery an
 
 ### Next steps on pages that stop
 
-A page that says to sign in or start again links to it, from the first of these that applies:
+A page that stops sign-in names the situation and offers a way to continue. Retry destinations depend on the refusal:
 
-1. The page's own retry: a wrong or expired device code leads back to `/device`.
+1. The page’s own retry. A wrong or expired device code keeps the code form open with an error on the field. A locked second step keeps the form open with a disabled field and a fifteen-minute wait message.
 2. The sign-in request the page belongs to (the `request_id` of the URL or of the posted form), when it is still open
-   and this browser started it: **Sign in again**, `/login?request_id=…`. Another browser never gets this link.
+   and bound to this browser. **Try again** opens `/login?request_id=…`. Cancelling provider sign-in shows the same form and an inline notice once both browser checks pass.
 3. That request's app, when an administrator set its `initiate_login_uri`: **Sign in to {app}**.
 4. With no app in view, a signed-in person sees **Your apps**, up to 12 apps they currently have an admission for.
-   Imprim sorts by most recent app session, then by name. Signed-out pages and the administrator sign-in note use
+   Imprim sorts by most recent app session, then by name. Signed-out realm pages use
    the public list, up to six apps with `listed: true`. If more than six qualify, the public list is omitted.
 
-Each list only links to administrator-set `initiate_login_uri` values. When there is exactly one personal app,
+Each list only links to usable administrator-set `initiate_login_uri` values. These must be HTTPS on a registered
+callback origin. The issuer’s own `/login` and `/admin/login` are excluded. When there is exactly one personal app,
 `/signed-in` redirects to it with 303. The missing or expired sign-in error does the same with a live session,
 unless a 60-second host-only cookie records a recent skip to that app. Other errors and signed-out pages show
 their next steps on the page.
 
-Browser form refusals on `/authorize`, `/workspace-join`, `/workspace-access`, `/switch-account`,
-`/agent/consent`, `/mfa` and `/account/password` render a page when the browser requests HTML.
+A service failure shows **Something went wrong** and **Try again**, using the same sign-in address when one is available or the realm’s app picker otherwise. The page can render without resolving the app list.
 
-JSON errors have `error` and `error_description`; browser GET errors may render HTML. OAuth errors include
+Browser form refusals on `/authorize`, `/workspace-join`, `/workspace-access`, `/switch-account`,
+`/agent/consent`, `/mfa`, `/account/password`, `/account/mfa`, the hosted passkey removal and email confirmation forms, and `/logout` render a page when the browser requests HTML. A wrong authenticator setup code shows the same pending setup with an error at the code field.
+
+JSON errors have `error` and `error_description`. An unknown browser page shows the realm’s app list and a 404. OAuth errors include
 `invalid_request`, `invalid_client`, `invalid_grant`, `invalid_scope`, `unsupported_response_type`,
 `unsupported_grant_type`, `login_required`, `access_denied`, and `invalid_token`. Invalid client authentication is
 401 with a Basic challenge; invalid UserInfo authentication is 401 with a Bearer challenge. Boundary errors include
 `origin`, `csrf`, `browser_binding`, `turnstile_*`, `rate_limit`, and configuration errors. Unexpected failures are
 500 `server_error` without internal details. Failed dependencies are not replaced by alternate providers.
-The `error` code never changes with language. `error_description` is translated for people: on HTML error pages and
-from the browser endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/workspace-access`, `/switch-account`, `/logout`, `/login`).
-Every other endpoint, including `/token`, `/register`, `/introspect`, `/revoke`, `/userinfo`, the app APIs and
+The `error` code never changes with language. HTML refusal pages and built-in scripts use localized copy keyed by a stable refusal reason. Built-in scripts send `X-Imprim-Page: 1` and read `problem` (localized title, text, next action and its destination) on errors from the browser endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/workspace-access`, `/switch-account`, `/logout`, `/login`).
+The header selects copy only. It grants no access. Protocol endpoints, including `/token`, `/register`, `/introspect`, `/revoke`, `/userinfo`, the app APIs and
 `/authorize` error redirects, keeps English ASCII (RFC 6749 section 5.2).
 
 ## Agent authorization

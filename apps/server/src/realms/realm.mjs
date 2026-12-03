@@ -24,6 +24,10 @@ function realmSignup(value = 'off') {
     invariant(['off', 'approval', 'open'].includes(value), 'realm_config', 'Realm signup must be off, approval or open.');
     return value;
 }
+function realmEmailLinks(value = 'any_browser') {
+    invariant(['same_browser', 'any_browser'].includes(value), 'realm_config', 'Realm email_links must be same_browser or any_browser.');
+    return value;
+}
 export function validateRealmConfig(config) {
     const fail = message => invariant(false, 'realm_config', message, 400);
     if (!config || typeof config !== 'object' || Array.isArray(config)) fail('Realm config must be an object.');
@@ -32,6 +36,7 @@ export function validateRealmConfig(config) {
     for (const [section, value] of Object.entries(config)) {
         if (section === 'workspaces') { realmSwitch(section, value); continue; }
         if (section === 'signup') { realmSignup(value); continue; }
+        if (section === 'email_links') { realmEmailLinks(value); continue; }
         if (section === 'branding') { validateBranding(value); continue; }
         if (!known[section] && section !== 'providers') fail(`Unknown realm config section ${section}.`);
         if (!value || typeof value !== 'object' || Array.isArray(value)) fail(`${section} must be an object.`);
@@ -80,7 +85,8 @@ export async function realmFor(env, origin, now = Date.now()) {
 export function realmEnv(env, realm) {
     const config = JSON.parse(realm.config), value = path => resolve(env, at(config, path));
     return { ...env, REALM: { id: realm.id, issuer: realm.issuer, display_name: realm.display_name, branding: config.branding || {},
-        workspaces: realmSwitch('workspaces', config.workspaces), signup: realmSignup(config.signup) }, ISSUER: realm.issuer,
+        workspaces: realmSwitch('workspaces', config.workspaces), signup: realmSignup(config.signup),
+        email_links: realmEmailLinks(config.email_links) }, ISSUER: realm.issuer,
         EMAIL_FROM: value(['email','from']), EMAIL_FROM_NAME: value(['email','from_name']) || realm.display_name, EMAIL_REPLY_TO: value(['email','reply_to']),
         TURNSTILE_SITE_KEY: value(['turnstile','site_key']), TURNSTILE_SECRET: value(['turnstile','secret']),
         GITHUB_CLIENT_ID: value(['providers','github','client_id']), GITHUB_CLIENT_SECRET: value(['providers','github','client_secret']),

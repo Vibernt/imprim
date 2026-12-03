@@ -3,15 +3,16 @@
 // and the app shell for the console and the account pages (shell.mjs). Pages carry fixed markers that withBrand fills:
 // the brand's name, logo and look, the footer, and who is signed in. Every user-supplied string is escaped, so `<` can
 // never reach the output from input and no marker can be forged.
-import { resolveBranding } from '../branding/tokens.mjs';
+import { brandingFor } from '../branding/tokens.mjs';
+import { appInitial } from '../branding/app-identity.mjs';
 import { lookAttributes } from '../branding/look.mjs';
 import { initialsOf } from '../auth/session.mjs';
 import { adminRole } from '../services/admission.mjs';
-import { escapeHtml, dotLogo, dotMark, icon, result } from './ui.mjs';
+import { escapeHtml, breakableText, dotLogo, dotMark, icon, result } from './ui.mjs';
 import { fireLabelScript } from './fire-labels.mjs';
 import { nextSteps } from './next-steps.mjs';
 import { appList, listedApps } from './app-list.mjs';
-import { t, tHtml, localeOf, htmlLang, brandCopy } from '../i18n/index.mjs';
+import { t, localeOf, htmlLang, brandCopy } from '../i18n/index.mjs';
 export { escapeHtml, icon };
 const marker = name => `<!--identity:${name}-->`;
 const appRoot = (lang, look = '') => `<html lang="${lang}" data-fd-surface="app"${look}>`;
@@ -24,7 +25,20 @@ export const only = (who, html) => `${marker(`if:${who}`)}${html}${marker(`end:$
 const POWERED_BY = marker('powered-by');
 const poweredBy = `<p class="fd-screen-note"><span>${POWERED_BY}</span>${dotLogo('sm')}</p>`;
 // Stopgaps for requests in docs/fire/REQUESTS.md use Imprim's im- prefix. No page links this empty stylesheet.
-export const localCss = '/* Fire stopgaps for Imprim: none. See docs/fire/REQUESTS.md. */\n';
+export const localCss = `
+.im-console { --fd-panel-w: var(--fd-size-2xl); --fd-texture: 1.6; }
+.im-auth-title { font-size: var(--fd-text-h2); line-height: var(--fd-lh-h2); }
+.im-legal-links { flex: none; white-space: nowrap; }
+.im-auth-copy { overflow-wrap: anywhere; }
+@media (max-width: 382px) {
+  .im-human-band { padding-inline: var(--fd-space-1); }
+  .im-human-card { padding-inline: var(--fd-space-1); }
+}
+@media (max-width: 599px) {
+  .im-auth-title { font-size: var(--fd-text-h3); line-height: var(--fd-lh-h3); }
+  .im-legal-name { flex-basis: 100%; text-align: center; }
+}
+`;
 // Browsers keep /assets/local.css for an hour, so its link carries a hash of the rules: a release that changes them is
 // picked up at once.
 const localCssLink = localCss.includes('{')
@@ -35,7 +49,7 @@ const localCssLink = localCss.includes('{')
 // script: classic scripts; modules: ES modules. /imprim/head.js stays the last element of <head>, after every
 // stylesheet (the brand's theme.css comes in through HEAD), so Chromium never paints without Fire's CSS.
 export function htmlResponse(title, inner, { script = '', modules = [], styles = [], turnstile = false, cookies = [],
-    status = 200, formTargets = [], client = null } = {}) {
+    status = 200, formTargets = [], client = null, document } = {}) {
     const formAction = ["'self'", ...new Set(formTargets.map(uri => new URL(uri).origin).filter(origin => origin !== 'null'))].join(' ');
     const headers = new Headers({
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
@@ -47,51 +61,44 @@ export function htmlResponse(title, inner, { script = '', modules = [], styles =
     const scripts = [script].flat().filter(Boolean).map(src => `<script src="${escapeHtml(src)}" defer></script>`).join('') +
         modules.map(src => `<script type="module" src="${escapeHtml(src)}"></script>`).join('');
     const styleLinks = styles.map(href => `<link rel="stylesheet" href="${escapeHtml(href)}">`).join('');
-    return new Response(`<!doctype html>${appRoot('en')}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-${client?.id && /^[A-Za-z0-9_-]{1,200}$/.test(client.id) ? marker(`client:${client.id}`) : ''}<title>${escapeHtml(title)} · ${BRAND}</title><link rel="stylesheet" href="/fire/fire.css">${localCssLink}${styleLinks}${HEAD}<script src="/imprim/head.js"></script></head>
+    return new Response(`<!doctype html>${document ? appRoot(document.lang, document.look) : appRoot('en')}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${client?.id && /^[A-Za-z0-9_-]{1,200}$/.test(client.id) ? marker(`client:${client.id}`) : ''}<title>${escapeHtml(title)} · ${document ? escapeHtml(document.brand) : BRAND}</title><link rel="stylesheet" href="/fire/fire.css">${localCssLink}${styleLinks}${document ? '' : HEAD}<script src="/imprim/head.js"></script></head>
 <body>${inner}${turnstile ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>' : ''}${scripts}</body></html>`, { status, headers });
 }
 // The centred screen (Fire's fd-screen): the brand, one card, "Powered by", then the legal footer. `size` is sm or md.
 export function page(title, body, { size = 'sm', ...options } = {}) {
     return htmlResponse(title, `<main class="fd-page"><div class="fd-frame" data-fill>
-<section class="fd-band" data-pad="lg" data-grow data-align="center"><div class="fd-dotgrid" data-fade="radial" aria-hidden="true"></div>
+<section class="fd-band${options.turnstile ? ' im-human-band' : ''}" data-pad="lg" data-grow data-align="center"><div class="fd-dotgrid" data-fade="radial" aria-hidden="true"></div>
 <div class="fd-screen fd-rise"${size === 'md' ? ' data-size="md"' : ''}>${HEADER}
-<div class="fd-corners"><article class="fd-card" data-size="lg">${body}</article></div>
+<div class="fd-corners"><article class="fd-card im-sign-in-card${options.turnstile ? ' im-human-card' : ''}" data-size="lg">${body}</article></div>
 ${poweredBy}</div></section>
 ${FOOTER}</div></main>`, options);
 }
 // A signed-out visit to the account or second-factor pages. People sign in through an app, which leaves a session
-// this page can use; the realm's apps with a sign-in page are offered (pages/next-steps.mjs). The page is for
-// customers, so it does not point at the administrators' sign-in (/login).
+// this page can use, and the realm's apps with a sign-in page are offered.
 export async function signedOutPage(env, { forRequest = false } = {}) {
-    const apps = forRequest && env.SIGN_IN?.app ? await nextSteps(env) : appList(env, await listedApps(env));
-    return page(t(env, 'Sign in'), `<header class="fd-screen-head"><span class="fd-tile" data-size="44" data-tone="neutral">${icon('lock')}</span>
-<h1 class="fd-h1">${escapeHtml(t(env, 'Sign in to see your account'))}</h1>
-<p class="fd-muted">${tHtml(env, 'Your {brand} account opens from the apps that use it. Sign in to one of them in this browser, then come back here.').replace('{brand}', BRAND)}</p></header>
-${apps}`, { status: 401, client: forRequest && env.SIGN_IN?.app ? { id: env.SIGN_IN.app } : null });
-}
-// A sign-in that stopped. The page offers the next step: the sign-in again, the app, or a retry of its own (options.retry).
-export async function errorPage(env, message, status = 400, options = {}) {
-    const steps = env.REALM && status < 500 ? await nextSteps(env, options) : '';
-    const title = options.expired ? t(env, 'This sign-in has expired') : t(env, 'Sign-in stopped');
-    const restart = t(env, 'Go back to the app and start again.');
-    return page(title, result('circle-alert', 'danger', title, options.expired ? restart : message) +
-        (steps || (!options.expired && status < 500 ? `<p class="fd-screen-note">${escapeHtml(restart)}</p>` : '')),
-        { status, client: env.SIGN_IN?.app ? { id: env.SIGN_IN.app } : null });
+    const client = forRequest && env.SIGN_IN?.app ? { id: env.SIGN_IN.app } : null;
+    const apps = client ? [] : await listedApps(env);
+    const actions = client ? await nextSteps(env) : appList(env, apps);
+    const title = t(env, 'Your account');
+    const description = client ? t(env, 'Sign in to continue.') : apps.length ? t(env, 'Sign in to one of these apps to open it.')
+        : t(env, 'Open the app you use and sign in from there.');
+    return page(title, result('lock', 'neutral', title, description) + actions, { status: 401, client });
 }
 // Fills the markers for the request's realm and, if the page names one, its app: look, name, logo (with a dark variant)
 // or the brand's initial in dots, favicon, brand stylesheet and footer; then the signed-in person, and the parts only
 // administrators see. Everything inserted is escaped or an asset id.
-export async function withBrand(response, env) {
+export async function withBrand(response, env, { localOnly = false } = {}) {
     if (!response.headers.get('content-type')?.startsWith('text/html')) return response;
     let html = await response.text();
+    if (!html.includes(HEAD)) return new Response(html, { status: response.status, headers: response.headers });
     const clientId = /<!--identity:client:([A-Za-z0-9_-]{1,200})-->/.exec(html)?.[1];
-    const client = clientId && env.REALM ? await env.DB.prepare('SELECT id,branding FROM clients WHERE id=? AND realm_id=?').bind(clientId, env.REALM.id).first() : null;
-    const b = resolveBranding(env.REALM?.branding || {}, client ? JSON.parse(client.branding || '{}') : {});
+    const client = clientId && env.REALM && !localOnly ? await env.DB.prepare('SELECT id,branding FROM clients WHERE id=? AND realm_id=?').bind(clientId, env.REALM.id).first() : null;
+    const b = await brandingFor(env, client);
     const footerCopy = brandCopy(env, b, 'footer');
     const plainName = b.name || env.REALM?.display_name || 'Identity', name = escapeHtml(plainName), asset = id => `/assets/brand/${id}`;
-    const mark = b.mark ? `<img src="${asset(b.mark)}" alt="">` : dotMark(plainName);
-    const markAndName = `<span class="fd-brand-mark">${mark}</span><span class="fd-brand-name">${name}</span>`;
+    const mark = b.mark ? `<img src="${asset(b.mark)}" alt="">` : dotMark(client ? appInitial(env, plainName) : plainName);
+    const markAndName = `<span class="fd-brand-mark">${mark}</span><span class="fd-brand-name">${breakableText(plainName)}</span>`;
     const header = `<div class="fd-brand">${b.logo_light
         ? `<picture>${b.logo_dark ? `<source srcset="${asset(b.logo_dark)}" media="(prefers-color-scheme: dark)">` : ''}<img class="fd-brand-logo" src="${asset(b.logo_light)}" alt="${name}"></picture>`
         : markAndName}</div>`;
@@ -99,7 +106,7 @@ export async function withBrand(response, env) {
         b.support_url ? `<a class="fd-link" href="${escapeHtml(b.support_url)}">${escapeHtml(t(env, 'Help'))}</a>` : b.support_email && `<a class="fd-link" href="mailto:${escapeHtml(b.support_email)}">${escapeHtml(t(env, 'Help'))}</a>`].filter(Boolean);
     const notes = [b.legal_name && `<span>© ${escapeHtml(b.legal_name)}</span>`, footerCopy && `<span>${escapeHtml(footerCopy)}</span>`].filter(Boolean);
     const legal = [...notes, ...links].join('');
-    const footer = legal ? `<footer class="fd-band" data-pad="sm"><div class="fd-row fd-small fd-muted" data-justify="center" data-wrap data-gap="4">${legal}</div></footer>` : '';
+    const footer = legal ? `<footer class="fd-band" data-pad="sm"><div class="fd-row fd-small fd-muted" data-justify="center" data-wrap data-gap="4">${notes.length ? `<div class="fd-row im-legal-name" data-justify="center" data-wrap data-gap="2">${notes.join('')}</div>` : ''}${links.length ? `<nav class="fd-row im-legal-links" data-gap="3">${links.join('')}</nav>` : ''}</div></footer>` : '';
     const shellFooter = `<footer class="fd-band" data-pad="sm"><div class="fd-row fd-small fd-muted" data-justify="between" data-wrap data-gap="4"><div class="fd-row" data-wrap data-gap="4">${legal}</div>${poweredBy}</div></footer>`;
     const head = `<link rel="stylesheet" href="/assets/theme.css${client ? `?client=${encodeURIComponent(client.id)}` : ''}">${b.mark ? `<link rel="icon" href="${asset(b.mark)}">` : ''}`;
     const email = env.SEEN?.email || '', viewer = escapeHtml(email), initials = escapeHtml(initialsOf(email));

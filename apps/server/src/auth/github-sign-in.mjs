@@ -20,10 +20,11 @@ export async function githubStart(request, env) {
 }
 export async function githubCallback(request, env) {
     const query = uniqueParams(new URL(request.url).searchParams);
-    invariant(tokenShape(query.state), 'invalid_grant', 'Invalid GitHub state.', 401);
+    invariant(tokenShape(query.state), 'invalid_grant', 'Invalid GitHub state.', 401, undefined, 'provider_expired');
     const row = await claimProviderState(env, request, 'github', OAUTH_COOKIE, query.state);
-    invariant(row, 'invalid_grant', 'GitHub state expired, used, or from another browser.', 401);
-    invariant(!query.error && /^[A-Za-z0-9_-]{1,200}$/.test(query.code || ''), 'invalid_grant', 'GitHub sign-in cancelled or invalid.', 401);
+    invariant(row, 'invalid_grant', 'GitHub state expired, used, or from another browser.', 401, undefined, 'provider_expired');
+    env.PROVIDER_REQUEST = { id: row.request_id, signup: row.purpose === 'signup' };
+    invariant(!query.error && /^[A-Za-z0-9_-]{1,200}$/.test(query.code || ''), 'invalid_grant', 'GitHub sign-in cancelled or invalid.', 401, undefined, query.error === 'access_denied' ? 'provider_cancelled' : 'provider_failed');
     const { client } = await pendingRequest(env, request, row.request_id);
     requireMethod(client, 'github'); configured(env);
     const profile = await githubProfile(env, query.code, row.verifier);

@@ -85,7 +85,7 @@ for (const kind of ['invited unknown', 'blocked', 'deleted', 'merged', 'admin', 
     const response = await googleCallback(w, await fake.start());
     const platform = kind.includes('admin'), informational = platform || kind === 'invited unknown';
     assert.equal(response.status, informational ? 200 : 403);
-    if (informational) assert.match(await response.text(), platform ? /This address manages Vibernt/ : /is invite-only for now/);
+    if (informational) assert.match(await response.text(), platform ? /manages Vibernt/ : /doesn’t have access to/);
     else assert.equal((await response.json()).error_description, 'Account unavailable.');
     assert.equal(w.env.DB.db.prepare('SELECT count(*) n FROM sessions').get().n, 0);
     if (kind === 'invited unknown') assert.equal(w.env.DB.db.prepare('SELECT count(*) n FROM users').get().n, 0);
@@ -110,7 +110,7 @@ test('Google invited policy refuses an existing account the app never admitted (
     w.env.DB.db.exec("INSERT INTO users(id,email,created) VALUES('old','person@example.com',0)");
     const response = await googleCallback(w, await fake.start());
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /is invite-only for now/);
+    assert.match(await response.text(), /doesn’t have access to/);
     assert.equal(w.env.DB.db.prepare('SELECT count(*) n FROM client_admissions').get().n, 0);
 });
 // Google is authoritative for an address only on gmail.com or when its signed hd equals the address's domain (S4).
@@ -122,7 +122,7 @@ for (const [name, overrides, status] of [['hd matches', {}, 303], ['no hd', { hd
         w.env.DB.db.prepare("INSERT INTO users(id,email,created) VALUES('old',?,0)").run(email);
         const response = await googleCallback(w, await fake.start());
         assert.equal(response.status, status, await response.clone().text());
-        if (status === 200) assert.match(await response.text(), /is invite-only for now/);
+        if (status === 200) assert.match(await response.text(), /doesn’t have access to/);
         assert.equal(w.env.DB.db.prepare("SELECT count(*) n FROM user_identities WHERE user_id='old'").get().n, status === 303 ? 1 : 0);
     });
 test('Google subject stays linked when verified email changes to an unclaimed address', async t => {

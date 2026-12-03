@@ -96,7 +96,7 @@ test('a platform administrator cannot accept an already issued workspace join of
     w.db.exec("UPDATE admins SET role='platform' WHERE email='admin@example.com'");
     const refused = await w.answer(w.flow);
     assert.equal(refused.status, 200);
-    assert.match(await refused.text(), /This address manages Vibernt/);
+    assert.match(await refused.text(), /manages Vibernt/);
     assert.equal(w.productCount(), 0);
     assert.equal(w.db.prepare("SELECT version FROM workspaces WHERE id='team'").get().version, 1);
 });

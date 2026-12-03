@@ -11,7 +11,7 @@ import { EMAILS } from '../apps/server/src/services/email/messages.mjs';
 import { LANGUAGE_NAMES } from '../apps/server/src/i18n/index.mjs';
 import { githubProfile, providerCallback, startProvider } from './support/provider-signup.mjs';
 import { mint, signupWorld, verify } from './support/signup.mjs';
-const DATA = ['Vibernt', 'Imprim', 'Example App', 'Example Agent', 'agent.example', resource, 'person@example.com', 'Test phone', PSEUDO, 'Chrome', 'Read workspace', 'read',
+const DATA = ['Vibernt', 'Imprim', 'Example App', 'Example Agent', 'Notes', 'agent.example', resource, 'person@example.com', 'Test phone', PSEUDO, 'Chrome', 'Read workspace', 'read',
     ...Object.values(LANGUAGE_NAMES), 'GitHub', 'Google', 'BCDF-GHJK', 'Notes'];
 test.before(() => { registerPseudo(); });
 async function check(w, path, init, where = path) {
@@ -21,7 +21,8 @@ async function check(w, path, init, where = path) {
 }
 test('sign-in, result and error pages', async t => {
     const w = await world(t); usePseudo(w); turnstile(t);
-    for (const path of ['/login', '/check-email', '/signed-out', '/error', '/device', '/device?user_code=BCDF-GHJK', '/account/security']) await check(w, path, { headers: { accept: 'text/html' } });
+    for (const path of ['/login', '/admin/login', '/admin/check-email', '/signed-out', '/error', '/device', '/device?user_code=BCDF-GHJK', '/account/security']) await check(w, path, { headers: { accept: 'text/html', 'accept-language': PSEUDO } });
+    w.env.DB.db.exec("UPDATE clients SET branding='{\"name\":\"Notes\"}' WHERE id='app'");
     w.env.DB.db.prepare(`UPDATE clients SET sign_in_methods='["email","password","passkey","github","google"]' WHERE id='app'`).run();
     await check(w, '/authorize?' + new URLSearchParams({ client_id: 'app', redirect_uri: 'https://app.example/callback', response_type: 'code', scope: 'openid', state: 's', nonce: 'n', code_challenge: 'c'.repeat(43), code_challenge_method: 'S256' }));
 });

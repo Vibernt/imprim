@@ -17,7 +17,7 @@ export function signupEnabled(env, client) {
 }
 
 export function requireSignup(env, pending) {
-    invariant(pending && !pending.row.agent_client_id && signupEnabled(env, pending.client), 'access_denied', signupOff, 403);
+    invariant(pending && !pending.row.agent_client_id && signupEnabled(env, pending.client), 'access_denied', signupOff, 403, undefined, 'signup_closed');
 }
 
 export async function liveSignupMode(env, client) {
@@ -32,7 +32,7 @@ export const liveSignupEnabled = async (env, client) => signupEnabled(env, clien
 export async function requireLiveSignup(env, pending) {
     requireSignup(env, pending);
     const mode = await liveSignupMode(env, pending.client);
-    invariant(mode !== 'off', 'access_denied', signupOff, 403);
+    invariant(mode !== 'off', 'access_denied', signupOff, 403, undefined, 'signup_closed');
     return mode;
 }
 
@@ -41,6 +41,6 @@ export const signupProviderNames = Object.freeze({ google: 'Google', github: 'Gi
 export function signupWorkspaceName(value) {
     if (value === undefined) return null;
     invariant(typeof value === 'string' && !value.includes('\0') && [...value.trim()].length <= 120,
-        'invalid_request', 'Enter a workspace name up to 120 characters.');
+        'invalid_request', 'Enter a workspace name up to 120 characters.', 400, undefined, 'workspace_name');
     return value.trim() || null;
 }

@@ -147,7 +147,7 @@ test('an admin MFA reset needs a reason, removes factors, ends sessions and tell
     assert.equal(w.env.DB.db.prepare('SELECT count(*) n FROM sessions WHERE user_id=?').get(userId).n, 0);
     assert.match(w.env.DB.db.prepare("SELECT detail FROM audit WHERE event='admin_mfa_reset'").get().detail, /Lost phone/);
     await w.drain();
-    assert.ok(w.mails.some(m => m.to === 'person@example.com' && /two-factor authentication was reset/.test(m.subject)));
+    assert.ok(w.mails.some(m => m.to === 'person@example.com' && /second step was reset/.test(m.subject)));
 });
 
 // Review findings on the account page.
@@ -193,10 +193,11 @@ test('a signed-out visit to the account or second-factor pages gets a page that 
         assert.equal(response.status, 401, path);
         assert.match(response.headers.get('content-type'), /^text\/html/, path);
         const html = await response.text();
-        assert.match(html, /<h1 class="fd-h1">Sign in to see your account<\/h1>/, path);
-        assert.match(html, /Your Vibernt account opens from the apps that use it/, path);
+        assert.match(html, /<h1 class="fd-h1 im-auth-title">Your account<\/h1>/, path);
+        assert.match(html, /Open the app you use and sign in from there\./, path);
         // A customer page: no pointer to the administrators' sign-in.
-        assert.doesNotMatch(html, /href="\/login"|Administrators/, path);
+        assert.doesNotMatch(html, /href="\/admin\/login"|Administrators/, path);
+        assert.doesNotMatch(html, /one of these apps|href="\/login"/, path);
         assert.ok(!html.includes('<!--identity:'), 'brand markers are filled');
     }
     const post = await w.call('/account/profile', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: w.env.ISSUER }, body: 'display_name=x' });

@@ -18,7 +18,7 @@ test('signup creates one verified owner and delivers version 1 to the product ap
         ('standalone','["https://standalone.example/cb"]','app','notes','https://standalone.example/events')`);
     const flow = await mint(w, { fields: { workspace_name: '  Team Notes  ' } });
     assert.equal(flow.mail.subject, 'Create an account for Notes');
-    assert.match(flow.mail.html, /Create an account for Notes/);
+    assert.match(flow.mail.html, />Create an account<\/h1>/);
     assert.equal(count(db, 'users'), 0, 'delivery is not mailbox proof');
     const row = db.prepare('SELECT purpose,workspace_name,expires_at FROM magic_links').get();
     assert.equal(row.purpose, 'signup');

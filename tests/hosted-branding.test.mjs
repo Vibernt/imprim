@@ -55,7 +55,7 @@ test('MFA setup, TOTP challenge, recovery, password setup and a request error re
     const setup = await (await get(w, `/account/mfa?request_id=${id}`, cookie)).text();
     branded(setup);
     account(setup, person.user.email);
-    assert.match(setup, /data-tone="info".*Notes Studio asks for a second step/s);
+    assert.match(setup, /Add a second step<\/h1>.*Notes Studio asks for one/s);
     const start = await w.form('/account/mfa', { action: 'start', request_id: id, csrf: person.csrf }, cookie);
     assert.equal(start.status, 200);
     const qr = await start.text();
@@ -67,7 +67,7 @@ test('MFA setup, TOTP challenge, recovery, password setup and a request error re
         const challenge = await (await get(w, `/mfa?request_id=${id}${mode}`, cookie)).text();
         branded(challenge);
         account(challenge, person.user.email);
-        assert.match(challenge, mode ? /Have your authenticator app\?.*two-step sign-in|two-step sign-in.*Have your authenticator app\?/s : /enter the six-digit code/);
+        assert.match(challenge, mode ? /Have your authenticator app\?.*your second step|your second step.*Have your authenticator app\?/s : /enter the six-digit code/);
     }
     const setupPassword = await (await get(w, `/account/password?request_id=${id}`, cookie)).text();
     branded(setupPassword);
@@ -75,15 +75,15 @@ test('MFA setup, TOTP challenge, recovery, password setup and a request error re
     const accountPassword = await (await get(w, '/account/password', cookie)).text();
     assert.match(accountPassword, /class="fd-body"><a class="fd-link" href="\/account\/security">Security/);
     const logout = await (await get(w, '/logout', cookie)).text();
-    assert.match(logout, /Sign out of Vibernt\?.*Signed in as owner@example\.com/s);
+    assert.match(logout, /You’ll sign out of Vibernt in this browser.*Signed in as owner@example\.com/s);
     assert.doesNotMatch(logout, /switch-account/);
     const error = await (await get(w, `/error?request_id=${id}`, cookie)).text();
     branded(error);
-    assert.match(error, /data-variant="primary"[^>]*>.*Sign in again/s);
+    assert.match(error, /data-variant="primary"[^>]*>.*Try again/s);
     w.db.prepare('UPDATE auth_requests SET expires_at=0 WHERE id=?').run(id);
     const expired = await (await get(w, `/error?request_id=${id}`, cookie)).text();
     branded(expired);
-    assert.match(expired, /This sign-in has expired.*Go back to the app and start again/s);
+    assert.match(expired, /This sign-in has expired.*Start again from Notes Studio/s);
 });
 
 test('workspace join shows an account line, a plain row and a translated product name', async t => {
@@ -98,7 +98,7 @@ test('workspace join shows an account line, a plain row and a translated product
     assert.match(html, /type="hidden" name="workspace_id" value="team"/);
     assert.doesNotMatch(html, /type="radio"|>notes</);
     assert.match(html, /Used by Notes/);
-    assert.match(html, /<p class="fd-body">Its members will be able to sign in to Notes Studio\./);
+    assert.match(html, /<p class="fd-muted">Notes Studio will use Editorial\. Its members will be able to sign in\./);
     assert.match(html, /Connect Editorial/);
 });
 
@@ -130,7 +130,7 @@ test('configured providers render their marks while a generic OIDC provider has 
     const w = await world(t);
     const client = { id: 'app', branding, sign_in_methods: '["github","google","work","apple","custom"]', google_hosted_domains: '[]' };
     const env = { ...w.env, PROVIDERS: { work: { type: 'microsoft', name: 'Microsoft' }, apple: { type: 'apple', name: 'Apple' }, custom: { type: 'oidc', name: 'Custom' } } };
-    const html = await signInPage(env, 'request', [], client).text();
+    const html = await (await signInPage(env, 'request', [], client)).text();
     assertFireMarkup(html);
     for (const provider of ['GitHub', 'Microsoft', 'Apple']) assert.match(html, new RegExp(`<svg class="fd-icon"[^>]*>[^\\n]*</svg><span>Sign in with ${provider}</span>`));
     assert.match(html, /start\?request_id=request"><span>Sign in with Custom/);

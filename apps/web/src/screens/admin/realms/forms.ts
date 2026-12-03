@@ -23,9 +23,10 @@ const configField = (config: object) => html`
     <label class="fd-field-label" for="realm-config">Config</label>
     <div class="fd-codefield" data-fd-json>
       <textarea class="fd-codefield-input" id="realm-config" name="config" rows="10" spellcheck="false"
-        autocapitalize="off" aria-describedby="realm-config-hint" .value=${JSON.stringify(config, null, 2)}></textarea>
+        autocapitalize="off" aria-describedby="realm-config-hint realm-email-links-hint" .value=${JSON.stringify(config, null, 2)}></textarea>
     </div>
     <p class="fd-field-hint" id="realm-config-hint">Name a Worker secret as <code class="fd-code">{"env":"NAME"}</code>.</p>
+    <p class="fd-field-hint" id="realm-email-links-hint">App email links open in any browser by default. Set <code class="fd-code">"email_links": "same_browser"</code> to require the browser that requested the link.</p>
   </div>`;
 
 export const realmForm = (realm: Realm | undefined, pending: boolean, submit: (event: SubmitEvent) => void) =>

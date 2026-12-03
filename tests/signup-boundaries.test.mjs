@@ -32,7 +32,7 @@ test('hosted sign-up uses Fire, app branding and the authorization language', as
     const html = await response.text();
     const id = html.match(/data-request-id="([^"]+)"/)[1];
     assert.match(html, /<html lang="fr"/);
-    assert.match(html, /<footer class="fd-card-foot"[^>]*>[\s\S]*id="open-signup"[^>]*>Créez un compte/);
+    assert.match(html, /<footer class="fd-card-foot"[^>]*>[\s\S]*id="open-signup"[^>]*>Créer un compte/);
     assert.match(html, /class="fd-field-label" for="workspace-name">Nom de l’espace de travail/);
     assert.match(html, /id="workspace-name"[^>]*name="workspace_name"/);
     assert.match(html, /data-sitekey="test-site-key" data-action="sign_in"/);
@@ -56,7 +56,7 @@ test('sign-up initiation requires Origin and the original browser authorization 
 });
 
 test('redemption requires Origin and the original browser and refuses used and expired tokens', async t => {
-    const w = await signupWorld(t), flow = await mint(w), foreign = await begin(w);
+    const w = await signupWorld(t, { emailLinks: 'same_browser' }), flow = await mint(w), foreign = await begin(w);
     await refused(await verify(w, flow, {}, { origin: 'https://app.example' }), 403, 'origin');
     await refused(await verify(w, { ...flow, cookie: foreign.cookie }), 401, 'invalid_grant');
     assert.equal(count(w.db, 'users'), 0);
@@ -154,7 +154,7 @@ test('GitHub provider proof on an ordinary GET offers sign-up without enrolling 
     const response = await w.call('/auth/github/callback?' + new URLSearchParams({ state, code: 'github-code', purpose: 'signup' }),
         { headers: { cookie: flow.cookie + '; ' + cookieJar(start) } });
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /No Notes account yet<\/h1><p class="fd-muted">person@example\.com has no Notes account\./);
+    assert.match(await response.text(), /No account yet<\/h1><p class="fd-muted">person@example\.com doesn’t have an account here\./);
     assert.equal(calls.length, 3);
     for (const table of ['users', 'workspaces', 'client_admissions', 'sessions']) assert.equal(count(w.db, table), 0);
 });

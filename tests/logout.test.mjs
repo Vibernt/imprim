@@ -13,7 +13,7 @@ test('logout confirms first, requires CSRF POST, revokes identity/access session
     const response = await w.call('/logout?' + query(), { headers: { cookie: signed.cookie } });
     const html = await response.text();
     assert.equal(response.status, 200); assert.match(html, /<form method="post" action="\/logout">/);
-    assert.match(html, /<h1 class="fd-h1">Sign out of [^<]+\?<\/h1>/);
+    assert.match(html, /<h1 class="fd-h1 im-auth-title">Sign out\?<\/h1>/);
     for (const [name, value] of [['client_id', 'app'], ['post_logout_redirect_uri', 'https://app.example/bye'], ['state', 'logout-state']])
         assert.ok(html.includes(`<input type="hidden" name="${name}" value="${value}">`), name);
     assert.match(html, /<input type="hidden" name="csrf" value="[^"]+">/);

@@ -3,7 +3,7 @@ import { realmEnv } from '../../apps/server/src/realms/realm.mjs';
 import worker from '../../apps/server/src/worker.mjs';
 import { sha256, challengeOf } from '../../apps/server/src/lib/crypto.mjs';
 // The test deployment is realm 'default' at https://id.example.com, configured as an operator would (scripts/realm.mjs).
-export async function world(t, policy = 'open') {
+export async function world(t, policy = 'open', { emailLinks } = {}) {
     const mails = [], pending = [];
     const base = {
         SEALING_KEY: 'ab'.repeat(32), EMAIL_FROM: 'signin@example.com',
@@ -17,6 +17,7 @@ export async function world(t, policy = 'open') {
     };
     base.DB.db.prepare("UPDATE realms SET issuer='https://id.example.com', display_name='Vibernt' WHERE id='default'").run();
     base.DB.db.prepare("INSERT INTO admins(realm_id,email,role,created) VALUES('default','admin@example.com','platform',0)").run();
+    if (emailLinks) base.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.email_links',?) WHERE id='default'").run(emailLinks);
     const env = realmEnv(base, base.DB.db.prepare("SELECT * FROM realms WHERE id='default'").get());
     t.after(() => env.DB.db.close());
     for (const id of ['app', 'other']) await env.DB.prepare(`INSERT INTO clients

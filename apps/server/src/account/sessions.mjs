@@ -1,3 +1,4 @@
+import { appName } from '../branding/app-identity.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { deviceText } from '../lib/device.mjs';
 import { t } from '../i18n/index.mjs';
@@ -18,7 +19,8 @@ export async function readSessions(env, session) {
     return {
         sessions: sessions.results.map(s => ({ ...s, current: s.sid === session.sid,
             device: s.device ? deviceText(s.device, (id, vars) => t(env, id, vars)) : t(env, 'Unknown device') })),
-        apps: apps.results.map(({ client_id, branding, signed_in, href }) => ({ client_id, name: JSON.parse(branding).name || client_id, signed_in, href })),
+        apps: await Promise.all(apps.results.map(async ({ client_id, branding, signed_in, href }) =>
+            ({ client_id, name: await appName(env, { id: client_id, branding }), signed_in, href }))),
         browsers: browsers.results
     };
 }

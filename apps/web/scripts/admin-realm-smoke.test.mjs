@@ -252,7 +252,7 @@ test('Branding lazy-loads Tweaks, restores the route look, uploads a logo and sh
     const popup = context.waitForEvent('page');
     await page.getByRole('link', { name: 'Open sample email' }).click();
     const email = await popup;
-    await email.getByRole('heading', { name: 'Sign in to Studio' }).waitFor();
+    await email.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
     assert.match(await email.locator('img.im-logo-light').getAttribute('src'), /^data:image\/png;base64,/);
     assert.equal(await email.locator('a.im-button-text').getAttribute('href'), '#sample');
     await email.close();
@@ -306,11 +306,16 @@ test('platform screens rotate and revoke signing keys and create, update and adm
     await page.getByLabel('Realm ID').fill('studio');
     await page.getByLabel('Issuer').fill('https://studio.example');
     await page.getByLabel('Display name').fill('Studio');
+    await page.getByText('"email_links": "same_browser"', { exact: true }).waitFor();
+    await page.getByLabel('Config', { exact: true }).fill(JSON.stringify({ email_links: 'any_browser' }));
     await page.getByRole('button', { name: 'Create realm' }).click();
     await toast('Realm created');
+    assert.equal(JSON.parse(await page.getByLabel('Config', { exact: true }).inputValue()).email_links, 'any_browser');
     await page.getByLabel('Display name').fill('Design Studio');
+    await page.getByLabel('Config', { exact: true }).fill(JSON.stringify({ email_links: 'same_browser' }));
     await page.getByRole('button', { name: 'Save realm' }).click();
     await toast('Realm saved');
+    assert.equal(JSON.parse(await page.getByLabel('Config', { exact: true }).inputValue()).email_links, 'same_browser');
     await page.getByLabel('Administrator email').fill('owner@example.net');
     await page.getByRole('button', { name: 'Save role' }).click();
     await toast('Administrator role saved');

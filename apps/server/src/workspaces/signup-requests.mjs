@@ -37,8 +37,8 @@ export async function recordSignupRequest(env, pending, signup, hostedDomain) {
     ]);
     const failure = verdict.results[0].failed;
     if (failure !== null) {
-        const { code, message, status } = guards[failure];
-        invariant(false, code, message, status);
+        const { code, message, status, reason } = guards[failure];
+        invariant(false, code, message, status, undefined, reason);
     }
     return insert.meta.changes === 1 ? { id, email, workspace_name: workspaceName, product: client.product, provider } : null;
 }

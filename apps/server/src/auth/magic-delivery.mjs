@@ -2,7 +2,10 @@ import { randomToken, sha256 } from '../lib/crypto.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { brandingFor } from '../branding/tokens.mjs';
 import { sendEmail } from '../services/email/send.mjs';
+import { canMoveEmailRequest } from './magic-link.mjs';
 
+// The console's links look like the console: Imprim's own brand, never the realm's. {name} in the subject is the realm.
+const consoleBrand = Object.freeze({ name: 'Imprim', look: { palette: 'graphite', type: 'geist', theme: 'dark' } });
 const linkKinds = { sign_in: 'sign_in_link', password: 'password_link', signup: 'signup_link' };
 
 export async function deliverMagicLink(env, pending, browserHash, {
@@ -14,9 +17,12 @@ export async function deliverMagicLink(env, pending, browserHash, {
         .bind(hash, email, requestId ?? null, browserHash, Date.now() + 900000, realm, purpose,
             workspace_name, provider, provider_id, provider_login).run();
     // The request id brings back the app's sign-in page. The token stays in the fragment.
-    const link = `${env.ISSUER}/login${requestId ? `?request_id=${encodeURIComponent(requestId)}` : ''}#token=${token}`;
+    const path = requestId ? `/login?request_id=${encodeURIComponent(requestId)}` : '/admin/login';
+    const link = `${env.ISSUER}${path}#token=${token}`;
     try {
-        await sendEmail(env, { kind: linkKinds[purpose], to: email, branding: brandingFor(env, pending?.client), links: { link } });
+        await sendEmail(env, { kind: pending ? linkKinds[purpose] : 'admin_sign_in_link', to: email,
+            branding: pending ? await brandingFor(env, pending.client) : consoleBrand, vars: pending ? {} : { name: env.REALM.display_name },
+            links: { link }, app: Boolean(pending), anyBrowser: canMoveEmailRequest(env, pending?.row) });
     } catch (error) {
         await env.DB.prepare('DELETE FROM magic_links WHERE hash=? AND realm_id=?').bind(hash, realm).run();
         throw error;

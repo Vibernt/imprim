@@ -6,6 +6,7 @@ import { page } from '../pages/layout.mjs';
 import { result, linkButton, escapeHtml } from '../pages/ui.mjs';
 import { validateAgentRequest } from './authorize.mjs';
 import { consentResourceDetails } from './policy.mjs';
+import { appName } from '../branding/app-identity.mjs';
 import { listWorkspaceChoices, requireWorkspaceChoices } from './workspace-choice.mjs';
 import { workspace } from './uris.mjs';
 import { admitSession } from '../services/admission.mjs';
@@ -24,12 +25,12 @@ async function consentLocation(env, row, context, session, choosing) {
     try { await admitSession(env, app, session); }
     catch (error) {
         if (choosing && error instanceof AppError && error.code === 'access_denied')
-            requireWorkspaceChoices(env, app, await listWorkspaceChoices(env, app, userId));
+            await requireWorkspaceChoices(env, app, await listWorkspaceChoices(env, app, userId));
         throw error;
     }
     if (!choosing) return consentResourceDetails(env, app, row.resource, userId);
     const workspaces = await listWorkspaceChoices(env, app, userId);
-    requireWorkspaceChoices(env, app, workspaces);
+    await requireWorkspaceChoices(env, app, workspaces);
     return { workspaces };
 }
 
@@ -60,7 +61,7 @@ export async function consent(request, env) {
     const { code, now } = await answerConsent(env, row, context, session, approval);
     if (approve) {
         await env.DB.prepare('UPDATE agent_clients SET last_used=? WHERE id=?').bind(now, row.agent_client_id).run();
-        notify(env, env.CTX, session.email, 'agent_connected', { agent: context.agent.client_name, app: JSON.parse(context.app.branding).name || context.app.id,
+        notify(env, env.CTX, session.email, 'agent_connected', { agent: context.agent.client_name, app: await appName(env, context.app),
             workspace: selected?.name ?? location.workspaceName ?? workspace(row.resource), scopes: approval.scope },
             { links: { agents_url: `${env.ISSUER}/account/agents` } });
     }

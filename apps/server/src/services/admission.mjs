@@ -3,7 +3,7 @@ import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { invitationStatements, reachesProductSql, sharedClient, usesSharedWorkspaces, workspaceAdmits, workspaceClientSql } from '../workspaces/access.mjs';
 export function normalizeEmail(value) {
-    invariant(typeof value === 'string' && value.length <= 254 && /^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(value), 'invalid_request', 'A valid email is required.');
+    invariant(typeof value === 'string' && value.length <= 254 && /^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(value), 'invalid_request', 'A valid email is required.', 400, undefined, 'email');
     return value.toLowerCase();
 }
 // Admins are a D1 roster per realm (scripts/realm.mjs), never a committed variable. Returns 'platform', 'realm' or null.

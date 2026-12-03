@@ -35,7 +35,7 @@ export function assertFireMarkup(html) {
         for (const name of list.split(/\s+/).filter(Boolean)) assert.match(name, /^(fd|im)-[a-z0-9-]+$/, `class ${name}`);
 }
 export async function adminLogin(w) {
-    const page = await w.call('/login'), browser = cookieJar(page);
+    const page = await w.call('/admin/login'), browser = cookieJar(page);
     const request = await w.post('/v1/auth/magic/request', { email: 'admin@example.com', turnstile: crypto.randomUUID() }, browser);
     assert.equal(request.status, 200, await request.clone().text()); await w.drain();
     const token = w.mails.at(-1).text.match(/#token=([A-Za-z0-9_-]+)/)[1];

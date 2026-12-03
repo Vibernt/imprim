@@ -19,6 +19,7 @@ export async function recordSignInRefusal(env, reason, { method, clientId = null
 }
 
 const methods = new Map([
+    ['POST /admin/login', 'email'],
     ['POST /v1/auth/magic/request', 'email'], ['POST /v1/auth/magic/verify', 'email'],
     ['POST /v1/auth/password', 'password'], ['POST /v1/auth/passkey/options', 'passkey'],
     ['POST /v1/auth/passkey/verify', 'passkey'], ['GET /auth/github/callback', 'github'],
@@ -32,7 +33,7 @@ export function signInAttempt(method, path) {
         /^\/login\/provider\/([a-z][a-z0-9-]{1,39})\/callback$/.exec(path) ||
         method === 'GET' && /^\/v1\/auth\/provider\/([a-z][a-z0-9-]{1,39})\/start$/.exec(path);
     const kind = methods.get(`${method} ${path}`) ?? provider?.[1];
-    return kind ? { method: kind, emailRequest: path === '/v1/auth/magic/request' } : null;
+    return kind ? { method: kind, emailRequest: path === '/v1/auth/magic/request' || path === '/admin/login' } : null;
 }
 
 export async function reportSignInRefusal(env, reason, email) {

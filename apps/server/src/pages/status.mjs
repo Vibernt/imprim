@@ -5,7 +5,8 @@ import { redirect } from '../lib/http.mjs';
 import { brandCopy, t } from '../i18n/index.mjs';
 import { isAdmin } from '../services/admission.mjs';
 import { appList, listedApps, yourApps } from './app-list.mjs';
-import { errorPage, only, page } from './layout.mjs';
+import { only, page } from './layout.mjs';
+import { refusalPage, retryFor } from './refusal-page.mjs';
 import { escapeHtml, linkButton, result } from './ui.mjs';
 
 const SKIP_COOKIE = '__Host-vi_app_skip';
@@ -23,7 +24,6 @@ export async function signedIn(request, env) {
     const session = await getSession(request, env);
     invariant(session, 'login_required', 'Sign in first.', 401);
     const apps = await yourApps(env, session.user_id);
-    // Administrators sign in here on their way to the console (/login), so they always get the page and its link.
     const skip = await isAdmin(env, session.email) ? null : await skipToApp(request, apps, false);
     return skip ?? page(t(env, 'Signed in'),
         result('circle-check', 'success', t(env, 'You’re signed in')) + appList(env, apps, true) +
@@ -34,9 +34,9 @@ export async function signedOut(env) {
     return page(t(env, 'Signed out'), result('log-out', 'neutral', t(env, 'You’re signed out'), copy, { muted: false }) +
         appList(env, await listedApps(env)));
 }
-export async function signInError(request, env, message, status, { expired, retry } = {}) {
-    const session = !env.SIGN_IN?.app || expired ? await getSession(request, env) : null;
+export async function signInError(request, env, error, path, { expired, retryHref = retryFor(env) } = {}) {
+    const session = (!env.SIGN_IN?.app || expired) && error.status < 500 ? await getSession(request, env) : null;
     const personalApps = expired && session ? await yourApps(env, session.user_id) : undefined;
     return (personalApps && await skipToApp(request, personalApps, true)) ||
-        errorPage(env, message, status, { expired, retry, session, personalApps });
+        refusalPage(env, error, path, { retryHref, session, personalApps });
 }

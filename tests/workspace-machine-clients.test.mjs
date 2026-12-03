@@ -79,7 +79,7 @@ test('approval lists the requested permissions and keys, enforces session, realm
     const { request_id: id } = await w.create({ name: 'Editorial <bot>' });
     const signedOut = await w.view(id, { cookie: '' });
     assert.equal(signedOut.status, 401);
-    assert.match(await signedOut.text(), /Sign in to see your account.*https:\/\/app\.example\/sign-in/s);
+    assert.match(await signedOut.text(), /Your account.*https:\/\/app\.example\/sign-in/s);
     for (const role of ['member', 'viewer']) {
         const person = await w.addPerson(role);
         assert.equal((await w.view(id, person)).status, 403);
@@ -97,7 +97,7 @@ test('approval lists the requested permissions and keys, enforces session, realm
     const page = await w.view(id);
     assert.equal(page.status, 200);
     const html = await page.text();
-    for (const text of ['Allow a machine to act for Editorial team?', 'Example App', 'Editorial tools', '<span class="fd-mono-sm">' + resource,
+    for (const text of ['Allow this machine?', 'It will work in Editorial team for Example App.', 'Example App', 'Editorial tools', '<span class="fd-mono-sm">' + resource,
         choice, 'Editorial &lt;bot&gt;', 'Read workspace', 'ES256', await thumbprint(w.pair.jwk),
         'Works until ', 'You stay accountable for it', 'action="/machine-client"', 'value="approve"', 'value="deny"']) assert.ok(html.includes(text), text);
     assert.match(html, /Signed in as .*You stay accountable for it/s);

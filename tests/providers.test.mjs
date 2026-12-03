@@ -89,12 +89,12 @@ test('registry provider refusals use the same categories and a foreign browser c
         assert.equal(fake.state.tokenRequests.length, 0);
     } });
     assert.equal(callback.status, 200);
-    assert.match(await callback.text(), /person@example\.com isn&#39;t invited to Vibernt/);
+    assert.match(await callback.text(), /person@example\.com doesn’t have access to app/);
     assert.equal((await w.call('/login/provider/acme/callback?' + new URLSearchParams(params), { headers: { cookie: jar } })).status, 401);
     fake.state.claims = { email: 'admin@example.com' };
     const platform = await signIn(w, 'acme', { fake });
     assert.equal(platform.callback.status, 200);
-    assert.match(await platform.callback.text(), /This address manages Vibernt/);
+    assert.match(await platform.callback.text(), /manages Vibernt/);
     assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get().n, 0);
     assert.deepEqual(db.prepare("SELECT json_extract(detail,'$.reason') AS reason FROM audit WHERE event='sign_in_refused' ORDER BY id").all()
         .map(row => row.reason), ['not_invited', 'admin_address']);

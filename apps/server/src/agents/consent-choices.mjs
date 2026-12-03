@@ -28,17 +28,17 @@ export async function consentChoices(env, row, { settings }, userId, choosing) {
     return { grants, scopes: scopeOptions(row, grants, settings), settings };
 }
 
-export function requireChoice(env, row, valid, message) {
+export function requireChoice(env, row, valid, message, reason) {
     if (!valid) env.RETRY = { label: msg('Choose again'), href: '/agent/consent?request_id=' + encodeURIComponent(row.id) };
-    invariant(valid, 'invalid_request', message);
+    invariant(valid, 'invalid_request', message, 400, undefined, reason);
 }
 
 const replacementMessage = msg('That connection can no longer be replaced.');
-export const requireReplacement = (env, row, valid) => requireChoice(env, row, valid, replacementMessage);
+export const requireReplacement = (env, row, valid) => requireChoice(env, row, valid, replacementMessage, 'connection_unavailable');
 export const requireReplacementWorkspace = (env, row, valid) =>
-    requireChoice(env, row, valid, msg('That connection is for another workspace.'));
+    requireChoice(env, row, valid, msg('That connection is for another workspace.'), 'connection_workspace');
 export const requireOfferedPermissions = (env, row, valid) =>
-    requireChoice(env, row, valid, msg('That permission was not offered.'));
+    requireChoice(env, row, valid, msg('That permission was not offered.'), 'permission_unavailable');
 
 export function chosenPermissions(env, row, { grants, scopes, settings }, body, workspaceId) {
     const replace = body.replace || '';
@@ -47,7 +47,7 @@ export function chosenPermissions(env, row, { grants, scopes, settings }, body, 
     if (replacement) requireReplacementWorkspace(env, row, replacement.workspace_id === workspaceId);
     const allowed = workspaceId === null ? scopes : scopeOptions(row, grants.filter(grant => grant.workspace_id === workspaceId), settings);
     const selected = new Set(body.scope);
-    requireChoice(env, row, selected.size > 0, msg('Choose at least one permission.'));
+    requireChoice(env, row, selected.size > 0, msg('Choose at least one permission.'), 'choose_permissions');
     requireOfferedPermissions(env, row, selected.size === body.scope.length && body.scope.every(scope => allowed.has(scope)));
     const approved = [...allowed.keys()].filter(scope => selected.has(scope));
     return { scope: approved.join(' '), replace, inherited: approved.filter(scope => allowed.get(scope)) };

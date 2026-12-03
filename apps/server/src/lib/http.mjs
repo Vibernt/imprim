@@ -13,6 +13,10 @@ export function uniqueParams(params, repeated = []) {
     for (const key of repeated) entries[key] = params.getAll(key);
     return entries;
 }
+export const acceptsHtml = request => request.headers.get('accept')?.split(',').some(item => {
+    const [type, ...params] = item.trim().toLowerCase().split(';');
+    return type.trim() === 'text/html' && !params.some(param => /^q\s*=\s*0(?:\.0*)?$/.test(param.trim()));
+});
 export const validSub = value => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\x00-\x1f]/.test(value);
 export async function readBody(request, format = 'json', limit = 16384, repeated = []) {
     const type = request.headers.get('content-type')?.split(';')[0].trim();

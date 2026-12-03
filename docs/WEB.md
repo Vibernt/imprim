@@ -6,7 +6,7 @@ Status: built. This page is the specification for Fire 0.16.0 and the Lit accoun
 
 - **The Worker stays dependency-free.** It imports nothing from npm at run time. It serves the protocol, the APIs, the
   screens that handle credentials, and the built interface as static files.
-- **Server-rendered, unchanged in kind:** sign-in, check email, signed in and signed out, sign-in stopped, magic-link
+- **Server-rendered, unchanged in kind:** sign-in, check email, signed in and signed out, refusals, magic-link
   confirm, the second-factor challenge, workspace join, device-code entry and result, agent consent, workspace machine approval and result, logout confirm and result, the
   signed-out account page, every OIDC endpoint and every email. These handle credentials, post forms that work
   without JavaScript, carry a per-page `form-action`, take the brand per request and run mid-protocol.
@@ -28,6 +28,21 @@ Status: built. This page is the specification for Fire 0.16.0 and the Lit accoun
   tokens and classes carry the prefix `im-` (set as `"fire": { "prefix": "im" }` in the app's `package.json`).
 - Fire's lints read only `html`-tagged templates, `.html` files, JSX and Vue. The app's templates are Lit `html`.
 
+### Hosted sign-in pages
+
+App and realm pages follow Fire’s `auth-centered`. The shared `heading` and `result` helpers use
+the left-aligned `fd-stack` from `auth` inside that card, so the heading, badge, text and form
+share an edge. This keeps long values readable and gives the form and its feedback one reading
+order. The brand row, Powered by line and legal footer sit centred outside the card. The
+footer groups its links on one line and puts the legal name above them on phones.
+
+The console follows the split `auth` reference with Graphite, forced dark mode and Geist, with
+a short patterned wordmark band on phones. Error pages follow the situation and recovery action
+from Fire’s `not-found` reference inside the same sign-in layout. Hosted pages load no Fire
+boot or UI bundle. Imprim’s `/imprim/forms.js` upgrades the one-time-code and recovery-code
+controls where used. The small, hashed local stylesheet contains Imprim’s layout classes and
+tokens for the console, mobile verification widget and legal footer.
+
 ## The app (`apps/web`)
 
 - Started from Fire's `starters/lit-vite`: Lit in light DOM (`FireLight`), the starter's router and route
@@ -42,7 +57,7 @@ Status: built. This page is the specification for Fire 0.16.0 and the Lit accoun
   the person's language. It sends the shell's Content-Security-Policy as a header: `default-src 'self'; script-src
   'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none';
   base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. A signed-out request for `/account` shows the account sign-in message. Other protected account and admin routes
-  redirect to `/login?next=…`.
+  redirect to `/admin/login?next=…`.
 - **Areas and roles.** Two route groups: account (every signed-in person) and admin (realm admins; the Platform group
   for platform admins). Guards read `/v1/me`. A person who is not an admin never receives admin routes in the
   navigation, and the server refuses every admin API call regardless. An admin whose session does not pass the
@@ -75,7 +90,7 @@ Status: built. This page is the specification for Fire 0.16.0 and the Lit accoun
   `/v1/account/machine-clients/renew` and `/v1/account/machine-clients/disable` take `{ client_id }`.
 - Session cookie as today. Every `POST`, `PUT`, `PATCH` and `DELETE` needs the CSRF header `x-csrf-token` equal to the
   `__Host-vi_csrf` cookie, and a same-origin `Origin`. Errors are `{ error, error_description }`. The client maps
-  401 `login_required` to `/login?next=`, 403 `mfa_required` to the second-factor screen, and 403 `reauth_required`
+  401 `login_required` to `/admin/login?next=`, 403 `mfa_required` to the second-factor screen, and 403 `reauth_required`
   (the admin freshness rule) to a fresh sign-in, exactly as the HTML console does now.
 - Every API gets negative tests: no session, wrong CSRF, cross-origin, wrong role, stale freshness.
 

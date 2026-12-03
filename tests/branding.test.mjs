@@ -93,7 +93,7 @@ test('an app overrides the realm: name, copy and theme on its sign-in page and i
     w.env.DB.db.prepare("UPDATE clients SET branding=? WHERE id='app'").run(JSON.stringify({ name: 'Acme', look: { palette: 'iris', corners: 0.5 }, copy: { sign_in_heading: 'Welcome to Acme', sign_in_help: 'Use your work email.' } }));
     forgetRealms(w.env);
     const html = await (await w.authorize()).text();
-    assert.match(html, /<h1 class="fd-h1">Welcome to Acme<\/h1><p class="fd-muted">Use your work email\.<\/p>/);
+    assert.match(html, /<h1 class="fd-h1 im-auth-title">Welcome to Acme<\/h1><p class="fd-muted">Use your work email\.<\/p>/);
     assert.match(html, /<html lang="en" data-fd-surface="app" data-palette="iris">/);
     assert.match(html, /<link rel="stylesheet" href="\/assets\/theme.css\?client=app">/);
     assert.match(html, /<span class="fd-brand-name">Acme<\/span>/);
@@ -128,7 +128,7 @@ test('the admin preview renders an app\'s sign-in page', async t => {
     const admin = await adminLogin(w);
     w.env.DB.db.prepare("UPDATE clients SET branding=? WHERE id='app'").run(JSON.stringify({ name: 'Preview App', locale: 'en-GB' }));
     const html = await (await w.call('/admin/branding/preview?client=app', { headers: { cookie: admin.cookie } })).text();
-    assert.match(html, /Sign in to Preview App/);
+    assert.match(html, /fd-brand-name">Preview App/);
     assert.match(html, /<html lang="en-GB" data-fd-surface="app">/);
 });
 // Review regressions (2026-11-15).
@@ -194,12 +194,14 @@ test('type confusion and spoofing characters are refused', () => {
     for (const bad of [{ locale: ['en'] }, { look: { palette: ['forest'] } }, { look: { tone: { hue: '30' } } }, { name: 'Acme‮' }, { name: 'Acme\u0085' }])
         assert.throws(() => validateBranding(bad), error => error.code === 'branding', JSON.stringify(bad));
 });
-test('an app\'s empty name falls back to the realm\'s branding name', async t => {
+test('an unnamed app uses the realm brand name only if it is the sole app', async t => {
     const w = await world(t);
     w.env.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.branding',json(?)) WHERE id='default'").run(JSON.stringify({ name: 'Brand Name' }));
     w.env.DB.db.prepare("UPDATE clients SET branding=? WHERE id='app'").run(JSON.stringify({ name: '' }));
     forgetRealms(w.env);
-    assert.match(await (await w.authorize()).text(), /Sign in to Brand Name/);
+    assert.match(await (await w.authorize()).text(), /fd-brand-name">app/);
+    w.env.DB.db.exec("DELETE FROM clients WHERE id='other'");
+    assert.match(await (await w.authorize()).text(), /fd-brand-name">Brand Name/);
 });
 test('branding is realm-scoped: assets, app themes and previews of another realm are not reachable', async t => {
     const w = await world(t); turnstile(t);
@@ -242,6 +244,7 @@ test('replacement patterns in brand text are inserted as text, not as String.rep
     const w = await world(t);
     w.env.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.branding',json(?)) WHERE id='default'").run(JSON.stringify({ name: "Acme $& $' Co", legal_name: 'Acme $` Ltd', copy: { footer: "Run $' by $&" } }));
     forgetRealms(w.env);
+    w.env.DB.db.exec("DELETE FROM clients WHERE id='other'");
     const html = await (await w.authorize()).text();
     assert.equal((html.match(/<html/g) || []).length, 1); assert.equal((html.match(/id="email-form"/g) || []).length, 1);
     assert.ok(!html.includes('<!--identity:'), 'no marker reinserted');
