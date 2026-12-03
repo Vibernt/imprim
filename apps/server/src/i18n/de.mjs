@@ -2,7 +2,7 @@
 export default Object.freeze({
     "This link has expired or was already used. Ask for a new one.": "Dieser Link ist abgelaufen oder wurde bereits verwendet. Fordern Sie einen neuen an.",
     "For administrators only. Successful sign-ins are recorded.": "Nur für Administratoren. Erfolgreiche Anmeldungen werden protokolliert.",
-    "Sign in to manage {realm}.": "Melden Sie sich an, um {realm} zu verwalten.",
+    "Use your administrator address.": "Verwenden Sie Ihre Administratoradresse.",
     "Not an administrator?": "Sie sind kein Administrator?",
     "Open the app you use and sign in from there.": "Öffnen Sie Ihre App und melden Sie sich dort an.",
     "Administrator?": "Sie sind Administrator?",

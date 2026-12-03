@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { limiterFor } from '../apps/server/src/worker.mjs';
+import { forgetRealms } from '../apps/server/src/realms/realm.mjs';
 import { LANGUAGES, translate } from '../apps/server/src/i18n/index.mjs';
 import { assertFireMarkup, enrolMfa } from './support/admin.mjs';
 import { askForLink, get } from './support/email-links.mjs';
@@ -19,7 +20,7 @@ function consoleLayout(markup) {
     assert.match(markup, /class="fd-split" data-side="start"/);
     assert.match(markup, /class="fd-dotgrid" data-size="lg" data-tone="accent" data-fade="bottom"/);
     assert.match(markup, /aria-label="Imprim"/);
-    assert.doesNotMatch(markup, /\/assets\/(?:theme\.css|brand\/)|rel="icon"|Powered by|<script[^>]*src="\/fire\//);
+    assert.doesNotMatch(markup, /\/assets\/theme\.css|rel="icon"|Powered by|<script[^>]*src="\/fire\//);
     assertFireMarkup(markup.replace('class="cf-turnstile"', ''));
 }
 
@@ -36,9 +37,9 @@ test('the console wears Imprim while a fully branded realm and its app keep thei
     const console = await (await open(w, consolePath)).text();
     consoleLayout(console);
     assert.match(console, /<h1 class="fd-h1 im-auth-title">Admin console<\/h1>/);
-    assert.match(console, /Sign in to manage NoteLocker\./);
     assert.match(console, /class="cf-turnstile"/);
-    assert.doesNotMatch(console, /Realm brand|Realm copy|Realm footer|privacy\.example/);
+    assert.match(console, /<strong class="fd-h2">Realm brand<\/strong>/);
+    assert.doesNotMatch(console, /Realm copy|Realm footer|privacy\.example/);
     assert.match(console, /href="\/login"/);
     const realm = await (await open(w, '/login')).text();
     assert.match(realm, /alt="Realm brand"/);
@@ -156,4 +157,27 @@ test('the unknown route is an HTML 404 with realm links or the original JSON 404
     const api = await w.call('/missing-route', { headers: { accept: 'application/json, text/html;q=0' } });
     assert.equal(api.status, 404);
     assert.deepEqual(await api.json(), { error: 'not_found', error_description: 'Endpoint not found.' });
+});
+
+test('the console names the realm it manages with its mark, its dark logo or a dot initial', async t => {
+    const w = await world(t), db = w.env.DB.db, [mark, light, dark] = ['a', 'b', 'c'].map(letter => letter.repeat(64));
+    const shown = async branding => {
+        db.prepare("UPDATE realms SET display_name='Fallback',config=json_set(config,'$.branding',json(?))").run(JSON.stringify(branding));
+        forgetRealms(w.env);
+        const markup = await (await open(w, consolePath)).text();
+        consoleLayout(markup);
+        assert.match(markup, /<span class="fd-mono-sm fd-muted">id\.<wbr>example\.<wbr>com<\/span>|<span class="fd-mono-sm fd-muted">id\.example\.com<\/span>/);
+        return markup;
+    };
+    const marked = await shown({ name: 'Notes', mark, logo_light: light, logo_dark: dark });
+    assert.match(marked, new RegExp(`im-console-mark" aria-hidden="true"><img src="/assets/brand/${mark}" alt="">`));
+    assert.match(marked, /<strong class="fd-h2">Notes<\/strong>/);
+    assert.doesNotMatch(marked, new RegExp(`${light}|${dark}`));
+    assert.match(await shown({ name: 'Notes', logo_light: light, logo_dark: dark }), new RegExp(`<img class="im-console-logo" src="/assets/brand/${dark}" alt="Notes">`));
+    // A light logo alone would vanish on the dark page.
+    const dots = await shown({ name: 'Notes', logo_light: light });
+    assert.doesNotMatch(dots, /\/assets\/brand\//);
+    assert.match(dots, /im-console-mark" aria-hidden="true"><svg/);
+    assert.match(await shown({}), /<strong class="fd-h2">Fallback<\/strong>/);
+    assert.match(await shown({ name: '<b>Notes</b>' }).catch(error => String(error)), /&lt;b&gt;Notes/);
 });

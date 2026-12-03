@@ -13,11 +13,10 @@ import { showSignInRefusal } from './sign-in-refusal.mjs';
 export function consoleLogin(request, env, { message, reason, status = 200 } = {}) {
     const saved = cookies(request)[BROWSER_COOKIE];
     const browser = tokenShape(saved) ? saved : randomToken();
-    const realm = env.REALM.display_name, title = t(env, 'Admin console');
+    const title = t(env, 'Admin console');
     const turnstile = Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET);
     return consolePage(env, title, `<section class="fd-stack" data-gap="6" id="request">
-<div class="fd-stack" data-gap="2">${heading(title, t(env, 'Sign in to manage {realm}.', { realm }))}
-<p class="fd-mono-sm fd-muted">${breakableText(new URL(env.ISSUER).host)}</p></div>
+${heading(title, t(env, 'Use your administrator address.'))}
 <form class="fd-stack" data-gap="4" id="console-email" method="post" action="/admin/login">
 ${message && reason !== 'email' ? callout('', message.text, { tone: 'danger' }) : ''}
 ${field({ id: 'email', label: t(env, 'Email'), type: 'email', name: 'email', size: 'lg', autocomplete: 'email', maxlength: 254, required: true,

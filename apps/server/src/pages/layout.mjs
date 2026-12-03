@@ -27,6 +27,10 @@ const poweredBy = `<p class="fd-screen-note"><span>${POWERED_BY}</span>${dotLogo
 // Stopgaps for requests in docs/fire/REQUESTS.md use Imprim's im- prefix. No page links this empty stylesheet.
 export const localCss = `
 .im-console { --fd-panel-w: var(--fd-size-2xl); --fd-texture: 1.6; }
+.im-console-mark { flex: none; display: grid; inline-size: var(--fd-space-12); block-size: var(--fd-space-12); }
+.im-console-mark > :is(img, svg) { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.im-console-logo { inline-size: auto; block-size: var(--fd-space-12); max-inline-size: 100%; object-fit: contain; object-position: left; }
+.im-console-name { min-inline-size: 0; }
 .im-auth-title { font-size: var(--fd-text-h2); line-height: var(--fd-lh-h2); }
 .im-legal-links { flex: none; white-space: nowrap; }
 .im-auth-copy { overflow-wrap: anywhere; }

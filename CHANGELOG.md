@@ -3,6 +3,14 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-03.1
+
+No migration. The admin console's sign-in only.
+
+- **The admin sign-in shows which realm it manages.** Every step of `/admin/login`, the second step included, has the
+  realm's mark with its name and host above the heading. A realm without a mark shows its dark logo, and one with
+  neither shows its initial in dots. The page keeps Imprim's own dark look.
+
 ## 2026-12-03
 
 Migration `0035_email_link_moves.sql`. **Email links now work in any browser by default.** Set a realm's

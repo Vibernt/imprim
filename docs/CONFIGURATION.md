@@ -33,7 +33,7 @@ listed in [Operations](OPERATIONS.md#provider-apps-per-realm).
 
 | Screen | Who and where | Brand and Fire reference | Managed in |
 |---|---|---|---|
-| Console | Platform and realm administrators at `/admin/login` | Built-in dark Imprim look, split Fire `auth` | The realm's admin roster controls entry. The screen has no branding settings. |
+| Console | Platform and realm administrators at `/admin/login` | Built-in dark Imprim look, split Fire `auth` | The realm's admin roster controls entry. It shows the realm's mark, or its dark logo, or its initial in dots, with the realm's name and host. Nothing else of the realm's brand applies. |
 | Realm | Anyone without an app in view. `/login`, `/signed-out`, signed-out `/account` and pages that stop without an app | Realm brand and app list, Fire `auth-centered`. No email form. | **Branding** in the console. **Realms** for realm settings, available to platform administrators. |
 | App | App users at `/authorize`, `/login?request_id=…` and the steps that follow | App brand over the realm's, Fire `auth-centered` | **Clients** → the app for its name, sign-in methods, who may sign up and brand overrides. Unset brand settings inherit from the realm. |
 

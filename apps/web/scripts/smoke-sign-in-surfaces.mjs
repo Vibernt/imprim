@@ -13,7 +13,7 @@ const authorize = '/authorize?' + new URLSearchParams({
 async function assertConsole(page, width) {
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     assert.equal(await page.locator('html').getAttribute('data-palette'), 'graphite');
-    assert.equal(await page.locator('link[href*="theme.css"], link[rel="icon"], img[src^="/assets/brand/"]').count(), 0);
+    assert.equal(await page.locator('link[href*="theme.css"], link[rel="icon"]').count(), 0);
     assert.equal(await page.getByText('Realm footer').count(), 0);
     assert.equal(await page.locator('script[src^="/fire/"], [style]').count(), 0);
     assert.equal(await page.locator('.fd-split-main').isVisible(), width === 1440);
