@@ -147,8 +147,21 @@ test('page scripts come in the page language; English pages keep the plain scrip
 test('every shipped language renders the main pages without falling back to English text', async t => {
     const w = await world(t);
     for (const tag of LANGUAGES.filter(tag => tag !== 'en')) {
-        const html = await (await w.call('/login', { headers: { 'accept-language': tag } })).text();
-        assert.match(html, new RegExp(`<html lang="${tag}" data-fd-surface="app">`));
-        assert.ok(!html.includes('>Email me a link<') && !html.includes('Administrators sign in by email.'), tag);
+        const cat = catalogues.get(tag);
+        const loginHtml = await (await w.call('/login', { headers: { 'accept-language': tag } })).text();
+        assert.match(loginHtml, new RegExp(`<html lang="${tag}" data-fd-surface="app">`));
+        assert.ok(loginHtml.includes(escaped(cat['Open the app you use and sign in from there.'])), `${tag} /login`);
+        assert.ok(!loginHtml.includes('Open the app you use and sign in from there.'), `${tag} /login no English fallback`);
+
+        const auth = await open(w, { ui_locales: tag });
+        assert.match(auth.html, new RegExp(`<html lang="${tag}" data-fd-surface="app">`));
+        assert.ok(auth.html.includes(escaped(cat['Email me a link'])), `${tag} /authorize`);
+        assert.ok(!auth.html.includes('>Email me a link<'), `${tag} /authorize no English fallback`);
+
+        const adminHtml = await (await w.call('/admin/login', { headers: { 'accept-language': tag } })).text();
+        assert.match(adminHtml, new RegExp(`<html lang="${tag}"`));
+        assert.ok(adminHtml.includes(escaped(cat['Use your administrator address.'])), `${tag} /admin/login heading`);
+        assert.ok(adminHtml.includes(escaped(cat['Email me a link'])), `${tag} /admin/login button`);
+        assert.ok(!adminHtml.includes('Use your administrator address.') && !adminHtml.includes('>Email me a link<'), `${tag} /admin/login no English fallback`);
     }
 });

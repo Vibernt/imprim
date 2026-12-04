@@ -1,11 +1,27 @@
 import { invariant } from '../lib/errors.mjs';
 import { cleanUrl } from './uris.mjs';
+// Parse IPv6 into eight numeric 16-bit hextets so leading-zero forms cannot evade prefix checks.
+function parseIpv6(value) {
+    if (value.includes('.')) return null;
+    const halves = value.split('::');
+    if (halves.length > 2) return null;
+    const parseSide = side => side === '' ? [] : side.split(':').map(part => /^[0-9a-f]{1,4}$/.test(part) ? parseInt(part, 16) : -1);
+    const left = parseSide(halves[0]), right = halves.length === 2 ? parseSide(halves[1]) : [];
+    if (left.some(n => n < 0) || right.some(n => n < 0)) return null;
+    const missing = 8 - left.length - right.length;
+    if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+    return [...left, ...Array(missing).fill(0), ...right];
+}
 // Conservative public-address classification: deny special-purpose ranges as well as private networks.
 export function publicAddress(address) {
     const value = address.replace(/^\[|\]$/g, '').toLowerCase();
     if (value.includes(':')) {
-        // IPv4-mapped, NAT64, ULA, link-local, loopback and multicast are outside global unicast.
-        return /^[23][0-9a-f]{3}:/.test(value) && !/^2001:(?:0*:|0*2:|db8:|[12][0-9a-f]:)/.test(value) && !value.startsWith('2002:');
+        const hextets = parseIpv6(value);
+        if (!hextets) return false;
+        const [h0, h1] = hextets;
+        // IPv4-mapped, NAT64, ULA, link-local, loopback and multicast are outside global unicast (2000::/3).
+        if ((h0 & 0xe000) !== 0x2000 || h0 === 0x2002 || (h0 === 0x3fff && h1 < 0x1000)) return false;
+        return !(h0 === 0x2001 && (h1 === 0x0000 || h1 === 0x0002 || h1 === 0x0db8 || (h1 >= 0x0010 && h1 <= 0x002f)));
     }
     if (!/^\d+\.\d+\.\d+\.\d+$/.test(value)) return false;
     const [a,b,c,d] = value.split('.').map(Number);
@@ -58,7 +74,7 @@ export async function fetchJson(id, types) {
         }
         // Production uses Workers global fetch, with its public-network egress boundary; no service/VPC binding.
         const response = await fetch(id, options);
-        const type = response.headers.get('content-type')?.split(';')[0].trim();
+        const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
         if (!types.includes(type)) {
             if (response.body) await response.body.cancel();
             invariant(false, 'invalid_client_metadata', 'Metadata must be served as {types}.', 400, { types: types.join(' or ') });

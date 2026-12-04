@@ -56,8 +56,8 @@ export function webRequest(request, path) {
     return request.method === 'GET' && acceptsHtml(request) && !isAdminDocument(path) && !accountDocuments.has(routePath) && knownPath(routePath);
 }
 
-function rewriteShell(response, { lang, attributes, opening, stylesheet }) {
-    return new HTMLRewriter()
+function rewriteShell(response, { lang, attributes, opening, stylesheet, favicon }) {
+    const rewriter = new HTMLRewriter()
         .on('html', { element(html) {
             html.setAttribute('lang', lang);
             for (const [name, value] of attributes) html.setAttribute(name, String(value));
@@ -66,8 +66,14 @@ function rewriteShell(response, { lang, attributes, opening, stylesheet }) {
         // script after every stylesheet keeps Chromium from painting before Fire's CSS and the theme load (Fire 0.12.3).
         .on('script[src="/fire/boot.js"]', { element(script) {
             script.before(opening + stylesheet, { html: true });
-        } })
-        .transform(response);
+        } });
+    if (favicon) {
+        rewriter.on('link[rel="icon"]', { element(link) {
+            link.setAttribute('href', favicon);
+            link.removeAttribute('type');
+        } });
+    }
+    return rewriter.transform(response);
 }
 
 const asset = id => id ? `/assets/brand/${id}` : undefined;
@@ -114,7 +120,8 @@ export async function serveWeb(request, env, url) {
             name: brand.name || env.REALM.display_name, mark: asset(brand.mark), logo: asset(brand.logo_light),
             logoDark: asset(brand.logo_dark)
         }),
-        stylesheet: `<link rel="stylesheet" href="/assets/theme.css?v=${version}">`
+        stylesheet: `<link rel="stylesheet" href="/assets/theme.css?v=${version}">`,
+        favicon: asset(brand.mark)
     });
     const response = new Response(rewritten.body, { status: known ? 200 : 404, headers: {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': CSP,

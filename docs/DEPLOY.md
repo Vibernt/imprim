@@ -100,7 +100,7 @@ back automatically. Restore the backup only if a migration itself is wrong, and 
 
 ## Upgrading an existing deployment
 
-Migrations run in order, `0001` to `0034`, and each one is applied once. A Worker built from this repository expects
+Migrations run in order, `0001` to `0038`, and each one is applied once. A Worker built from this repository expects
 every migration in it, and an older Worker cannot always run against a newer schema, so apply, configure and deploy
 **back to back**, in a quiet minute. Rehearse the whole sequence on staging first.
 
@@ -185,6 +185,38 @@ This release needs no migration. Add `"binding": "ASSETS"`, `"html_handling": "n
 From the repository root, run `npm ci`, `npm --prefix apps/web ci` and `npm run build` before deploying.
 The account and admin URLs are unchanged.
 
+## Upgrading to migrations 0036–0038
+
+These hardening migrations need no new binding or secret:
+
+- `0036_code_snapshots.sql`: snapshots authorization-time claims (`auth_time`, `amr`, `mfa_at`, `method`, `google_hd`,
+  `sid`) on `codes` so later session continuation cannot alter in-flight authorization codes, and changes
+  `trusted_devices` to a composite primary key `(hash, client_id)` so one trusted-browser cookie can remember multiple
+  apps in the same realm.
+- `0037_outbox_backoff.sql`: adds `attempts`, `next_attempt_at` and `last_attempt_at` to all four back-channel outboxes
+  (`logout_outbox`, `agent_revocation_outbox`, `user_event_outbox`, `workspace_event_outbox`) for exponential retry
+  backoff.
+- `0038_indexes.sql`: adds missing D1 indexes for magic links, codes, tokens, MFA factors, email changes, audit,
+  service clients, retention sweeps and outbox dispatch.
+
+## Upgrading to migration 0035
+
+`0035_email_link_moves.sql` adds `auth_requests.email_link_move_id` and `oauth_states_request`. Two defaults changed in
+this release (`2026-12-03`):
+
+- **Email links default to `any_browser`.** Realms without an explicit `email_links` setting now allow email sign-in
+  links to open in a different browser (such as a mobile mail app). Set `"email_links": "same_browser"` in realm config
+  if you want the previous same-browser binding.
+- **Administrator sign-in moved to `/admin/login`.** `/login` no longer renders a standalone email form; direct admin
+  sign-in uses `/admin/login`.
+
+## Upgrading to migrations 0025–0034
+
+These add self-serve team sign-up (`0025`, `0026`, `0034`), hosted workspace joining (`0027`), agent grant labels and
+approval context (`0028`), workspace-choice agent resources (`0029`), workspace machine clients (`0030`), hosted app
+access and client listing (`0031`), account sign-in activity timestamps (`0032`), and client drafts (`0033`). They need
+no new binding or secret, and every new workspace or sign-up feature stays off until enabled per realm or app.
+
 ## Upgrading to migration 0024
 
 `0024` adds workspace tables, five per-app settings and an admission source column. It needs no new binding or secret.
@@ -228,7 +260,7 @@ look at it in light and dark mode before production.
 | Binding | Kind | Notes |
 |---|---|---|
 | `DB` | D1 | All state. Migrations in `apps/server/migrations`. |
-| `LOGOUT_QUEUE` | Queue producer and consumer | Back-channel logout, agent revocation and user events. Dead-letter queue after 5 retries. |
+| `LOGOUT_QUEUE` | Queue producer and consumer | Back-channel logout, agent revocation, user events and workspace events. Dead-letter queue after 5 retries. |
 | `AUTH_LIMITER` | Rate limit | Sign-in routes, per address (IPv6 /64). |
 | `API_LIMITER` | Rate limit | Other routes per address; `/token`, `/userinfo` and invitations per authenticated client; refused agent token requests per address. |
 | `AGENT_LIMITER` | Rate limit, 1,200 per 60 seconds | Agent requests to `/token`, per address. Required from migration `0023`. |

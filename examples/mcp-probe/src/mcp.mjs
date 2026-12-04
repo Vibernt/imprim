@@ -2,7 +2,7 @@
 // for this exact resource, refuse revoked grants and replayed DPoP proofs, then intersect scopes with the role.
 import { identity, resourceFor, metadataUrlFor } from './config.mjs';
 import { wwwAuthenticate } from '../../../packages/imprim-client/index.mjs';
-import { CORS } from './http.mjs';
+import { CORS, readBoundedText } from './http.mjs';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_BODY = 65536;
@@ -34,9 +34,8 @@ export async function mcp(request, env, cfg, workspace, note) {
     let claims;
     try {
         // The audience is the route being served, never anything the caller sent.
-        const dpop = match[1] === 'DPoP' ? { proof: request.headers.get('dpop') || '', method: 'POST', url: resource } : undefined;
+        const dpop = match[1] === 'DPoP' ? { proof: request.headers.get('dpop') || '', method: request.method, url: resource } : undefined;
         claims = await identityClient.verifyAccessToken(match[2], { audience: resource, dpop });
-        if (match[1] === 'DPoP' && !claims.cnf?.jkt) throw Object.assign(new Error('DPoP scheme with an unbound token.'), { code: 'invalid_token' });
     } catch (error) {
         note.reject = error?.code || 'invalid_token';
         return challenge(cfg, workspace, 'invalid_token');
@@ -52,7 +51,8 @@ export async function mcp(request, env, cfg, workspace, note) {
     if (claims.dpop_jti) {
         const now = Date.now();
         await env.DB.prepare('DELETE FROM dpop_seen WHERE expires_at<?').bind(now).run();
-        const seen = await env.DB.prepare('INSERT INTO dpop_seen(jti,expires_at) VALUES(?,?) ON CONFLICT(jti) DO NOTHING').bind(claims.dpop_jti, now + 600000).run();
+        const seen = await env.DB.prepare('INSERT INTO dpop_seen(jkt,jti,expires_at) VALUES(?,?,?) ON CONFLICT(jkt,jti) DO NOTHING')
+            .bind(claims.cnf.jkt, claims.dpop_jti, now + 600000).run();
         if (seen.meta.changes === 0) { note.reject = 'dpop_replay'; return challenge(cfg, workspace, 'invalid_token'); }
     }
     const revoked = await env.DB.prepare("SELECT 1 FROM events WHERE kind='revocation' AND grant_id=? AND sub=? AND resource=?")
@@ -69,8 +69,9 @@ export async function mcp(request, env, cfg, workspace, note) {
         membership = 'not checked';
         if (env.APP_SECRET !== undefined) {
             const sub = kind === 'machine' ? claims.accountable_sub : claims.sub;
-            const member = sub && (await identityClient.memberships(sub)).memberships.some(row => row.workspace_id === claims.workspace_id);
-            if (!member) { note.reject = 'not_member'; return challenge(cfg, workspace, 'insufficient_scope', 403); }
+            const row = sub && (await identityClient.memberships(sub)).memberships.find(item => item.workspace_id === claims.workspace_id);
+            const allowedMember = Boolean(row && (kind !== 'machine' || ['owner', 'admin'].includes(row.role)));
+            if (!allowedMember) { note.reject = 'not_member'; return challenge(cfg, workspace, 'insufficient_scope', 403); }
             membership = 'checked';
         }
     }
@@ -78,8 +79,8 @@ export async function mcp(request, env, cfg, workspace, note) {
     // No server-sent event stream: GET and DELETE are not offered (the Streamable HTTP transport allows 405).
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...CORS, allow: 'POST, OPTIONS' } });
     if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return new Response(null, { status: 415, headers: CORS });
-    const text = await request.text();
-    if (text.length > MAX_BODY) return new Response(null, { status: 413, headers: CORS });
+    const text = await readBoundedText(request, MAX_BODY);
+    if (text === null) return new Response(null, { status: 413, headers: CORS });
     let message;
     try { message = JSON.parse(text); } catch { return rpcError(null, -32700, 'Parse error.'); }
     if (Array.isArray(message)) return rpcError(null, -32600, 'Batches are not supported.');

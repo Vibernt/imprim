@@ -14,7 +14,7 @@ export const machineAdminSql = (row, user) => `EXISTS(
     AND m.role IN ('owner','admin') AND u.status='active' AND u.merged_into IS NULL)`;
 
 export const workspaceMachineLiveSql = (row, now) => `${row}.source='workspace' AND ${row}.status='active'
-    AND ${row}.expires_at>${now} AND ${machineWorkspaceSql(row)} AND ${machineAdminSql(row, `${row}.accountable_user_id`)}`;
+    AND ${row}.expires_at>${now} AND ${machineWorkspaceSql(row, { agent: true })} AND ${machineAdminSql(row, `${row}.accountable_user_id`)}`;
 
 const serviceLiveSql = (row, now) => `${row}.status='active' AND (
     (${row}.source='admin' AND ${row}.workspace_id IS NULL AND ${row}.accountable_user_id IS NULL AND ${row}.expires_at IS NULL)

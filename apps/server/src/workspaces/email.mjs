@@ -48,10 +48,9 @@ export async function sendWorkspaceInvitation(env, ctx, invitation) {
             CASE WHEN i.invited_by IS NULL AND i.via_client IS NULL THEN a.email ELSE inviter.email END AS inviter_email,
             recipient.locale,
             (SELECT json_group_array(name) FROM (
-                SELECT DISTINCT trim(json_extract(c.branding,'$.name')) AS name FROM clients c
+                SELECT DISTINCT coalesce(nullif(trim(json_extract(c.branding,'$.name')),''),c.id) AS name FROM clients c
                 WHERE c.realm_id=w.realm_id AND ${sharedProductApp}
                     (SELECT product FROM workspace_products WHERE workspace_id=w.id)
-                    AND length(trim(json_extract(c.branding,'$.name'))) > 0
                 ORDER BY name COLLATE NOCASE
             )) AS products
         FROM workspace_invitations i JOIN workspaces w ON w.id=i.workspace_id

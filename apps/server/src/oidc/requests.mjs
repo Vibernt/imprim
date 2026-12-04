@@ -50,10 +50,10 @@ export function authorizationResponse(env, row, values, responseCookies = []) {
 }
 export function requireAuthorizationSession(row, session) {
     // prompt=login and max_age hold however the sign-in continues (the MFA and set-password pages included): the
-    // session must be newer than the request, or than max_age.
+    // session must be newer than the request, or than max_age. OIDC Core 3.1.2.1 treats max_age=0 as prompt=login.
     const created = row.expires_at - 1800000, authMs = session.auth_time * 1000;
-    invariant(row.prompt !== 'login' || authMs >= created - 1000, 'login_required', 'This app asked for a fresh sign-in. Sign in again.', 401);
-    invariant(row.max_age == null || withinMaxAge(session.auth_time, row.max_age), 'login_required', 'This app asked for a recent sign-in. Sign in again.', 401);
+    invariant((row.prompt !== 'login' && row.max_age !== 0) || authMs >= created - 1000, 'login_required', 'This app asked for a fresh sign-in. Sign in again.', 401);
+    invariant(row.max_age == null || row.max_age === 0 || withinMaxAge(session.auth_time, row.max_age), 'login_required', 'This app asked for a recent sign-in. Sign in again.', 401);
     requireAuthorizationAccount(row, session.user_id);
 }
 
@@ -120,10 +120,10 @@ export async function completeAuthorization(env, request, id, session, responseC
     const code = randomToken(), hash = await sha256(code);
     // Both statements execute as one D1 transaction. Concurrent completions can mint only one code.
     const results = await env.DB.batch([
-        env.DB.prepare(`INSERT INTO codes(hash,client_id,redirect_uri,challenge,nonce,scope,session_hash,expires_at)
-            SELECT ?,client_id,redirect_uri,challenge,nonce,scope,?,? FROM auth_requests
+        env.DB.prepare(`INSERT INTO codes(hash,client_id,redirect_uri,challenge,nonce,scope,session_hash,expires_at,auth_time,amr,mfa_at,method,google_hd,sid)
+            SELECT ?,client_id,redirect_uri,challenge,nonce,scope,?,?,?,?,?,?,?,? FROM auth_requests
             WHERE ${live} AND email_link_move_id IS NULL`)
-            .bind(hash, session.hash, Date.now() + 60000, ...liveArgs),
+            .bind(hash, session.hash, Date.now() + 60000, session.auth_time, session.amr ?? null, session.mfa_at ?? null, session.method, session.google_hd ?? null, session.sid, ...liveArgs),
         env.DB.prepare('DELETE FROM auth_requests WHERE id=? AND EXISTS(SELECT 1 FROM codes WHERE hash=?)').bind(id, hash)
     ]);
     invariant(results[0].meta.changes === 1, 'invalid_request', 'Authorization request already completed.', 400, undefined, 'expired');

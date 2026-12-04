@@ -56,7 +56,9 @@ export async function authorize(request, env) {
         if (!error.code) throw error;
         return authorizationResponse(env, { ...query, state: query.state || '' }, { error: error.code });
     }
-    let session = query.prompt === 'login' ? null : await getSession(request, env);
+    // OIDC Core 3.1.2.1: max_age=0 is equivalent to prompt=login and always forces re-authentication.
+    let session = query.prompt === 'login' || (query.max_age !== undefined && Number(query.max_age) === 0)
+        ? null : await getSession(request, env);
     // max_age: an older primary sign-in counts as no sign-in (OIDC Core 3.1.2.1).
     if (session && query.max_age !== undefined && !withinMaxAge(session.auth_time, Number(query.max_age))) session = null;
     if (session && !allowsMethod(client, session.method, session.google_hd, true)) session = null;
@@ -72,10 +74,18 @@ export async function authorize(request, env) {
             query.code_challenge ?? '', query.scope, await sha256(browser), Date.now() + 1800000, query.acr_values ?? null,
             query.max_age === undefined ? null : Number(query.max_age), query.prompt ?? null, hint?.sub ?? null, uiLocales).run();
     if (session) {
-        // Carry the just-created binding internally for immediate SSO; never trust a caller-supplied request id.
+        // Carry the just-created binding internally for immediate SSO while keeping other cookies (such as
+        // __Host-vi_device for trusted browsers); never trust a caller-supplied request id.
         // Built from the URL: a POSTed authorization request's body has already been read.
         const headers = new Headers(request.headers);
-        headers.set('cookie', `${BROWSER_COOKIE}=${browser}`);
+        const kept = (request.headers.get('cookie') || '').split(';')
+            .map(part => part.trim())
+            .filter(part => {
+                const index = part.indexOf('=');
+                return index > 0 && part.slice(0, index).trim() !== BROWSER_COOKIE;
+            });
+        kept.push(`${BROWSER_COOKIE}=${browser}`);
+        headers.set('cookie', kept.join('; '));
         try { return await completeAuthorization(env, new Request(request.url, { headers }), id, session, responseCookies, { interactive: query.prompt !== 'none' }); }
         catch (error) {
             // The redirect URI is already trusted, so a late refusal (admission, method) returns to the app as an

@@ -122,8 +122,8 @@ function importSql(workspaces, realm) {
         const id = preservedId ?? 'ws_' + randomUUID().replaceAll('-', '');
         requireInput(preservedId || !ids.has(id), 'Generated a duplicate workspace id. Run the import again.');
         ids.add(id);
-        const owner = kind === 'personal' ? owners[0] : null;
-        lines.push(`INSERT INTO workspaces(id,realm_id,name,kind,personal_owner,version,created) VALUES(${values(id, realm, name, kind, owner, 1, now)});`);
+        const ownerSql = kind === 'personal' ? `(SELECT id FROM users WHERE realm_id=${sql(realm)} AND id=${sql(owners[0])})` : 'NULL';
+        lines.push(`INSERT INTO workspaces(id,realm_id,name,kind,personal_owner,version,created) VALUES(${values(id, realm, name, kind)},${ownerSql},${values(1, now)});`);
         // A global foreign key alone would accept a sub from a different realm. A missing user yields NULL and aborts.
         for (const [sub, role] of members)
             lines.push(`INSERT INTO workspace_members(workspace_id,user_id,role,created,updated) VALUES(${sql(id)},(SELECT id FROM users WHERE realm_id=${sql(realm)} AND id=${sql(sub)}),${values(role, now, now)});`);

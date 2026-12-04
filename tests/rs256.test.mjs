@@ -85,11 +85,17 @@ test('the RS256 ring rotates on the same schedule, and an unreadable RS256 key i
     assert.equal((await signingKey(env, now + ROTATION_MS - 1, 'RS256')).kid, first);
     const second = (await signingKey(env, now + ROTATION_MS, 'RS256')).kid;
     assert.notEqual(second, first);
+    // A wrong SEALING_KEY fails closed without retiring healthy keys; structural row corruption retires and replaces the bad row.
+    const originalKey = env.SEALING_KEY;
     env.SEALING_KEY = 'cd'.repeat(32);
+    await assert.rejects(signingKey(env, now + ROTATION_MS, 'RS256'), error => error.code === 'key_unavailable' && error.status === 503);
+    assert.equal(env.DB.db.prepare('SELECT retired_at FROM signing_keys WHERE kid=?').get(second).retired_at, null);
+    env.SEALING_KEY = originalKey;
+    env.DB.db.prepare('UPDATE signing_keys SET sealed_jwk=? WHERE kid=?').run('{not-json', second);
     const third = await signingKey(env, now + ROTATION_MS, 'RS256');
     assert.notEqual(third.kid, second);
     assert.ok(env.DB.db.prepare('SELECT retired_at FROM signing_keys WHERE kid=?').get(second).retired_at);
-    assert.equal(env.DB.db.prepare("SELECT count(*) n FROM audit WHERE event='oidc_key_unreadable'").get().n, 1);
+    assert.equal(env.DB.db.prepare("SELECT count(*) n FROM audit WHERE event='oidc_key_unreadable'").get().n, 2);
     assert.equal(third.key.extractable, false);
     assert.ok(!env.DB.db.prepare('SELECT sealed_jwk FROM signing_keys WHERE kid=?').get(third.kid).sealed_jwk.includes('"d":'));
 });

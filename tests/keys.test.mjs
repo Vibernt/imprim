@@ -32,14 +32,32 @@ test('rotation publishes 1h before signing at 90d and retires old key 24h later'
     assert.equal((await keySweep(env, activation + RETIRED_KEEP_MS)).deleted, 1);
     assert.deepEqual(es(await jwksDocument(env, activation + RETIRED_KEEP_MS)).map(k => k.kid), [second]);
 });
-test('unreadable key is retired, audited and replaced without a broken JWKS entry', async t => {
+test('wrong SEALING_KEY fails closed without retiring keys and recovers on restore or SEALING_KEY_PREVIOUS', async t => {
     const { env } = await world(t); const old = await signingKey(env);
+    const originalKey = env.SEALING_KEY;
     env.SEALING_KEY = 'cd'.repeat(32);
+    await assert.rejects(signingKey(env), error => error.code === 'key_unavailable' && error.status === 503);
+    await assert.rejects(jwksDocument(env), error => error.code === 'key_unavailable' && error.status === 503);
+    // Healthy key ring is untouched (not retired) and repeated failures rate-limit audit noise.
+    assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM signing_keys WHERE alg='ES256'").get().n, 1);
+    assert.equal(env.DB.db.prepare('SELECT retired_at FROM signing_keys WHERE kid=?').get(old.kid).retired_at, null);
+    assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM audit WHERE event='oidc_key_unreadable'").get().n, 1);
+    // SEALING_KEY_PREVIOUS allows existing keys to unseal during rotation.
+    env.SEALING_KEY_PREVIOUS = originalKey;
+    assert.equal((await signingKey(env)).kid, old.kid);
+    assert.deepEqual(es(await jwksDocument(env)).map(k => k.kid), [old.kid]);
+    // Restoring SEALING_KEY also recovers cleanly without SEALING_KEY_PREVIOUS.
+    delete env.SEALING_KEY_PREVIOUS;
+    env.SEALING_KEY = originalKey;
+    assert.equal((await signingKey(env)).kid, old.kid);
+});
+test('structurally corrupt key envelope is retired, audited and replaced without a broken JWKS entry', async t => {
+    const { env } = await world(t); const old = await signingKey(env);
+    env.DB.db.prepare('UPDATE signing_keys SET sealed_jwk=? WHERE kid=?').run('not-json', old.kid);
     const next = await signingKey(env);
     assert.notEqual(next.kid, old.kid);
     assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM signing_keys WHERE alg='ES256'").get().n, 2);
     assert.ok(env.DB.db.prepare('SELECT retired_at FROM signing_keys WHERE kid=?').get(old.kid).retired_at);
-    // Unreadable is not compromised: the old public key keeps verifying tokens it signed for the overlap window.
     assert.deepEqual(es(await jwksDocument(env)).map(k => k.kid), [old.kid, next.kid]);
     assert.deepEqual(es(await jwksDocument(env, Date.now() + RETIRED_KEEP_MS + 1000)).map(k => k.kid), [next.kid]);
     assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM audit WHERE event='oidc_key_unreadable'").get().n, 1);
@@ -72,11 +90,9 @@ test('emergency revocation drops a key from JWKS at once and signs with a replac
 test('sealed signing key cannot be copied to another kid (AAD binding)', async t => {
     const { env } = await world(t); await signingKey(env);
     env.DB.db.exec("UPDATE signing_keys SET kid='swapped'");
-    const next = await signingKey(env);
-    assert.notEqual(next.kid, 'swapped');
-    // The swapped row never signs again; its public half stays only for the overlap window.
-    assert.deepEqual(es(await jwksDocument(env)).map(k => k.kid), ['swapped', next.kid]);
-    assert.equal((await signingKey(env)).kid, next.kid);
+    await assert.rejects(signingKey(env), error => error.code === 'key_unavailable' && error.status === 503);
+    await assert.rejects(jwksDocument(env), error => error.code === 'key_unavailable' && error.status === 503);
+    assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM audit WHERE event='oidc_key_unreadable'").get().n, 1);
 });
 test('unreadable prepublished key is retired before JWKS is returned', async t => {
     const { env } = await world(t), now = Date.now();

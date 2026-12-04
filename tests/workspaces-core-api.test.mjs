@@ -289,7 +289,8 @@ test('a personal workspace has one owner, takes no invitations, and stays unique
 
 test('products require the app flag and an owner or a verified realm admin, and notify the before-and-after recipients', async t => {
     const w = await setup(t);
-    const creator = await w.actor('creator@example.com'), admin = await w.actor('admin@example.com');
+    w.db.exec("UPDATE admins SET role='realm' WHERE email='admin@example.com'");
+    const creator = await w.actor('creator@example.com'), admin = await w.actor('admin@example.com', 'app', { mfa: true });
     const workspaceAdmin = await w.actor('workspace-admin@example.com');
     const { workspace_id } = await w.team(creator);
     const path = root + '/' + workspace_id;
@@ -309,7 +310,7 @@ test('products require the app flag and an owner or a verified realm admin, and 
     const update = (who, add, remove, auth) => w.api('POST', path + '/products', { actor_token: who.actor_token, add, remove }, auth);
     const other = basic('other');
     const otherOwner = await w.actor(creator.email, 'other');
-    const otherAdmin = await w.actor(admin.email, 'other');
+    const otherAdmin = await w.actor(admin.email, 'other', { mfa: true });
     const otherMember = await w.actor(workspaceAdmin.email, 'other');
     for (const [add, remove] of [[['tasks'], []], [[], ['tasks']], [['notes', 'tasks'], []], [['UPPER'], []]]) {
         assert.deepEqual(await response(await update(creator, add, remove), 400), {
@@ -510,25 +511,33 @@ test('resources must meet the app prefix and are unique globally; only the regis
     await error(await w.api('PUT', secondPath, { resource }), 'workspace_closed', 409);
 });
 
-test('closing cannot race a hold or a roster change past the transaction guard', async t => {
+test('closing cannot race a hold past the transaction guard and atomically tears down concurrent members', async t => {
     const w = await setup(t);
     const owner = await w.actor('owner@example.com'), member = await w.actor('member@example.com');
     const { workspace_id } = await w.team(owner);
     const path = root + '/' + workspace_id;
     const close = () => w.api('POST', path + '/close', { actor_token: owner.actor_token });
     const batch = w.env.DB.batch.bind(w.env.DB);
-    let race = () => w.addMember(workspace_id, member, 'viewer');
+    let race = () => w.db.prepare('INSERT INTO workspace_holds(workspace_id,client_id,reason,created) VALUES(?,?,?,?)')
+        .run(workspace_id, 'app', 'A competing hold', Date.now());
     const intercepted = t.mock.method(w.env.DB, 'batch', statements => {
         race();
         return batch(statements);
     });
-    await error(await close(), 'conflict', 409);
-    race = () => w.db.prepare('INSERT INTO workspace_holds(workspace_id,client_id,reason,created) VALUES(?,?,?,?)')
-        .run(workspace_id, 'app', 'A competing hold', Date.now());
     await error(await close(), 'workspace_held', 409);
-    intercepted.mock.restore();
     assert.equal((await response(await w.api('GET', path))).version, 1);
     assert.equal(w.db.prepare('SELECT count(*) AS n FROM workspace_event_outbox WHERE workspace_id=?').get(workspace_id).n, 1);
+    intercepted.mock.restore();
     await response(await w.api('DELETE', path + '/holds'));
+    const concurrentClose = t.mock.method(w.env.DB, 'batch', statements => {
+        w.addMember(workspace_id, member, 'viewer');
+        w.db.prepare("INSERT INTO client_admissions(user_id,client_id,created,source) VALUES(?,'app',?,'workspace')").run(member.id, Date.now());
+        w.db.prepare("INSERT INTO app_sessions(client_id,user_id,sid,created) VALUES('app',?,?,?)").run(member.id, member.session.sid, Date.now());
+        return batch(statements);
+    });
     assert.equal((await response(await close())).status, 'closed');
+    concurrentClose.mock.restore();
+    assert.equal(w.db.prepare("SELECT count(*) AS n FROM client_admissions WHERE user_id=? AND source='workspace'").get(member.id).n, 0);
+    assert.equal(w.db.prepare('SELECT count(*) AS n FROM app_sessions WHERE user_id=?').get(member.id).n, 0);
+    assert.equal(w.db.prepare('SELECT count(*) AS n FROM logout_outbox WHERE user_id=?').get(member.id).n, 1);
 });

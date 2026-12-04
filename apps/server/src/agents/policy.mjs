@@ -3,6 +3,7 @@ import { getClient } from '../oidc/clients.mjs';
 import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { agentSettings } from './settings.mjs';
 import { resourceUrl, underPrefix } from './uris.mjs';
+import { metadataUrl } from './metadata-http.mjs';
 import { resolveAgent } from './registration.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { workspaceClientSql } from '../workspaces/access.mjs';
@@ -23,8 +24,12 @@ export async function checkPolicy(env, values, session) {
     invariant(settings.agent_registration_methods.includes(method), 'access_denied', 'Registration method is not allowed.', 403);
     // The allowlist narrows which client IDs may ask; it does not authenticate them. Only private_key_jwt does (S1).
     // Host entries match the full host, so an entry never admits another port on the same name (S9).
-    invariant(!settings.agent_allowlist.length || (method === 'metadata_document' && settings.agent_allowlist.some(entry =>
-        entry === values.client_id || entry === new URL(values.client_id).host)), 'access_denied', 'Agent is not allowlisted.', 403);
+    if (settings.agent_allowlist.length) {
+        invariant(method === 'metadata_document', 'access_denied', 'Agent is not allowlisted.', 403);
+        const { url } = metadataUrl(values.client_id);
+        invariant(settings.agent_allowlist.some(entry => entry === values.client_id || entry === url.host),
+            'access_denied', 'Agent is not allowlisted.', 403);
+    }
     const scopes = (values.scope || '').split(' ');
     invariant(scopes.length > 0 && new Set(scopes).size === scopes.length && scopes.every(scope => catalogueHasScope(settings, scope)), 'invalid_scope', 'Request scopes from the app catalogue.');
     const agent = await resolveAgent(env, values.client_id);
@@ -36,10 +41,13 @@ export async function checkPolicy(env, values, session) {
     return { app: current, agent, settings, method };
 }
 
-const registeredWorkspace = `SELECT w.id,w.name FROM workspace_resources wr
-    JOIN workspaces w ON w.id=wr.workspace_id JOIN clients c ON c.realm_id=w.realm_id
-    WHERE wr.resource=? AND c.id=? AND c.realm_id=? AND w.status='active' AND ${workspaceClientSql('c')}`;
-const workspaceMember = `EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=registered.id AND m.user_id=?)`;
+const registeredWorkspace = `SELECT w.id,w.name,w.status,wr.client_id FROM workspace_resources wr
+    JOIN workspaces w ON w.id=wr.workspace_id
+    WHERE wr.resource=? AND w.realm_id=?`;
+const registeredAllowed = `registered.status='active' AND EXISTS(SELECT 1 FROM clients c
+    WHERE c.id=? AND c.realm_id=? AND registered.client_id=c.id AND ${workspaceClientSql('c')}
+    AND EXISTS(SELECT 1 FROM workspace_products p WHERE p.workspace_id=registered.id AND p.product=c.product))
+    AND EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=registered.id AND m.user_id=?)`;
 export function requireWorkspaceMember(allowed) {
     invariant(allowed, 'access_denied', 'Join this workspace before connecting an agent.', 403);
 }
@@ -47,15 +55,15 @@ export async function consentResourceDetails(env, app, resource, userId) {
     const realm = realmId(env);
     const details = await env.DB.prepare(`WITH registered AS (${registeredWorkspace})
         SELECT (SELECT name FROM registered) AS workspaceName,
-            NOT EXISTS(SELECT 1 FROM registered WHERE NOT ${workspaceMember}) AS allowed,
+            NOT EXISTS(SELECT 1 FROM registered WHERE NOT (${registeredAllowed})) AS allowed,
             (SELECT wr.name FROM workspace_resources wr JOIN workspaces w ON w.id=wr.workspace_id
              WHERE wr.resource=? AND wr.client_id=? AND w.realm_id=?) AS resourceName`)
-        .bind(resource, app.id, realm, userId, resource, app.id, realm).first();
+        .bind(resource, realm, app.id, realm, userId, resource, app.id, realm).first();
     requireWorkspaceMember(details.allowed === 1);
     return details;
 }
 // Consent must still be eligible when the request is consumed and the grant inserted.
 export const workspaceConsentGuard = (env, app, resource, userId) => ({
-    sql: `NOT EXISTS(SELECT 1 FROM (${registeredWorkspace}) registered WHERE NOT ${workspaceMember})`,
-    args: [resource, app.id, realmId(env), userId]
+    sql: `NOT EXISTS(SELECT 1 FROM (${registeredWorkspace}) registered WHERE NOT (${registeredAllowed}))`,
+    args: [resource, realmId(env), app.id, realmId(env), userId]
 });

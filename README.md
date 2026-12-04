@@ -8,7 +8,7 @@ OAuth 2.1 authorization server that runs on Cloudflare Workers with D1. The Work
   carries the app's name and look from start to finish, and pages that end a sign-in lead back to the person's own apps.
 - **Two-factor where it matters:** authenticator apps, passkeys and recovery codes; per-app MFA policy, step-up
   (`acr_values`, `max_age`) and MFA for admins and for approving agents. The account console has Profile, Apps,
-  Security, Sessions and Agents pages; people can change their email, delete their account or revoke an agent’s access.
+  Workspaces, Security, Sessions and Agents pages; people can change their email, delete their account or revoke an agent’s access.
 - **Agents connect for a person, never as one.** A person gives their agent (Claude Code, Cursor, Codex, a CLI) an
   app's MCP address. The agent discovers Imprim, the person approves one workspace and ticks the permissions they
   want to give, and the agent gets 60-second, audience-bound tokens that the person can revoke at any time. An app can
@@ -30,7 +30,7 @@ OAuth 2.1 authorization server that runs on Cloudflare Workers with D1. The Work
 - **Your people's language.** Pages and emails in English, Spanish, French, German and Portuguese (Brazil), chosen
   by the app's `ui_locales`, the person's choice or the browser. Every email has a branded HTML part, light and dark,
   beside its plain text.
-- **Account and admin in one app.** Each person manages their profile, security, sessions and agents; admins manage
+- **Account and admin in one app.** Each person manages their profile, apps, workspaces, security, sessions and agents; admins manage
   apps, users, service clients, workspaces, branding, audit, keys and realms. One Lit app over JSON APIs.
 
 Docs: **https://vibernt.github.io/imprim/**. Start with [Getting started](docs/GETTING_STARTED.md).
@@ -127,7 +127,7 @@ npm run check
 | `apps/server/src/` | The Worker: routes, sign-in, OIDC, agents, realms, admin console, pages, languages (`i18n/`), email, maintenance |
 | `apps/server/public/` | Static assets: generated Fire assets (`fire/`), the built app (`ui/`) and `_headers` |
 | `apps/web/` | The Lit account and admin app |
-| `apps/server/migrations/` | D1 schema, `0001` to `0034` |
+| `apps/server/migrations/` | D1 schema, `0001` to `0038` |
 | `packages/imprim-client/` | Zero-dependency client for apps and MCP servers |
 | `examples/mcp-probe/` | A complete MCP server that accepts agents through Imprim, and a scripted agent that tests it |
 | `scripts/` | Offline SQL generators for realms, clients and user imports; checks (including translations); email preview; client build |
@@ -137,7 +137,7 @@ npm run check
 
 ## Built with
 
-Every page uses the [Fire v0.16.0 design system](docs/fire/README.md) (MIT), from its pinned package, with
+Every page uses the [Fire v0.17.2 design system](docs/fire/README.md) (MIT), from its pinned package, with
 Lit for the account and admin app, fonts under the SIL Open Font License and [Lucide](https://lucide.dev) icons (ISC).
 
 ## Status

@@ -1,4 +1,4 @@
-import { cleanDeliveryHistory } from './retention.mjs';
+import { cleanDeliveryHistory, cleanRetentionHistory } from './retention.mjs';
 import { dispatchDeliveries } from './outbox.mjs';
 import { deliverLogout } from '../oidc/backchannel.mjs';
 import { deliverRevocation } from '../agents/revocation.mjs';
@@ -21,19 +21,21 @@ async function maintain(env) {
     const sweeps = await Promise.allSettled((await configuredRealms(env)).map(realm => keySweep(realmEnv(env, realm))));
     const now = Date.now();
     await cleanDeliveryHistory(env, now);
+    await cleanRetentionHistory(env, now);
     await cleanExpiredAppSessions(env, now);
     await expireSignupRequests(env, now);
-    for (const table of ['magic_links', 'oauth_states', 'auth_requests', 'codes', 'access_tokens', 'consumed_codes', 'sessions', 'invitations', 'rate_limits', 'agent_codes', 'agent_metadata_cache', 'agent_consumed_codes', 'agent_assertions', 'webauthn_challenges', 'email_changes', 'dpop_proofs'])
-        await env.DB.prepare(`DELETE FROM ${table} WHERE expires_at<=?`).bind(now).run();
+    const expiryTables = ['magic_links', 'oauth_states', 'auth_requests', 'codes', 'access_tokens', 'consumed_codes', 'sessions', 'invitations', 'rate_limits', 'agent_codes', 'agent_metadata_cache', 'agent_consumed_codes', 'agent_assertions', 'webauthn_challenges', 'email_changes', 'dpop_proofs'];
+    await env.DB.batch(expiryTables.map(table =>
+        env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE expires_at<=? LIMIT 5000)`).bind(now)));
     // Retain expired device codes for a day so pollers receive expired_token after the sweep.
-    await env.DB.prepare('DELETE FROM agent_devices WHERE expires_at<=?').bind(now - 86400000).run();
+    await env.DB.prepare('DELETE FROM agent_devices WHERE rowid IN (SELECT rowid FROM agent_devices WHERE expires_at<=? LIMIT 5000)').bind(now - 86400000).run();
     // An unused self-registration goes after 30 days, but never while a grant made with it is live: a person who uses
     // an assistant once a month would otherwise find it unable to refresh.
     await env.DB.prepare(`DELETE FROM agent_clients WHERE last_used<=? AND NOT EXISTS(SELECT 1 FROM agent_grants g
         WHERE g.client_id=agent_clients.id AND g.revoked_at IS NULL AND g.expires_at>?)`).bind(now - REGISTRATION_IDLE_MS, now).run();
     await sweepGrants(env, now);
-    await env.DB.prepare('DELETE FROM trusted_devices WHERE expires_at<=?').bind(now).run();
-    await env.DB.prepare('DELETE FROM mfa_factors WHERE confirmed=0 AND created<=?').bind(now - 3600000).run();
+    await env.DB.prepare('DELETE FROM trusted_devices WHERE rowid IN (SELECT rowid FROM trusted_devices WHERE expires_at<=? LIMIT 5000)').bind(now).run();
+    await env.DB.prepare('DELETE FROM mfa_factors WHERE rowid IN (SELECT rowid FROM mfa_factors WHERE confirmed=0 AND created<=? LIMIT 5000)').bind(now - 3600000).run();
     const failed = sweeps.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
 }
@@ -43,25 +45,31 @@ export const SPENT_REFRESH_KEEP_MS = 7 * 86400000, ENDED_GRANT_KEEP_MS = 30 * 86
 export async function sweepGrants(env, now = Date.now()) {
     await env.DB.prepare(`DELETE FROM agent_refresh_tokens WHERE rowid IN (SELECT rowid FROM agent_refresh_tokens
         WHERE spent_at IS NOT NULL AND spent_at<=? LIMIT 5000)`).bind(now - SPENT_REFRESH_KEEP_MS).run();
-    const ended = `SELECT id FROM agent_grants WHERE (revoked_at IS NOT NULL AND revoked_at<=?) OR expires_at<=? LIMIT 500`;
+    const ended = `SELECT id FROM agent_grants WHERE (revoked_at IS NOT NULL AND revoked_at<=?) OR expires_at<=? ORDER BY id LIMIT 500`;
     await env.DB.batch([
         env.DB.prepare(`DELETE FROM agent_devices WHERE grant_id IN (${ended})`).bind(now - ENDED_GRANT_KEEP_MS, now - ENDED_GRANT_KEEP_MS),
         env.DB.prepare(`DELETE FROM agent_grants WHERE id IN (${ended})`).bind(now - ENDED_GRANT_KEEP_MS, now - ENDED_GRANT_KEEP_MS)
     ]);
-    await env.DB.prepare('DELETE FROM audit WHERE id IN (SELECT id FROM audit WHERE created<=? ORDER BY id LIMIT 5000)').bind(now - AUDIT_RETENTION_MS - 86400000).run();
+    await env.DB.prepare('DELETE FROM audit WHERE id IN (SELECT id FROM audit WHERE created<=? ORDER BY created,id LIMIT 5000)').bind(now - AUDIT_RETENTION_MS - 86400000).run();
 }
 const DELIVERY = {
     human_logout: ['logout_outbox', deliverLogout], agent_revocation: ['agent_revocation_outbox', deliverRevocation],
     user_event: ['user_event_outbox', deliverUserEvent], workspace_event: ['workspace_event_outbox', deliverWorkspaceEvent]
 };
 export async function queue(batch, env) {
-    await Promise.all(batch.messages.map(async message => {
+    await Promise.allSettled(batch.messages.map(async message => {
         const route = DELIVERY[message.body?.type];
         if (!route) { message.retry({ delaySeconds: 3600 }); return; }
         try { await route[1](env, message); message.ack(); }
         catch (error) {
-            await recordDeliveryError(env, route[0], message.body.event_id, error);
-            message.retry({ delaySeconds: 10 });
+            let delaySeconds = 15;
+            try {
+                const backoff = await recordDeliveryError(env, route[0], message.body.event_id, error);
+                if (backoff?.delayMs) delaySeconds = Math.max(15, Math.min(3600, Math.round(backoff.delayMs / 1000)));
+            } catch (recordError) {
+                console.error(JSON.stringify({ type: 'outbox_error_record_failed', table: route[0], code: recordError?.code || 'db_error' }));
+            }
+            message.retry({ delaySeconds });
         }
     }));
 }

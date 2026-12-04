@@ -16,7 +16,8 @@ export async function setup(t) {
         UPDATE clients SET workspaces='shared',product='notes',workspace_admin='on',backchannel_uri='https://app.example/events',
            initiate_login_uri='https://app.example/sign-in',
            agent_resource_prefixes='["https://app.example/"]',agent_workspace_resources='["https://app.example/mcp"]' WHERE id='app';
-        UPDATE clients SET agent_resource_prefixes='["https://other.example/"]',agent_scope_catalogue='{"read":"Read"}',
+        UPDATE clients SET workspaces='shared',product='notes',agent_access='on',agent_resource_prefixes='["https://other.example/"]',
+           agent_workspace_resources='["https://other.example/mcp"]',agent_scope_catalogue='{"read":"Read"}',
            token_exchange_from='{"app":["read"]}' WHERE id='other';
         INSERT INTO realms(id,issuer,display_name,created) VALUES('foreign','https://foreign.example','Foreign',0);`);
     function addWorkspace(id, { name = id, product = 'notes', role = 'viewer', kind = 'team', status = 'active', realm = 'default' } = {}) {

@@ -5,7 +5,7 @@ import { authenticateClient, registeredUri } from './clients.mjs';
 import { readBody, json, tokenShape } from '../lib/http.mjs';
 import { invariant, AppError } from '../lib/errors.mjs';
 import { sha256, challengeOf, randomToken } from '../lib/crypto.mjs';
-import { sessionByHash } from '../auth/session.mjs';
+import { sessionByHash, sessionBySid } from '../auth/session.mjs';
 import { signIdToken } from './jwt.mjs';
 import { requireMethod } from './sign-in-methods.mjs';
 import { audit } from '../services/audit.mjs';
@@ -63,10 +63,14 @@ export async function token(request, env, ctx) {
         ]);
         invariant(false, 'invalid_grant', 'Code is invalid, expired, or already used.');
     }
-    const session = await sessionByHash(env, code.session_hash);
+    const session = await sessionByHash(env, code.session_hash) || (code.sid ? await sessionBySid(env, code.sid) : null);
     invariant(session, 'invalid_grant', 'Session or account unavailable.');
-    requireMethod(client, session.method, session.google_hd, true);
-    const idToken = await signIdToken(env, session, code, client.id_token_signed_response_alg ?? 'ES256'), accessToken = randomToken();
+    // Use authorization-time claims snapshotted on the code so a later session continuation cannot rewrite them.
+    const auth = code.method != null
+        ? { ...session, auth_time: code.auth_time, amr: code.amr, mfa_at: code.mfa_at, method: code.method, google_hd: code.google_hd }
+        : session;
+    requireMethod(client, auth.method, auth.google_hd, true);
+    const idToken = await signIdToken(env, auth, code, client.id_token_signed_response_alg ?? 'ES256'), accessToken = randomToken();
     const accessHash = await sha256(accessToken), admission = admissionGuard('s.user_id', client.id);
     const issued = await env.DB.batch([
         env.DB.prepare(`INSERT INTO access_tokens(hash,session_hash,client_id,scope,expires_at)

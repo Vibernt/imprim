@@ -24,9 +24,9 @@ Review the exact URLs with the app owner; the domains and paths below are exampl
 `github`, `google`, or a provider id from the realm's config, such as `microsoft` ([Realms](REALMS.md)). Example:
 `["google"]` offers only Google and refuses the email-link and GitHub endpoints. Empty arrays, unknown values and
 duplicates are rejected. Disabled methods are refused at start and at completion, not only hidden. An SSO session
-from a method the app does not allow needs a fresh sign-in. `passkey` adds "Sign in with a passkey" (people add
-passkeys at `/account/mfa`). With `password`, the sign-in page shows a password field and an "email me a link to
-set one" action ([Protocol](PROTOCOL.md#sign-in-and-sessions)).
+from a method the app does not allow needs a fresh sign-in. `passkey` adds "Sign in with a passkey" (people manage
+passkeys at `/account/security` in the account app, or enrol one mid-sign-in at `/account/mfa`). With `password`, the
+sign-in page shows a password field and a "Forgot password?" action ([Protocol](PROTOCOL.md#sign-in-and-sessions)).
 
 `google_hosted_domains` is an optional list of distinct lowercase Google Workspace domains, stored as JSON `[]`
 when unrestricted. Example: `["example.com","subsidiary.example"]`. Restrictions check Google's signed `hd` claim,
@@ -79,7 +79,8 @@ it grants no permission inside your app. `branding` overrides the realm's brandi
 (including the registered port); production clients must use HTTPS. Never register broad wildcard callback handlers.
 
 A public client has `secret_hash=NULL`; it must use PKCE, and cannot call the invitations endpoint. Confidential
-clients must use `client_secret_basic`, not form-post secrets. Rotate a secret in the console or with
+clients use `client_secret_basic` by default; `client_secret_post` is also supported on `/token`, `/revoke` and the
+workspace APIs (sending both Basic and form/body credentials is refused). Rotate a secret in the console or with
 `rotate-secret` ([Control plane](CONTROL_PLANE.md)): the new secret is shown once and the old one stops working at
 once, with no overlap, so switch the app in the same window.
 
@@ -128,7 +129,7 @@ email. This call registers admission; it does not send mail or grant workspace m
 ## Sign out
 
 An app session minted from an Imprim sign-in must expire within 30 days of that sign-in.
-Imprim retains the client/subject/session association for 30 days after creation and sends back-channel logout
+Imprim retains the client/subject/session association for 30 days after the last token exchange and sends back-channel logout
 only for unexpired associations. Renewing a local session alone does not extend that association. Require a new
 identity sign-in before minting a session that would exceed the 30-day limit.
 
@@ -342,6 +343,7 @@ What each version changed:
 | 0.3.0 | Wire change: agent revocation events are `secevent+jwt`. `iss` is required on the authorization response. Error text handling, JWKS refresh after 10 minutes, a failed discovery is not cached. Details below. |
 | 0.4.0 | Step-up: `startLogin({ acrValues, maxAge })`; ID tokens carry `acr`. |
 | 0.5.0 | `verifyAccessToken` checks a DPoP proof for a bound token (`dpop`, `requireDpop`) and returns `dpop_jti`. |
+| 0.13.0 | Adds `timeoutMs` (default 15 s) on outbound fetches, `verifyWorkspaceEventToken` and `handleWorkspaceEvent`, `'passkey'` and custom provider slugs in `startLogin({ provider })`, and `dpopSigningAlgs` on `verifyAccessToken`. Refuses private JWK keys in DPoP proofs, refuses a DPoP proof sent with an unbound access token, validates `redirectUri` as a URL, deduplicates concurrent JWKS refreshes, cancels unread response bodies, and fixes TypeScript return types for `handleCallback`, `setWorkspaceProducts`, `createWorkspace`, and `machineClients`. |
 | 0.12.0 | `verifyAccessToken` returns a string `workspace_id` when present. `listGrants` accepts a `workspace_id` filter, and `registerWorkspaceResource` accepts `{ name }`. Workspace machine clients add `requestMachineClient`, `machineClientRequest`, `machineClients` and `disableMachineClient`. Access-token verification returns `accountable_sub` when present. |
 | 0.11.0 | `startLogin({ profile: true })` adds the `profile` scope, so the ID token carries `name`. `closeWorkspace(id, { releaseOwnHold: true })` releases the app's own hold only if the close succeeds. |
 | 0.10.0 | Confidential clients can call `user(sub)` to read the current profile of a person the app currently admits. |

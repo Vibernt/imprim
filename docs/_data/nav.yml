@@ -12,6 +12,8 @@
     - { title: Shared workspaces, path: WORKSPACES.md, url: WORKSPACES.html, desc: "Team and personal workspaces, shared memberships, invitations and product access." }
     - { title: Self-serve sign-up, path: SIGNUP.md, url: SIGNUP.html, desc: "Hosted account creation with a team workspace for the app's product." }
     - { title: Branding, path: BRANDING.md, url: BRANDING.html, desc: "Logos, looks, words and links, per realm and per app." }
+    - { title: Languages, path: TRANSLATING.md, url: TRANSLATING.html, desc: "How a page's and an email's language is chosen, and how to add or fix a translation." }
+    - { title: Account and admin interface, path: WEB.md, url: WEB.html, desc: "The Lit account and admin interface, Fire templates, APIs and server-rendered pages." }
     - { title: Architecture, path: ARCHITECTURE.md, url: ARCHITECTURE.html, desc: "Components, schema and request flows." }
 - label: Reference
   items:

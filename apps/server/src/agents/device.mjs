@@ -12,6 +12,7 @@ import { authenticateAgent } from './client-auth.mjs';
 import { getSession } from '../auth/session.mjs';
 import { beginAgentSignIn } from './authorize.mjs';
 import { t } from '../i18n/index.mjs';
+import { admissionGuard } from '../services/admission.mjs';
 import { grantContext, tokenMaterial, usageStatements, dpopFor, bindStatement } from './grants.mjs';
 const DEVICE = 'urn:ietf:params:oauth:grant-type:device_code';
 export async function deviceAuthorization(request, env) {
@@ -81,11 +82,11 @@ export async function pollDevice(env, body, jkt = null) {
     const { grant, app } = await grantContext(env, row.grant_id);
     await limitAgentGrant(env, grant, app);
     const bound = dpopFor(app, grant, jkt), material = await tokenMaterial(env, grant, grant.scope, bound);
-    const guard = liveGrantGuard(grant, app, Date.now());
+    const issued = Date.now(), guard = liveGrantGuard(grant, app, issued), admission = admissionGuard('g.user_id', app.id);
     const result = await env.DB.batch([
         env.DB.prepare(`INSERT INTO agent_refresh_tokens(hash,grant_id,created) SELECT ?,d.grant_id,? FROM agent_devices d JOIN agent_grants g ON g.id=d.grant_id
             WHERE d.hash=? AND d.status='approved' AND d.expires_at>? AND g.revoked_at IS NULL AND g.expires_at>? AND ${guard.sql}
-            AND EXISTS(SELECT 1 FROM client_admissions a WHERE a.user_id=g.user_id AND a.client_id=g.app_id)`).bind(material.hash, Date.now(), hash, Date.now(), Date.now(), ...guard.args),
+            AND ${admission.sql}`).bind(material.hash, issued, hash, issued, issued, ...guard.args, ...admission.args),
         env.DB.prepare("UPDATE agent_devices SET status='consumed' WHERE hash=? AND EXISTS(SELECT 1 FROM agent_refresh_tokens WHERE hash=?)").bind(hash, material.hash),
         ...(bound ? [bindStatement(env, grant, bound, material.hash)] : [])
     ]);

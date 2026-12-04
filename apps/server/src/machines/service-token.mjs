@@ -31,6 +31,7 @@ export async function serviceToken(request, env, body) {
     const asked = body.scope === undefined ? allowed : String(body.scope).split(' ');
     invariant(asked.length && new Set(asked).size === asked.length && asked.every(scope => allowed.includes(scope) && Object.hasOwn(catalogue, scope)), 'invalid_scope', 'Request scopes this service client is allowed.');
     const jkt = await verifyDpop(env, request, `${env.ISSUER}/token`), now = Math.floor(Date.now() / 1000), scope = asked.join(' ');
+    invariant(app.agent_dpop !== 'required' || jkt, 'invalid_dpop_proof', 'This app requires DPoP-bound tokens.', 400);
     if (workspace) invariant(await liveWorkspaceMachineResource(env, service, body.resource), 'invalid_target', 'This service client cannot reach that resource.');
     const token = await signAgentJwt(env, { iss: env.ISSUER, aud: body.resource, sub: serviceSubject(service.id), client_id: service.id,
         grant_id: serviceSubject(service.id), scope,

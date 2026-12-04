@@ -1,7 +1,8 @@
 import { appName } from '../branding/app-identity.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { deviceText } from '../lib/device.mjs';
-import { t } from '../i18n/index.mjs';
+import { t, localeOf } from '../i18n/index.mjs';
+import { placeName } from '../i18n/place.mjs';
 import { appSessionLifetimeMs } from '../oidc/app-sessions.mjs';
 import { logoutStatements, flushLogouts } from '../oidc/backchannel.mjs';
 import { audit } from '../services/audit.mjs';
@@ -16,9 +17,11 @@ export async function readSessions(env, session) {
             WHERE a.user_id=? AND c.realm_id=? GROUP BY a.client_id ORDER BY signed_in DESC LIMIT 50`).bind(session.user_id, realmId(env)).all(),
         env.DB.prepare('SELECT hash,name,expires_at FROM trusted_devices WHERE user_id=? AND expires_at>? ORDER BY last_used DESC').bind(session.user_id, now).all()
     ]);
+    const locale = localeOf(env);
     return {
         sessions: sessions.results.map(s => ({ ...s, current: s.sid === session.sid,
-            device: s.device ? deviceText(s.device, (id, vars) => t(env, id, vars)) : t(env, 'Unknown device') })),
+            device: s.device ? deviceText(s.device, (id, vars) => t(env, id, vars)) : t(env, 'Unknown device'),
+            location: s.location ? placeName(locale, s.location) : s.location })),
         apps: await Promise.all(apps.results.map(async ({ client_id, branding, signed_in, href }) =>
             ({ client_id, name: await appName(env, { id: client_id, branding }), signed_in, href }))),
         browsers: browsers.results

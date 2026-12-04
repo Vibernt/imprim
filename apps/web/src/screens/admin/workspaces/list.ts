@@ -20,7 +20,7 @@ function statusFilter(filter: string) {
     <div class="fd-filter" ?data-active=${Boolean(filter)} data-default="All statuses"
       @fd:change=${(event: CustomEvent<{ value: string | null }>) => { if (event.detail.value === null) void navigate(root); }}>
       <button class="fd-filter-trigger" type="button" data-fd-menu="workspace-status-menu" aria-haspopup="menu" aria-expanded="false">
-        ${icon('circle-dot')}<span class="fd-filter-value">${filter ? cap(filter) : 'All statuses'}</span>${icon('chevron-down')}
+        ${icon('circle-dot')}<span class="fd-filter-value">${filter ? cap(filter) : 'All statuses'}</span><i class="fd-filter-chevron" data-icon="chevron-down" data-size="14" aria-hidden="true"></i>
       </button>
       ${filter ? html`<button class="fd-filter-clear" type="button" aria-label="Clear status filter">${icon('x')}</button>` : nothing}
     </div>

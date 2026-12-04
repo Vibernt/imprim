@@ -80,11 +80,11 @@ test('failed queue and receiver keep durable outbox, scheduled dispatcher retrie
     await scheduled(w.env); assert.equal(w.events.filter(e => e.type !== 'user_event').length, 2);
     t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
     let retries = 0;
-    await queue({ messages: w.events.filter(body => body.type !== 'user_event').map(body => ({ body, ack() { assert.fail('failed receiver was acked'); }, retry({ delaySeconds }) { assert.equal(delaySeconds, 10); retries++; } })) }, w.env);
+    await queue({ messages: w.events.filter(body => body.type !== 'user_event').map(body => ({ body, ack() { assert.fail('failed receiver was acked'); }, retry({ delaySeconds }) { assert.equal(delaySeconds, 15); retries++; } })) }, w.env);
     assert.equal(retries, 2);
     for (const table of ['logout_outbox','agent_revocation_outbox']) {
         assert.equal(w.env.DB.db.prepare(`SELECT delivered_at FROM ${table}`).get().delivered_at, null);
-        w.env.DB.db.exec(`UPDATE ${table} SET queued_at=0`);
+        w.env.DB.db.exec(`UPDATE ${table} SET queued_at=0, next_attempt_at=0`);
     }
     await scheduled(w.env); assert.equal(w.events.filter(e => e.type !== 'user_event').length, 4);
 });

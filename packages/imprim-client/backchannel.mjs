@@ -87,11 +87,12 @@ export function backchannelMethods(verify, fail) {
     const verifyLogoutToken = (token, options = {}) => verify(token, { logout: true, clockSkewSeconds: options.clockSkewSeconds });
     const verifyRevocationToken = (token, options = {}) => verify(token, { revocation: true, clockSkewSeconds: options.clockSkewSeconds });
     const verifyUserEventToken = (token, options = {}) => verify(token, { userEvent: true, clockSkewSeconds: options.clockSkewSeconds });
+    const verifyWorkspaceEventToken = (token, options = {}) => verify(token, { workspaceEvent: true, clockSkewSeconds: options.clockSkewSeconds });
     const formFields = [
         ['logout_token', 'logout', verifyLogoutToken],
         ['revocation_token', 'revocation', verifyRevocationToken],
         ['event_token', 'user', verifyUserEventToken],
-        ['workspace_token', 'workspace', (token, options = {}) => verify(token, { workspaceEvent: true, clockSkewSeconds: options.clockSkewSeconds })]
+        ['workspace_token', 'workspace', verifyWorkspaceEventToken]
     ];
     async function verifyBackchannel(form, options) {
         if (!form || typeof form.getAll !== 'function') fail('invalid_response', 'FormData or URLSearchParams required.');
@@ -111,11 +112,14 @@ export function backchannelMethods(verify, fail) {
         return event.claims;
     }
     return {
-        verifyLogoutToken, verifyRevocationToken, verifyUserEventToken, verifyBackchannel,
+        verifyLogoutToken, verifyRevocationToken, verifyUserEventToken, verifyWorkspaceEventToken, verifyBackchannel,
         // { sub, event, data, toe, jti }: deduplicate jti; apply by latest toe; event is one of USER_EVENTS.
         async handleUserEvent(request) {
             const { sub, event, data, toe, jti } = await readEvent(request, 'user');
             return { sub, event, data, toe, jti };
+        },
+        async handleWorkspaceEvent(request) {
+            return readEvent(request, 'workspace');
         },
         async handleBackchannelLogout(request) {
             const { sub, sid, jti } = await readEvent(request, 'logout');

@@ -5,8 +5,9 @@ import { isAdmin } from '../admission.mjs';
 import { appInitial } from '../../branding/app-identity.mjs';
 import { EMAILS } from './messages.mjs';
 import { resolveBranding } from '../../branding/tokens.mjs';
+import { resolveLook } from '../../branding/look.mjs';
 import { realmId } from '../../realms/realm.mjs';
-import { subjectOf, renderText, renderHtml, footerLines } from './render.mjs';
+import { subjectOf, renderText, renderHtml, footerLines, oneLine } from './render.mjs';
 // PNG and JPEG show in every client that shows images; SVG and WebP do not (Gmail, Outlook), so those brands get dots.
 const INLINE = ['image/png', 'image/jpeg'];
 export const base64 = bytes => { let text = ''; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(text); };
@@ -28,12 +29,26 @@ export async function composeEmail(env, { kind, to, vars = {}, links = {}, brand
     const loginPath = EMAILS[kind].security && await isAdmin(env, to) ? '/admin/login' : '/login';
     const all = { login_url: `${env.ISSUER}${loginPath}`, account_url: `${env.ISSUER}/account`, ...links };
     const footer = footerLines(locale, branding, brandCopyIn(locale, branding, 'footer'));
-    const light = await inlineLogo(env, branding.logo_light, 'logo-light'), dark = light ? await inlineLogo(env, branding.logo_dark, 'logo-dark') : null;
-    const mark = light ? null : await inlineLogo(env, branding.mark, 'brand-mark');
+    const theme = resolveLook(branding.look).theme;
+    let light = null, dark = null;
+    if (theme === 'dark') {
+        dark = await inlineLogo(env, branding.logo_dark, 'logo-dark');
+    } else if (theme === 'light') {
+        light = await inlineLogo(env, branding.logo_light, 'logo-light');
+    } else {
+        light = await inlineLogo(env, branding.logo_light, 'logo-light');
+        dark = light ? await inlineLogo(env, branding.logo_dark, 'logo-dark') : null;
+    }
+    const mark = (light || dark) ? null : await inlineLogo(env, branding.mark, 'brand-mark');
     const logos = { mark: mark?.contentId, light: light?.contentId, dark: dark?.contentId };
-    const mail = { from: env.EMAIL_FROM, to, subject: subjectOf(kind, locale, { realmName: env.REALM.display_name, vars: values }),
-        text: renderText(kind, locale, { vars: values, links: all, footer, anyBrowser }),
-        html: renderHtml(kind, locale, { vars: values, links: all, branding, name, initial: app ? appInitial(env, name) : name, logos, footer, lang: htmlLang(locale, branding.locale), anyBrowser }) };
+    const fromAddress = oneLine(env.EMAIL_FROM).trim();
+    const fromName = env.EMAIL_FROM_NAME ? oneLine(env.EMAIL_FROM_NAME).trim() : '';
+    const replyTo = env.EMAIL_REPLY_TO ? oneLine(env.EMAIL_REPLY_TO).trim() : '';
+    const approval = kind === 'signup_link' && env.REALM?.signup === 'approval';
+    const mail = { from: fromName ? { email: fromAddress, name: fromName } : fromAddress, ...(replyTo ? { replyTo } : {}),
+        to, subject: subjectOf(kind, locale, { realmName: env.REALM.display_name, vars: values }),
+        text: renderText(kind, locale, { vars: values, links: all, footer, anyBrowser, approval }),
+        html: renderHtml(kind, locale, { vars: values, links: all, branding, name, initial: app ? appInitial(env, name) : name, logos, footer, lang: htmlLang(locale, branding.locale), anyBrowser, approval }) };
     const attachments = [light, dark, mark].filter(Boolean);
     return attachments.length ? { ...mail, attachments } : mail;
 }

@@ -50,8 +50,8 @@ const ENGLISH = {
     factor_removed: [{ vars: { name: 'Phone' } }, 'Vibernt: a second step was removed', `The authenticator "Phone" was removed from your account.${security}${footer}`],
     recovery_codes_regenerated: [{}, 'Vibernt: new recovery codes were generated', `Your recovery codes were replaced. The old ones no longer work.${security}${footer}`],
     email_change_requested: [{ vars: { email: 'new@example.com' } }, 'Vibernt: email change requested', `Someone signed in to your account asked to change its email to new@example.com. Nothing changes until that address is confirmed.${security}${footer}`],
-    email_changed: [{ vars: { old: 'old@example.com', new: 'new@example.com' } }, 'Vibernt: your email was changed', `Your account's email changed from old@example.com to new@example.com. If you did not do this, contact the app you use.${security}${footer}`],
-    account_deleted: [{}, 'Vibernt: your account was deleted', `Your account was deleted and you were signed out everywhere.${security}${footer}`]
+    email_changed: [{ vars: { old: 'old@example.com', new: 'new@example.com' } }, 'Vibernt: your email was changed', `Your account's email changed from old@example.com to new@example.com. If you did not do this, contact the app you use.${footer}`],
+    account_deleted: [{}, 'Vibernt: your account was deleted', `Your account was deleted and you were signed out everywhere.${footer}`]
 };
 async function setup(t) {
     const w = await world(t);
@@ -65,7 +65,7 @@ test('every kind of email has an exact English text part and an HTML part', asyn
         const mail = await composeEmail(w.env, { kind, to: 'p@example.com', locale: 'en', ...options });
         assert.equal(mail.subject, subject, kind);
         assert.equal(mail.text, text, kind);
-        assert.equal(mail.from, 'signin@example.com');
+        assert.deepEqual(mail.from, { email: 'signin@example.com', name: 'Vibernt' });
         assert.match(mail.html, /^<!doctype html><html lang="en" dir="ltr">/, kind);
         assert.ok(mail.html.includes('<meta name="color-scheme" content="light dark">'), kind);
         assert.ok(mail.html.includes('@media (prefers-color-scheme: dark)'), kind);
@@ -95,8 +95,8 @@ test('the HTML part escapes every value: agent names, brand names, reasons and d
         for (const mail of mails) {
             assert.ok(!mail.html.includes('<img src=x'), 'no raw markup from input');
             assert.ok(mail.html.includes('&lt;img src=x onerror=alert(1)&gt;'));
-            // Links are the issuer's own, or none.
-            for (const [, href] of mail.html.matchAll(/href="([^"]*)"/g)) assert.ok(href.startsWith(ISSUER + '/'), href);
+            // Links are the issuer's own, or the brand's validated support_email.
+            for (const [, href] of mail.html.matchAll(/href="([^"]*)"/g)) assert.ok(href.startsWith(ISSUER + '/') || href === 'mailto:help@acme.example', href);
             assert.ok(!/<(script|iframe|form|object|link)/i.test(mail.html));
             assert.ok(!/src="(?!cid:)/.test(mail.html), 'no remote images');
         }

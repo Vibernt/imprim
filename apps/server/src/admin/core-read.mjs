@@ -24,14 +24,14 @@ async function clients(env, id, action, query) {
         invariant(draft, 'not_found', 'Client not found.', 404);
         return json({ ...draftClientView(draft, clientEditorDefaults()), providers: providerNames(env) });
     }
-    const activeClients = env.DB.prepare('SELECT * FROM clients WHERE realm_id=? ORDER BY id').bind(realm);
+    const activeClients = env.DB.prepare('SELECT * FROM clients WHERE realm_id=? ORDER BY id LIMIT 200').bind(realm);
     if (query.get('include_drafts') !== '1') {
         const { results } = await activeClients.all();
         return json({ clients: results.map(publicClient) });
     }
     const [active, drafts] = await env.DB.batch([
         activeClients,
-        env.DB.prepare('SELECT id,configuration FROM client_drafts WHERE realm_id=?').bind(realm)
+        env.DB.prepare('SELECT id,configuration FROM client_drafts WHERE realm_id=? ORDER BY id LIMIT 200').bind(realm)
     ]);
     const defaults = clientEditorDefaults();
     const entries = [...active.results.map(publicClient), ...drafts.results.map(draft => draftClientView(draft, defaults))];

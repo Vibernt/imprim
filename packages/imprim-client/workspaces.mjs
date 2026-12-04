@@ -68,7 +68,7 @@ export function workspaceMethods(send, fail) {
             return send('PUT', `${workspacePath(id)}/holds`, { reason });
         },
         async releaseWorkspace(id, reason) {
-            return send('DELETE', `${workspacePath(id)}/holds`, { reason });
+            return send('DELETE', `${workspacePath(id)}/holds`, reason === undefined ? undefined : { reason });
         },
         async registerWorkspaceResource(id, resource, { name } = {}) {
             return send('PUT', `${workspacePath(id)}/resources`, { resource, name });

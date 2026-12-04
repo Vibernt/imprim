@@ -42,17 +42,17 @@ test('fire review: every Lit screen at 1440 and 375, light and dark', { timeout:
     const client = db.prepare('SELECT id FROM clients ORDER BY id LIMIT 1').get();
     const routes = [
         // Fire's review overrides data-theme. The sign-in smoke exercises the fixed-dark console under both system themes.
-        ['/login', 'realm-sign-in'],
-        ['/account', 'account'], ['/account/apps', 'account-apps'], ['/account/security', 'account-security'], ['/account/sessions', 'account-sessions'],
-        ['/account/agents', 'account-agents'], ['/account/workspaces', 'account-workspaces'],
-        ['/account/workspaces/ws_review', 'account-workspace-detail'], [approvalPath(request_id), 'machine-approval'], ['/admin/clients', 'clients'], ['/admin/clients/new', 'client-new'],
-        ['/admin/clients/' + client.id, 'client-edit'], ['/admin/clients/draft-notes', 'client-draft'], ['/admin/services', 'services'], ['/admin/users', 'users'],
-        ['/admin/users/' + user.id, 'user-detail'], ['/admin/audit', 'audit'], ['/admin/signups', 'signups'], ['/admin/workspaces', 'workspaces'],
-        ['/admin/workspaces?create=1', 'workspace-new'], ['/admin/workspaces/ws_review', 'workspace-detail'],
-        ['/admin/workspaces/ws_review_held', 'workspace-detail-held'], ['/admin/workspaces/ws_review/close', 'workspace-close'],
-        ['/admin/branding', 'branding'], ['/admin/settings', 'configuration'],
-        ['/admin/keys', 'keys'], ['/admin/realms', 'realms'], ['/admin/realms?create=1', 'realm-new'], ['/admin/realms?realm=default', 'realm-edit']
-    ].map(([path, name]) => ({ path, name }));
+        ['/login', 'realm-sign-in', 'auth-centered'],
+        ['/account', 'account', 'settings'], ['/account/apps', 'account-apps', 'catalog'], ['/account/security', 'account-security', 'settings'], ['/account/sessions', 'account-sessions', 'sessions'],
+        ['/account/agents', 'account-agents', 'api-keys'], ['/account/workspaces', 'account-workspaces', 'catalog'],
+        ['/account/workspaces/ws_review', 'account-workspace-detail', 'record'], [approvalPath(request_id), 'machine-approval', 'auth-centered'], ['/admin/clients', 'clients', 'catalog'], ['/admin/clients/new', 'client-new', 'form'],
+        ['/admin/clients/' + client.id, 'client-edit', 'form'], ['/admin/clients/draft-notes', 'client-draft', 'form'], ['/admin/services', 'services', 'api-keys'], ['/admin/users', 'users', 'catalog'],
+        ['/admin/users/' + user.id, 'user-detail', 'record'], ['/admin/audit', 'audit', 'audit'], ['/admin/signups', 'signups', 'decisions'], ['/admin/workspaces', 'workspaces', 'catalog'],
+        ['/admin/workspaces?create=1', 'workspace-new', 'form'], ['/admin/workspaces/ws_review', 'workspace-detail', 'record'],
+        ['/admin/workspaces/ws_review_held', 'workspace-detail-held', 'record'], ['/admin/workspaces/ws_review/close', 'workspace-close', 'form'],
+        ['/admin/branding', 'branding', 'settings'], ['/admin/settings', 'configuration', 'settings'],
+        ['/admin/keys', 'keys', 'api-keys'], ['/admin/realms', 'realms', 'catalog'], ['/admin/realms?create=1', 'realm-new', 'form'], ['/admin/realms?realm=default', 'realm-edit', 'form']
+    ].map(([path, name, follows]) => ({ path, name, follows }));
     const o = parseArgs(['--base', server.origin, '--routes', routes.map(r => r.path).join(',')]);
     Object.assign(o, { routes, out: '.fire-review', setup: { cookie: server.cookies.map(c => `${c.name}=${c.value}`) } });
     const result = await review(o);

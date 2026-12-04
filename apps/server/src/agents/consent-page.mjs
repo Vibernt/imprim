@@ -6,7 +6,7 @@ import { t, tHtml, tPlural, brandCopy, formatDate } from '../i18n/index.mjs';
 import { deviceText } from '../lib/device.mjs';
 import { workspace } from './uris.mjs';
 
-function replacementOptions(env, grants) {
+function replacementOptions(env, grants, choosing) {
     if (!grants.length) return '';
     const title = t(env, 'Already connected');
     const options = grants.map((grant, index) => {
@@ -15,9 +15,9 @@ function replacementOptions(env, grants) {
         const date = formatDate(env, grant.created, { month: 'short', day: 'numeric', year: 'numeric' });
         const description = [grant.workspace_name, place && t(env, 'Approved on {device}', { device: place }),
             t(env, 'Connected {date}', { date }), grant.scope].filter(Boolean).join(' · ');
-        return radio('replace', grant.label || grant.client_name, { value: grant.id, description, checked: index === 0 });
+        return radio('replace', grant.label || grant.client_name, { value: grant.id, description, checked: !choosing && index === 0 });
     });
-    options.push(radio('replace', t(env, 'Keep it and add a new connection'), { value: '' }));
+    options.push(radio('replace', t(env, 'Keep it and add a new connection'), { value: '', checked: choosing }));
     return section(title, '', `<div class="fd-stack" data-gap="2" role="radiogroup" aria-label="${e(title)}">${options.join('')}</div>`);
 }
 
@@ -59,7 +59,7 @@ export async function consentPage(request, env, row, context, { workspaceName, r
         const previous = [alreadyAllowed && t(env, 'Already allowed')];
         if (alreadyAllowed && workspaces) previous.push(...new Set(choices.grants
             .filter(grant => grant.scope.split(' ').includes(scope)).map(grant => grant.workspace_name)));
-        return checkbox('scope', '', { value: scope, checked: true,
+        return checkbox('scope', '', { value: scope, checked: !alreadyAllowed || !workspaces,
             html: `${breakableText(settings.agent_scope_catalogue[scope])} <code class="fd-mono-sm">${breakableText(scope)}</code>${previous.filter(Boolean).map(label => ` · ${e(label)}`).join('')}` });
     }).join('');
     return page(t(env, 'Connect agent'), heading(title, description) + (intro ? `<p class="fd-muted">${breakableText(intro)}</p>` : '') +
@@ -68,7 +68,7 @@ export async function consentPage(request, env, row, context, { workspaceName, r
             ...(!workspaces ? [[t(env, 'Workspace'), workspaceValue]] : []), [t(env, 'Resource'), resourceValue]], 1) +
         `<form class="fd-form" method="post" action="/agent/consent">${hidden('request_id', row.id)}${hidden('csrf', csrf)}
 ${workspaceOptions(env, workspaces)}
-${replacementOptions(env, choices.grants)}
+${replacementOptions(env, choices.grants, Boolean(workspaces))}
 ${section(t(env, 'What it can do'), tPlural(env, days, 'Access lasts at most {count} day. The app checks your permissions on every call.', 'Access lasts at most {count} days. The app checks your permissions on every call.'), `<div class="fd-stack" data-gap="2">${scopes}</div>`)}
 ${verified ? '' : phishing(env)}
 ${decisionActions(button(t(env, 'Approve'), { name: 'decision', value: 'approve', variant: 'primary', size: 'lg', block: true }),

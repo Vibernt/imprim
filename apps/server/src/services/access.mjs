@@ -1,5 +1,9 @@
 import { logoutStatements } from '../oidc/backchannel.mjs';
+import { dispatchDeliveries } from './outbox.mjs';
 import { invariant } from '../lib/errors.mjs';
+export function disableAccountableMachines(env, id, now = Date.now()) {
+    return env.DB.prepare("UPDATE service_clients SET status='disabled',updated=? WHERE accountable_user_id=? AND source='workspace' AND status='active'").bind(now, id);
+}
 // Must be in the same batch as the status change. Exchanges fence current user status.
 export function endAccess(env, id) {
     const now = Date.now();
@@ -21,9 +25,13 @@ export function endAccess(env, id) {
 export function mailboxClaimStatements(env, user, now) {
     return [
         ...endAccess(env, user.id),
+        disableAccountableMachines(env, user.id, now),
         env.DB.prepare('DELETE FROM user_identities WHERE user_id=?').bind(user.id),
         env.DB.prepare('DELETE FROM user_passwords WHERE user_id=?').bind(user.id),
         env.DB.prepare('DELETE FROM webauthn_credentials WHERE user_id=?').bind(user.id),
+        env.DB.prepare('DELETE FROM mfa_factors WHERE user_id=?').bind(user.id),
+        env.DB.prepare('DELETE FROM recovery_codes WHERE user_id=?').bind(user.id),
+        env.DB.prepare('DELETE FROM trusted_devices WHERE user_id=?').bind(user.id),
         env.DB.prepare('UPDATE users SET email_verified=1 WHERE id=?').bind(user.id),
         env.DB.prepare("INSERT INTO audit(event,actor,target,detail,created,realm_id) SELECT 'mailbox_claimed',?,?,'{}',?,realm_id FROM users WHERE id=?").bind(user.id, user.id, now, user.id)
     ];
@@ -35,5 +43,7 @@ export async function claimMailbox(env, user) {
         env.DB.prepare('INSERT INTO admin_assertions(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM users WHERE id=? AND email_verified=0) THEN 1 ELSE 0 END').bind(user.id),
         ...mailboxClaimStatements(env, user, Date.now())
     ]).catch(error => { invariant(!String(error.message).includes('admin_assertions'), 'conflict', 'Account changed; sign in again.', 409); throw error; });
+    if (typeof env.LOGOUT_QUEUE?.send === 'function')
+        env.CTX?.waitUntil(dispatchDeliveries(env).catch(() => {}));
     return { ...user, email_verified: 1 };
 }

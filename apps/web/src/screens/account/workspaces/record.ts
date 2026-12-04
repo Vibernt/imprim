@@ -127,8 +127,9 @@ class ScreenAccountWorkspace extends AccountScreen<RecordPage | { notFound: true
   private danger(data: RecordPage) {
     const unavailable = data.role === 'owner' && data.workspace.owner_count === 1;
     const button = html`<button class="fd-btn" id="im-workspace-leave" data-variant="danger" type="button"
-      ?disabled=${this.pending || unavailable} aria-describedby=${unavailable ? 'im-workspace-leave-reason' : nothing}
-      @click=${() => this.showAction({ mode: 'leave', trigger: 'im-workspace-leave' })}>${t('Leave workspace')}</button>`;
+      ?disabled=${this.pending} aria-disabled=${unavailable ? 'true' : nothing}
+      aria-describedby=${unavailable ? 'im-workspace-leave-reason' : nothing}
+      @click=${() => { if (!unavailable) void this.showAction({ mode: 'leave', trigger: 'im-workspace-leave' }); }}>${t('Leave workspace')}</button>`;
     return band('im-workspace-danger', t('Danger zone'), this.active?.mode === 'leave' && !unavailable
       ? confirmAction(data.workspace.name, t('Leave workspace'), this.pending, this.leave, this.cancel)
       : unavailable ? html`<div class="fd-reason">${button}

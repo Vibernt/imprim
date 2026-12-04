@@ -55,12 +55,12 @@ test('workspace invitation renders text and branded HTML in all five languages u
     assert.equal(w.mails.length, 5);
 });
 
-test('an invitation with unnamed apps omits the product line', async t => {
+test('an invitation with unnamed apps falls back to client IDs in the product list', async t => {
     const w = await fixture(t);
     w.db.exec("UPDATE clients SET branding='{}'");
     await w.send();
-    assert.doesNotMatch(w.mails[0].text, /Products in this workspace|\bprojects\b/);
-    assert.doesNotMatch(w.mails[0].html, /Products in this workspace|\bprojects\b/);
+    assert.match(w.mails[0].text, /Products in this workspace: app and other\./);
+    assert.match(w.mails[0].html, /Products in this workspace: app and other\./);
     assert.ok(w.mails[0].text.includes(link));
 });
 test('account and console invitations choose the inviter’s latest product app, then sort by app display name', async t => {

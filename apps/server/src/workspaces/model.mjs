@@ -2,13 +2,14 @@ import { msg, t } from '../i18n/index.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { normalizeEmail } from '../services/admission.mjs';
+import { dispatchDeliveries } from '../services/outbox.mjs';
 import { resourceUrl, underPrefix } from '../agents/uris.mjs';
 import { agentSettings } from '../agents/settings.mjs';
 import { adminWriteGuard } from '../admin/auth.mjs';
 import { liveActorSession } from './actor.mjs';
 import { invitationAddressCheck, noSignInAddress } from './email.mjs';
 import { workspaceEventStatements } from './events.mjs';
-import { accessEndStatements, productAccessEndStatements } from './teardown.mjs';
+import { accessEndStatements, productAccessEndStatements, workspaceCloseAccessEndStatements } from './teardown.mjs';
 import { joinableTeamWorkspaces, memberRoleExists as membership, openInvitationRows, productList, realmWorkspacesOn,
     usingProduct, withProducts, workspaceMemberPage } from './queries.mjs';
 
@@ -79,7 +80,7 @@ function validRole(role) {
 
 const check = (sql, args, code, message, status) => ({ sql, args, code, message, status });
 const denied = (sql, args, message = msg('Workspace permissions are required.')) => check(sql, args, 'access_denied', message, 403);
-const missing = (sql, args, message = 'Workspace not found.') => check(sql, args, 'not_found', message, 404);
+const missing = (sql, args, message = msg('Workspace not found.')) => check(sql, args, 'not_found', message, 404);
 const conflict = (sql, args, code, message) => check(sql, args, code, message, 409);
 
 function writeChecks(env, client, actor, id, now, creating, joinGuard) {
@@ -149,13 +150,26 @@ export async function guardedWrite(env, { client, actor, auditActor, id, now = D
         invariant(false, 'conflict', msg('Workspace or permissions changed. Reload and try again.'), 409);
     }
     invariant(writeIf || result[0].meta.changes === 1, 'conflict', msg('Workspace write was not applied.'), 409);
+    if (result[0].meta.changes === 1 && typeof env.LOGOUT_QUEUE?.send === 'function' && !(audit === 'workspace_signup' && detail.signup_request_id))
+        env.CTX?.waitUntil(dispatchDeliveries(env).catch(() => {}));
     return withProducts(result.at(-1).results[0]);
 }
 
 const adminMember = membership("AND role IN ('owner','admin')");
 const ownerMember = membership("AND role='owner'");
-const realmAdmin = `EXISTS(SELECT 1 FROM users u JOIN admins a ON a.realm_id=u.realm_id AND a.email=u.email
-    WHERE u.id=? AND u.email_verified=1)`;
+const hasActiveOwner = `EXISTS(SELECT 1 FROM workspace_members m JOIN users u ON u.id=m.user_id
+    WHERE m.workspace_id=? AND m.role='owner' AND u.status='active' AND u.merged_into IS NULL)`;
+const teamWorkspace = "EXISTS(SELECT 1 FROM workspaces WHERE id=? AND kind='team')";
+const inactiveUser = "EXISTS(SELECT 1 FROM users u WHERE u.id=? AND (u.status<>'active' OR u.merged_into IS NOT NULL))";
+const realmAdminIdentity = `EXISTS(SELECT 1 FROM users u JOIN admins a ON a.realm_id=u.realm_id AND a.email=u.email
+    JOIN sessions s ON s.user_id=u.id
+    WHERE u.id=? AND u.email_verified=1 AND u.status='active' AND u.merged_into IS NULL
+      AND a.role='realm' AND s.sid=? AND s.expires_at>?)`;
+const actorHasMfa = `EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=? AND s.sid=? AND s.expires_at>? AND s.mfa_at IS NOT NULL)`;
+const realmAdmin = `(${realmAdminIdentity} AND ${actorHasMfa})`;
+const realmAdminArgs = (actor, now) => [actor.user.id, actor.session.sid, now];
+const realmAdminFullArgs = (actor, now) => [...realmAdminArgs(actor, now), actor.user.id, actor.session.sid, now];
+const mfaRequiredForAdmin = (sql, args) => check(sql, args, 'mfa_required', 'Confirm your second factor before performing this workspace operation.', 403);
 const actorRole = (id, actor, sql = adminMember, unjoined) => unjoined
     ? denied(`(${sql} OR (${unjoined.sql}))`, [id, actor.user.id, ...unjoined.args])
     : denied(sql, [id, actor.user.id]);
@@ -246,16 +260,23 @@ export function setWorkspaceProducts(env, client, actor, id, body, signIn = null
     // An omitted list means no change on that side; a present value must still be an array of products.
     const add = validProducts(body.add ?? [], client), remove = validProducts(body.remove ?? [], client);
     invariant(!add.some(product => remove.includes(product)), 'invalid_request', 'A product cannot be added and removed together.');
+    const now = Date.now();
     const checks = actor.admin ? [] : [
         flag(client, signIn ? 'join_workspaces' : 'workspace_admin'),
-        signIn ? actorRole(id, actor, ownerMember) : denied(`(${ownerMember} OR ${realmAdmin})`, [id, actor.user.id, actor.user.id])
+        ...(signIn
+            ? [actorRole(id, actor, ownerMember)]
+            : [
+                denied(`(${ownerMember} OR ${realmAdminIdentity})`, [id, actor.user.id, ...realmAdminArgs(actor, now)]),
+                mfaRequiredForAdmin(`(${ownerMember} OR ${actorHasMfa})`, [id, actor.user.id, actor.user.id, actor.session.sid, now])
+            ])
     ];
     // Only adding the calling product can make an otherwise hidden workspace eligible for this write.
+    // Visibility checks identity + app flag so a realm admin missing MFA receives 403 mfa_required rather than 404.
+    const visibilityChecks = actor.admin ? [] : signIn ? checks : checks.slice(0, 2);
     const joinGuard = client && add.length ? {
-        sql: checks.map(guard => guard.sql).join(' AND '),
-        args: checks.flatMap(guard => guard.args)
+        sql: visibilityChecks.map(guard => guard.sql).join(' AND '),
+        args: visibilityChecks.flatMap(guard => guard.args)
     } : null;
-    const now = Date.now();
     if (signIn) {
         checks.push(
             missing("EXISTS(SELECT 1 FROM workspaces WHERE id=? AND kind='team')", [id]),
@@ -280,7 +301,8 @@ export async function inviteToWorkspace(env, client, actor, id, body) {
     const email = normalizeEmail(body.email), role = validRole(body.role), now = Date.now();
     const invitation = newInvitation(env, client, actor, id, email, role, now);
     const unjoined = role === 'owner' ? unjoinedAppRule(client, id) : null;
-    const checks = [...(role === 'owner' ? [actorRole(id, actor, ownerMember, unjoined)] : manage(id, actor)),
+    const ownerFallback = actor.admin ? { sql: `NOT ${hasActiveOwner}`, args: [id] } : unjoined;
+    const checks = [...(role === 'owner' ? [actorRole(id, actor, ownerMember, ownerFallback)] : manage(id, actor)),
         conflict("EXISTS(SELECT 1 FROM workspaces WHERE id=? AND kind='team')", [id],
             'personal_workspace', msg('A personal workspace does not take invitations.')),
         invitationAddressGuard(env, client, id)];
@@ -303,11 +325,19 @@ export function revokeWorkspaceInvitation(env, client, actor, id, invitationId) 
 function memberChangeChecks(id, actor, sub, role = null, allowSelfLeave = true) {
     const removing = role === null;
     const selfLeave = allowSelfLeave && removing && actor.user.id === sub;
-    const ownerAuthority = denied(role === 'owner' ? ownerMember : `(NOT ${ownerMember} OR ${ownerMember})`,
-        role === 'owner' ? [id, actor.user.id] : [id, sub, id, actor.user.id], msg('Only an owner may grant or remove the owner role.'));
-    const lastOwner = role === 'owner' ? [] : [conflict(`(NOT ${ownerMember} OR
-        EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=? AND user_id!=? AND role='owner'))`,
-        [id, sub, id, sub], 'last_owner', actor.source === 'account' && selfLeave
+    const ownerAuthority = actor.admin
+        ? (role === 'owner'
+            ? denied(`(${ownerMember} OR (${teamWorkspace} AND NOT ${hasActiveOwner}))`,
+                [id, actor.user.id, id, id], msg('Only an owner may grant or remove the owner role.'))
+            : denied(`(NOT ${ownerMember} OR ${ownerMember} OR (${teamWorkspace} AND ${inactiveUser}))`,
+                [id, sub, id, actor.user.id, id, sub], msg('Only an owner may grant or remove the owner role.')))
+        : denied(role === 'owner' ? ownerMember : `(NOT ${ownerMember} OR ${ownerMember})`,
+            role === 'owner' ? [id, actor.user.id] : [id, sub, id, actor.user.id], msg('Only an owner may grant or remove the owner role.'));
+    const lastOwner = role === 'owner' ? [] : [conflict(actor.admin
+        ? `(NOT ${ownerMember} OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=? AND user_id!=? AND role='owner')
+            OR (${teamWorkspace} AND ${inactiveUser} AND NOT ${hasActiveOwner}))`
+        : `(NOT ${ownerMember} OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=? AND user_id!=? AND role='owner'))`,
+        actor.admin ? [id, sub, id, sub, id, sub, id] : [id, sub, id, sub], 'last_owner', actor.source === 'account' && selfLeave
             ? 'Make someone else an owner first.' : msg('Workspace must keep an owner.'))];
     return [
         ...(actor.admin ? [] : [actorRole(id, actor, selfLeave ? membership() : adminMember)]),
@@ -318,8 +348,13 @@ function memberChangeChecks(id, actor, sub, role = null, allowSelfLeave = true) 
 
 export function setWorkspaceMemberRole(env, client, actor, id, sub, value) {
     const role = validRole(value), now = Date.now();
+    const disableMachines = role === 'owner' || role === 'admin' ? [] : [env.DB.prepare(
+        `UPDATE service_clients SET status='disabled',updated=?
+         WHERE workspace_id=? AND realm_id=? AND accountable_user_id=? AND source='workspace' AND status='active'`)
+        .bind(now, id, realmId(env), sub)];
     return guardedWrite(env, { client, actor, id, now, checks: memberChangeChecks(id, actor, sub, role),
-        effects: [env.DB.prepare('UPDATE workspace_members SET role=?,updated=? WHERE workspace_id=? AND user_id=?').bind(role, now, id, sub)],
+        effects: [env.DB.prepare('UPDATE workspace_members SET role=?,updated=? WHERE workspace_id=? AND user_id=?').bind(role, now, id, sub),
+            ...disableMachines],
         event: 'workspace-role-changed', eventOptions: { userId: sub, payload: { role } }, detail: { sub, role } });
 }
 
@@ -340,9 +375,6 @@ export async function closeWorkspace(env, client, actor, id, confirm, { releaseO
     // The calling app's own hold stops blocking and is deleted in the same batch, so it goes only if the close commits.
     const ownHold = Boolean(client && releaseOwnHold);
     const now = Date.now();
-    const { results } = await env.DB.prepare(`SELECT m.user_id FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id
-        WHERE w.id=? AND w.realm_id=? ORDER BY m.user_id`).bind(id, realmId(env)).all();
-    const members = results.map(row => row.user_id);
     const otherHolds = ownHold ? ' AND client_id<>?' : '', holdArgs = ownHold ? [id, client.id] : [id];
     const held = conflict(`NOT EXISTS(SELECT 1 FROM workspace_holds WHERE workspace_id=?${otherHolds})`, holdArgs, 'workspace_held', async () => {
         const { results: holds } = await env.DB.prepare(`SELECT reason FROM workspace_holds WHERE workspace_id=?${otherHolds} ORDER BY client_id`).bind(...holdArgs).all();
@@ -352,23 +384,26 @@ export async function closeWorkspace(env, client, actor, id, confirm, { releaseO
     const standardClose = actorRole(id, actor, ownerMember, unjoined);
     const appFlag = client && flag(client, 'workspace_admin');
     // Keep the exact-name check separate so an eligible actor with a typo gets the same 400 as an owner.
-    const adminClose = appFlag && confirm !== undefined && {
-        sql: `(${realmAdmin} AND ${appFlag.sql})`, args: [actor.user.id, ...appFlag.args]
+    const adminCloseIdentity = appFlag && confirm !== undefined && {
+        sql: `(${realmAdminIdentity} AND ${appFlag.sql})`, args: [...realmAdminArgs(actor, now), ...appFlag.args]
     };
-    const permission = adminClose
-        ? denied(`(${standardClose.sql} OR ${adminClose.sql})`, [...standardClose.args, ...adminClose.args])
-        : standardClose;
-    const checks = [...(actor.admin ? [] : [permission]), held,
+    const adminClose = appFlag && confirm !== undefined && {
+        sql: `(${realmAdmin} AND ${appFlag.sql})`, args: [...realmAdminFullArgs(actor, now), ...appFlag.args]
+    };
+    const permission = adminCloseIdentity
+        ? [
+            denied(`(${standardClose.sql} OR ${adminCloseIdentity.sql})`, [...standardClose.args, ...adminCloseIdentity.args]),
+            mfaRequiredForAdmin(`(${standardClose.sql} OR ${actorHasMfa})`, [...standardClose.args, actor.user.id, actor.session.sid, now])
+        ]
+        : [standardClose];
+    const checks = [...(actor.admin ? [] : permission), held,
         ...(confirm === undefined ? [] : [check('EXISTS(SELECT 1 FROM workspaces WHERE id=? AND name=?)',
-            [id, confirm], 'invalid_request', 'The confirmation must match the workspace name.', 400)]),
-        conflict(`NOT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=? AND user_id NOT IN (SELECT value FROM json_each(?)))
-            AND (SELECT count(*) FROM workspace_members WHERE workspace_id=?)=?`,
-        [id, JSON.stringify(members), id, members.length], 'conflict', 'Workspace membership changed. Reload and try again.')];
+            [id, confirm], 'invalid_request', 'The confirmation must match the workspace name.', 400)])];
     const realmAdminOnly = adminClose && {
         sql: `NOT (${standardClose.sql}) AND ${adminClose.sql}`, args: [...standardClose.args, ...adminClose.args]
     };
     return guardedWrite(env, { client, actor, id, now, checks, auditFlags: { unjoined, realm_admin: realmAdminOnly },
-        effects: [...members.flatMap(sub => accessEndStatements(env, id, sub)),
+        effects: [...workspaceCloseAccessEndStatements(env, id, now),
             ...(ownHold ? [env.DB.prepare('DELETE FROM workspace_holds WHERE workspace_id=? AND client_id=?').bind(id, client.id)] : []),
             env.DB.prepare("UPDATE workspaces SET status='closed',closed_at=? WHERE id=?").bind(now, id)],
         event: 'workspace-closed', detail: ownHold ? { released_own_hold: true } : {} });

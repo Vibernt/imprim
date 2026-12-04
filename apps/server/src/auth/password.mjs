@@ -27,7 +27,10 @@ export async function passwordSignIn(request, env) {
     const pending = await pendingRequest(env, request, body.request_id);
     requireMethod(pending.client, 'password');
     const challenge = await requireTurnstile(env, body.turnstile, request);
-    if (challenge.mode === 'degraded') invariant(await limitDegradedAddress(env, request), 'rate_limit', 'Too many requests.', 429);
+    if (challenge.mode === 'degraded') {
+        await audit(env, 'turnstile_degraded', null, { action: 'password' });
+        invariant(await limitDegradedAddress(env, request), 'rate_limit', 'Too many requests.', 429);
+    }
     const key = await passwordKey(env, email);
     invariant(await attempt(env, key), 'rate_limit', 'Too many attempts for this account. Wait fifteen minutes, or sign in with an email link.', 429, undefined, 'limited_15');
     env.SIGN_IN_ATTEMPT.audit = challenge.mode !== 'degraded';

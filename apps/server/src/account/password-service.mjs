@@ -6,6 +6,7 @@ import { audit } from '../services/audit.mjs';
 import { notify } from '../services/notify.mjs';
 import { logoutStatements, flushLogouts } from '../oidc/backchannel.mjs';
 import { forgetDevices } from '../auth/mfa.mjs';
+import { attempt, clearFailures, passwordKey } from '../auth/rate-limit.mjs';
 import { requireChange, writeGuardFailed } from './write-guard.mjs';
 
 const FRESH_MS = 600000;
@@ -25,8 +26,12 @@ export async function savePassword(env, ctx, session, body) {
     // A first password needs fresh mailbox proof (an email link in the last ten minutes); a change needs that or the
     // current password.
     if (!stored) invariant(freshMailbox(session), 'reauth_required', 'Setting a first password needs an email-link sign-in in the last 10 minutes. Use Set or reset password at sign-in.', 403, undefined, 'password_proof');
-    else if (!freshMailbox(session))
+    else if (!freshMailbox(session)) {
+        const key = await passwordKey(env, session.email);
+        invariant(await attempt(env, key), 'rate_limit', 'Too many attempts for this account. Wait fifteen minutes, or sign in with an email link.', 429, undefined, 'limited_15');
         invariant(typeof body.current_password === 'string' && await verifyPassword(body.current_password, stored), 'invalid_grant', 'That isn’t your current password. Try again, or reset it from the sign-in page.', 403, undefined, 'password_current');
+        await clearFailures(env, key);
+    }
     validatePassword(body.password, session.email);
     await assertNotBreached(body.password);
     const next = await hashPassword(body.password), now = Date.now();

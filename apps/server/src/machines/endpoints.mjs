@@ -13,6 +13,7 @@ import { resourceUrl } from '../agents/uris.mjs';
 import { limitAddress } from '../auth/rate-limit.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { scopedWorkspaceLiveSql, unscopedResourceLiveSql } from '../agents/workspace-choice.mjs';
+import { registeredResourceLiveSql } from '../agents/guards.mjs';
 import { revokeEndedWorkspaceGrant } from '../agents/workspace-revocation.mjs';
 import { workspaceClientSql } from '../workspaces/access.mjs';
 import { liveService, liveWorkspaceMachineResource } from './workspace-clients.mjs';
@@ -37,7 +38,7 @@ export async function localAccessToken(env, token) {
     if (claims.accountable_sub !== undefined && typeof claims.accountable_sub !== 'string') return null;
     return claims;
 }
-export async function stillLive(env, claims) {
+export async function stillLive(env, claims, targetClient = null) {
     if (typeof claims.grant_id !== 'string') return false;
     if (claims.grant_id.startsWith('service:')) {
         const service = await liveService(env, claims.grant_id.slice(8));
@@ -46,21 +47,47 @@ export async function stillLive(env, claims) {
         return claims.workspace_id === service.workspace_id && claims.accountable_sub === service.accountable_user_id &&
             Boolean(await liveWorkspaceMachineResource(env, service, claims.aud));
     }
-    const now = Date.now(), workspaceId = claims.workspace_id ?? null;
-    const workspaceLive = workspaceId === null ? unscopedResourceLiveSql('g', 'owner') : scopedWorkspaceLiveSql('g', 'owner');
-    const live = await env.DB.prepare(`SELECT (${workspaceLive}) AS workspace_live
+    const now = Date.now(), workspaceId = claims.workspace_id ?? null, realm = realmId(env);
+    const workspaceLive = workspaceId === null
+        ? `(${unscopedResourceLiveSql('g', 'owner')}) AND (${registeredResourceLiveSql('g', 'owner')})`
+        : scopedWorkspaceLiveSql('g', 'owner');
+    const live = await env.DB.prepare(`SELECT g.app_id,(${workspaceLive}) AS workspace_live
         FROM agent_grants g JOIN users u ON u.id=g.user_id JOIN clients owner ON owner.id=g.app_id
         WHERE g.id=? AND g.revoked_at IS NULL AND g.expires_at>? AND u.status='active' AND u.merged_into IS NULL
-        AND u.realm_id=? AND g.workspace_id IS ?`).bind(claims.grant_id, now, realmId(env), workspaceId).first();
+        AND u.realm_id=? AND g.workspace_id IS ?`).bind(claims.grant_id, now, realm, workspaceId).first();
     if (live && !live.workspace_live && workspaceId !== null)
         await revokeEndedWorkspaceGrant(env, claims.grant_id, claims.sub, workspaceId, now);
-    return live?.workspace_live === 1;
+    if (live?.workspace_live !== 1) return false;
+    if (targetClient && targetClient.id !== live.app_id) {
+        if (workspaceId !== null) {
+            const targetOk = await env.DB.prepare(`SELECT 1 FROM clients c JOIN workspaces w ON w.realm_id=c.realm_id
+                JOIN workspace_products p ON p.workspace_id=w.id AND p.product=c.product
+                JOIN workspace_members m ON m.workspace_id=w.id AND m.user_id=?
+                WHERE c.id=? AND c.realm_id=? AND w.id=? AND w.status='active' AND ${workspaceClientSql('c')}
+                AND (EXISTS(SELECT 1 FROM workspace_resources wr WHERE wr.resource=? AND wr.workspace_id=w.id AND wr.client_id=c.id)
+                    OR (EXISTS(SELECT 1 FROM json_each(c.agent_workspace_resources) choice WHERE choice.value=?)
+                        AND NOT EXISTS(SELECT 1 FROM workspace_resources wr WHERE wr.resource=? AND (wr.workspace_id<>w.id OR wr.client_id<>c.id))))`)
+                .bind(claims.sub, targetClient.id, realm, workspaceId, claims.aud, claims.aud, claims.aud).first();
+            return Boolean(targetOk);
+        }
+        const targetOk = await env.DB.prepare(`SELECT NOT EXISTS(
+            SELECT 1 FROM json_each(c.agent_workspace_resources) choice WHERE choice.value=?)
+            AND NOT EXISTS(SELECT 1 FROM workspace_resources wr JOIN workspaces w ON w.id=wr.workspace_id
+                WHERE wr.resource=? AND w.realm_id=c.realm_id
+                AND NOT (w.status='active' AND wr.client_id=c.id AND ${workspaceClientSql('c')}
+                    AND EXISTS(SELECT 1 FROM workspace_products p WHERE p.workspace_id=w.id AND p.product=c.product)
+                    AND EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=w.id AND m.user_id=?))) AS allowed
+            FROM clients c WHERE c.id=? AND c.realm_id=?`)
+            .bind(claims.aud, claims.aud, claims.sub, targetClient.id, realm).first();
+        return targetOk?.allowed === 1;
+    }
+    return true;
 }
 const owns = async (env, client, resource) => { try { return (await ownerOf(env, resource)).id === client.id; } catch { return false; } };
 export async function introspect(request, env) {
     const body = await readBody(request, 'form'), client = await authenticatedClient(request, env, body, true);
     const claims = await localAccessToken(env, body.token);
-    if (!claims || !await owns(env, client, claims.aud) || !await stillLive(env, claims)) return json({ active: false });
+    if (!claims || !await owns(env, client, claims.aud) || !await stillLive(env, claims, client)) return json({ active: false });
     const { iss, sub, aud, scope, client_id, grant_id, exp, iat, act, cnf, grant_issued_at, agent_assurance, workspace_id, accountable_sub } = claims;
     return json({ active: true, token_type: cnf ? 'DPoP' : 'Bearer', iss, sub, aud, scope, client_id, grant_id, exp, iat,
         ...(workspace_id === undefined ? {} : { workspace_id }),
@@ -72,15 +99,19 @@ export async function introspect(request, env) {
 export async function revoke(request, env, ctx) {
     const body = await readBody(request, 'form');
     let app = null;
-    if (request.headers.has('authorization')) app = await authenticatedClient(request, env, body, true);
+    if (request.headers.has('authorization') || Object.hasOwn(body, 'client_secret'))
+        app = await authenticatedClient(request, env, body, true, { post: true });
     else await limitAddress(env, request);
     let grant = null, direct = true;
     if (tokenShape(body.token)) {
-        grant = await env.DB.prepare('SELECT g.* FROM agent_refresh_tokens t JOIN agent_grants g ON g.id=t.grant_id WHERE t.hash=?').bind(await sha256(body.token)).first();
+        grant = await env.DB.prepare(`SELECT g.* FROM agent_refresh_tokens t
+            JOIN agent_grants g ON g.id=t.grant_id JOIN clients c ON c.id=g.app_id
+            WHERE t.hash=? AND c.realm_id=?`).bind(await sha256(body.token), realmId(env)).first();
     } else {
         const claims = await localAccessToken(env, body.token);
         if (claims && typeof claims.grant_id === 'string' && !claims.grant_id.startsWith('service:')) {
-            grant = await env.DB.prepare('SELECT * FROM agent_grants WHERE id=?').bind(claims.grant_id).first();
+            grant = await env.DB.prepare(`SELECT g.* FROM agent_grants g JOIN clients c ON c.id=g.app_id
+                WHERE g.id=? AND c.realm_id=?`).bind(claims.grant_id, realmId(env)).first();
             // An exchanged token (act) or one for another audience is not the agent's own: it revokes nothing.
             direct = !claims.act && grant?.resource === claims.aud;
         }

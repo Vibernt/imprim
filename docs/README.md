@@ -18,6 +18,7 @@ Identity for people and the agents that act for them: OpenID Connect and OAuth 2
 | [Branding](BRANDING.md) | A Fire look, name, copy, links, logos and languages per realm and per app, and the HTML email |
 | [Fire](fire/README.md) | The design system every page is built with, and how Imprim uses it |
 | [Languages](TRANSLATING.md) | How a page's and an email's language is chosen, and how to add or fix a translation |
+| [Account and admin interface](WEB.md) | The Lit account and admin interface, Fire templates, APIs and server-rendered pages |
 | [Integrating](INTEGRATE.md) | Adding sign-in to an app, accepting agents on an MCP server, building an agent |
 | [MCP probe example](https://github.com/Vibernt/imprim/tree/main/examples/mcp-probe) | A complete MCP server that accepts agents through Imprim, with a scripted agent that tests it |
 | [Clients](CLIENTS.md) | Client registration settings and the `imprim-client` package |

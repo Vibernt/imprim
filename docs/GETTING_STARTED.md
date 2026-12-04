@@ -13,10 +13,12 @@ git clone https://github.com/Vibernt/imprim.git
 ```
 
 ```bash
-cd imprim && npm run test:quiet
+cd imprim && npm ci && npm run test:quiet
 ```
 
-Follow [Deploying](DEPLOY.md): create the D1 database and queues, set `SEALING_KEY`, apply the migrations, create
+Before deploying, install the web app dependencies, build the static assets (`npm --prefix apps/web ci && npm run build`),
+and copy `apps/server/wrangler.jsonc` to `apps/server/wrangler.local.jsonc` with your own hosts, database IDs and queue
+names. Follow [Deploying](DEPLOY.md): create the D1 database and queues, set `SEALING_KEY`, apply the migrations, create
 your realm and first admin with `scripts/realm.mjs`, and deploy with `wrangler deploy --config wrangler.local.jsonc --env staging`. Check
 `https://id.example.com/.well-known/openid-configuration`, then sign in to `/admin` and register your first app.
 

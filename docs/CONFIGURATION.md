@@ -10,19 +10,19 @@ setup and [Operations](OPERATIONS.md) for running it. Nothing below is a browser
 
 | Name | Kind | Notes |
 |---|---|---|
-| `DB` | D1 | All state, migrations `0001`–`0024` in `apps/server/migrations`. |
+| `DB` | D1 | All state, migrations `0001`–`0038` in `apps/server/migrations`. |
 | `EMAIL` | Cloudflare `send_email` binding | Sign-in links and security notices. Each realm's sender domain must be enabled for Email sending. |
 | `AUTH_LIMITER` | Rate limit, 20 per 60 seconds | Sign-in routes, per address (IPv6 /64). A missing binding fails the request. |
 | `API_LIMITER` | Rate limit, 120 per 60 seconds | Other routes per address; `/token`, `/userinfo` and `/v1/invitations` per authenticated client; refused agent token requests per address. Missing fails. |
 | `AGENT_LIMITER` | Rate limit, 1,200 per 60 seconds | Agent requests to `/token`, per address: hosted agents share their provider's addresses. Missing fails. |
-| `LOGOUT_QUEUE` | Queue producer | Back-channel logout, agent revocation and user events. |
+| `LOGOUT_QUEUE` | Queue producer | Back-channel logout, agent revocation, user events and workspace events. |
 | Queue consumer | Same queue, batches of 10, 5 retries, then a dead-letter queue | Each environment names its own queue and dead-letter queue. |
 | Cron | `* * * * *` | Delivery, key rotation per realm, expiry and retention ([Operations](OPERATIONS.md#retention-and-the-scheduled-handler)). |
-| Static assets | `"assets": { "directory": "public" }` | The [Fire](fire/README.md) design system at `/fire/*` and the branding editor module at `/imprim/*`, served before the Worker runs, with headers from `public/_headers`. No binding name. |
+| Static assets | `"assets": { "directory": "public", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/ui", "/ui/*", "!/ui/static/*"] }` | Serves the [Fire](fire/README.md) design system at `/fire/*`, Imprim browser modules at `/imprim/*`, and the built Lit app at `/ui/*` (with hashed `/ui/static/*` served directly and `/ui/index.html` rewritten by the Worker through `ASSETS`). Headers come from `public/_headers`. |
 | Routes | One `{ "pattern": "<host>", "custom_domain": true }` per realm host, per environment | An unknown host gets `404 unknown_realm`. |
 | `compatibility_flags` | `global_fetch_strictly_public` | Back-channel deliveries and metadata fetches go over the public internet. |
 | Observability | On; invocation logs off | Invocation logs would record OAuth callback query credentials. Application logs are structured and redacted. |
-| `SEALING_KEY` | Secret, 64 hex characters | Seals every realm's signing keys and TOTP secrets. Set before first use and back up separately. Not a rotation toggle. |
+| `SEALING_KEY` | Secret, 64 hex characters | Seals every realm's signing keys and TOTP secrets. Set before first use and back up separately. Optional `SEALING_KEY_PREVIOUS` provides read fallback during offline key rotation ([Operations](OPERATIONS.md#keys-and-rotation)). |
 | Realm secrets and vars | Secrets (or public vars) | Whatever names a realm's config references as `{"env":"NAME"}`. The `default` realm created by migration `0009` reads `EMAIL_FROM`, `TURNSTILE_SITE_KEY` (public), `TURNSTILE_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. |
 
 Turnstile: both keys absent turns the challenge off (for development); one without the other fails with
@@ -51,12 +51,19 @@ and never writes D1. JSON columns are shown decoded.
 | `secret_hash` | Generated | The console generates the secret, shows it once and stores its SHA-256. The seed script needs a hash or explicit `null` (a public PKCE client). |
 | `redirect_uris` | Required, nonempty | Exact HTTPS callback URLs. |
 | `post_logout_uris` | `[]` | Exact return URLs after sign-out. |
-| `backchannel_uri` | Required in the console | HTTPS receiver for `logout_token`, `revocation_token` and `event_token` POSTs. |
+| `backchannel_uri` | Required on activation | HTTPS receiver for `logout_token`, `revocation_token`, `event_token` and `workspace_token` POSTs. Draft clients (stored in `client_drafts` before activation) can be created before setting it. |
 | `signup_policy` | `invited` | `invited` or `open`. |
 | `allowed_domains` | `[]` | Exact email domains admitted under `invited`, with mailbox proof. |
 | `sign_in_methods` | `["email"]` (the column default); the seed script requires an explicit list | Ordered, distinct: `email`, `password`, `passkey`, `github`, `google`, or a provider id from the realm's config such as `microsoft`. |
 | `google_hosted_domains` | `[]` | Signed Google `hd` values this app accepts. |
-| `join_workspaces` | `off` | Set to `on` to let team workspace owners add this app's product during hosted sign-in. Requires shared workspaces and a product. |
+| `workspaces` | `app` | `app` (app owns memberships) or `shared` (Imprim manages shared workspaces, memberships and workspace events; requires `product`). |
+| `product` | `null` | Product identifier (`2`–`40` lowercase letters, digits or dashes starting with a letter); required when `workspaces` is `shared`. |
+| `personal_workspaces` | `off` | `on` creates a personal workspace for each user signing in to this shared app. Requires `workspaces: shared`. |
+| `workspace_admin` | `off` | `on` lets a realm admin manage workspaces through this app's workspace API. Requires `workspaces: shared`. |
+| `self_signup` | `off` | `on` enables hosted self-serve team workspace sign-up for this app. Requires `workspaces: shared`, a `product` and email sign-in. |
+| `join_workspaces` | `off` | Set to `on` to let team workspace owners add this app's product during hosted sign-in. Requires `workspaces: shared` and a `product`. |
+| `initiate_login_uri` | `null` | Exact HTTPS entry URL on a registered `redirect_uris` origin; used for approval emails, workspace invitations and next-step links on pages that stop. |
+| `listed` | `1` (`true`) | Whether this app is listed on realm entry pages and in the account Apps view (`1` or `0`; boolean in the admin API). |
 | `mfa` | `off` | `off`, `optional` (required once the person has a factor) or `required`. |
 | `mfa_trusted_device_days` | `0` | 0 to 90 days a browser may skip this app's second factor; 0 means never. |
 | `agent_consent_mfa` | `off` | `required` asks for a second factor within 15 minutes before approving an agent. |

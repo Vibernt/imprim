@@ -7,6 +7,7 @@ import { useLocale } from '../i18n/index.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { readBody, redirect, uniqueParams } from '../lib/http.mjs';
 import { getClient } from '../oidc/clients.mjs';
+import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { signedOutPage } from '../pages/layout.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { notify } from '../services/notify.mjs';
@@ -35,6 +36,7 @@ export async function machineApproval(request, env) {
     invariant(row.eligible, 'access_denied', 'Workspace or app policy changed.', 403);
     const app = await getClient(env, row.app_id);
     useLocale(env, { client: app, user: session.locale });
+    requireMethod(app, session.method, session.google_hd, true);
     const gate = await mfaGate(env, request, { client: app, session, agent: true, next: machineRequestHref(id) });
     if (gate) return redirect(`${env.ISSUER}${gate}`);
 

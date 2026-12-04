@@ -84,7 +84,7 @@ test('legacy admin form responses retain the Fire shell, same-origin scripts and
     };
     const { response, html } = await legacyResponse();
     assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-    assert.match(html, /<div class="fd-app" data-sidebar="expanded"><aside class="fd-sidebar" aria-label="Admin console">/);
+    assert.match(html, /<div class="fd-app" data-sidebar="expanded"><a class="fd-skip" href="#main">Skip to content<\/a><aside class="fd-sidebar" aria-label="Admin console">/);
     assert.match(html, /<a class="fd-nav-item" href="\/admin\/clients" aria-current="page">/);
     assert.match(html, /<span class="fd-account-email">admin@example\.com<\/span>/);
     assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map(m => m[0]), [

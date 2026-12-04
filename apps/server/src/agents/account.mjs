@@ -4,6 +4,9 @@ import { readBody, redirect } from '../lib/http.mjs';
 import { getSession, requireCsrf } from '../auth/session.mjs';
 import { revokeGrant, queueRevocation } from './revocation.mjs';
 import { realmId } from '../realms/realm.mjs';
+import { deviceText } from '../lib/device.mjs';
+import { localeOf, t } from '../i18n/index.mjs';
+import { placeName } from '../i18n/place.mjs';
 
 const PAGE = 50;
 export async function revokeConnectedAgent(env, ctx, session, { grant_id }) {
@@ -74,12 +77,14 @@ async function connection(env, grant, now) {
     const catalogue = JSON.parse(grant.agent_scope_catalogue);
     const revoked = grant.revoked_at !== null, expired = grant.expires_at <= now;
     const status = revoked ? 'revoked' : expired ? 'expired' : 'active';
+    const approved_device = grant.approved_device ? deviceText(grant.approved_device, (id, vars) => t(env, id, vars)) : grant.approved_device;
+    const approved_location = placeName(localeOf(env), grant.approved_location);
     return { id: grant.id, name: grant.client_name, app: await appName(env, { id: grant.app_id, branding: grant.branding }),
         host: grant.registration_method === 'dynamic' ? null : new URL(grant.client_id).host,
         workspace_id: grant.workspace_id, workspace_name: grant.workspace_name,
         resource: grant.resource, resource_name: grant.resource_name,
         scopes: grant.scope.split(' ').filter(Boolean).map(code => ({ code, label: Object.hasOwn(catalogue, code) ? catalogue[code] : null })),
-        label: grant.label, approved_device: grant.approved_device, approved_location: grant.approved_location,
+        label: grant.label, approved_device, approved_location,
         last_used: grant.last_used, created: grant.created, expires_at: grant.expires_at, status,
         ended_at: revoked ? grant.revoked_at : expired ? grant.expires_at : null,
         ended_reason: revoked ? grant.reason : expired ? 'expired' : null };

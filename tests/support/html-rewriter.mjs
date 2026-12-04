@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 
 const BOOT = 'script[src="/fire/boot.js"]';
+const ICON = 'link[rel="icon"]';
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
 export class TestHTMLRewriter {
     #handlers = new Map();
 
     on(tag, handler) {
-        assert.ok(['html', 'head', BOOT].includes(tag), `Unsupported test selector: ${tag}`);
+        assert.ok(['html', 'head', BOOT, ICON].includes(tag), `Unsupported test selector: ${tag}`);
         this.#handlers.set(tag, handler);
         return this;
     }
@@ -24,6 +25,21 @@ export class TestHTMLRewriter {
                         let before = '';
                         handler.element({ before(content, options) { assert.equal(options.html, true); before += content; } });
                         html = html.replace(script, () => before + script);
+                        continue;
+                    }
+                    if (tag === ICON) {
+                        const pattern = /<link\b([^>]*\brel="icon"[^>]*)\/?>/;
+                        if (!pattern.test(html)) continue;
+                        let attrs = pattern.exec(html)[1];
+                        handler.element({
+                            setAttribute(name, value) {
+                                attrs = attrs.replace(new RegExp(`\\s+${name}="[^"]*"`), '') + ` ${name}="${escape(value)}"`;
+                            },
+                            removeAttribute(name) {
+                                attrs = attrs.replace(new RegExp(`\\s+${name}="[^"]*"`), '');
+                            }
+                        });
+                        html = html.replace(pattern, () => `<link${attrs}>`);
                         continue;
                     }
                     const pattern = new RegExp(`<${tag}\\b([^>]*)>`);

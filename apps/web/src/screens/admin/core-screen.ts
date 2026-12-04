@@ -85,7 +85,7 @@ export abstract class AdminScreen<T> extends FireLight {
 
   protected saveErrorNotice() {
     return this.saveError ? html`
-      <div class="fd-callout" data-tone="danger" role="alert">${icon('circle-alert')}<div class="fd-callout-content">
+      <div class="fd-callout" data-tone="danger" role="alert"><i class="fd-callout-icon" data-icon="circle-alert" aria-hidden="true"></i><div class="fd-callout-content">
         <p class="fd-callout-title">Change could not be saved</p><p class="fd-callout-body">${this.saveError}</p></div></div>` : nothing;
   }
 

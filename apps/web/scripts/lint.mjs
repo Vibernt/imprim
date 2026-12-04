@@ -8,5 +8,5 @@ import { createRequire } from 'node:module';
 const fire = path.dirname(createRequire(import.meta.url).resolve('fire-design/package.json'));
 const css = process.argv[2] === '--css';
 const paths = process.argv.slice(css ? 3 : 2);
-const run = spawnSync(process.execPath, [path.join(fire, css ? 'scripts/lint-css.mjs' : 'scripts/lint-markup.mjs'), ...(css ? [] : ['--surface', 'app']), ...(paths.length ? paths : css ? ['src', 'index.html'] : ['src'])], { stdio: 'inherit' });
+const run = spawnSync(process.execPath, [path.join(fire, css ? 'scripts/lint-css.mjs' : 'scripts/lint-markup.mjs'), ...(css ? [] : ['--surface', 'app', '--copy']), ...(paths.length ? paths : css ? ['src', 'index.html'] : ['src'])], { stdio: 'inherit' });
 process.exit(run.status ?? 1);

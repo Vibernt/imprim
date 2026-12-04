@@ -200,7 +200,7 @@ test('client invitation and missing ID token', async t => {
 test('vendored body hash matches header', async () => {
     const file = await readFile(new URL('../dist/imprim-client.mjs', import.meta.url), 'utf8');
     const [header, ...body] = file.split('\n');
-    assert.match(header, /^\/\/ imprim-client 0\.12\.0 body-sha256 [a-f0-9]{64}/);
+    assert.match(header, /^\/\/ imprim-client 0\.13\.0 body-sha256 [a-f0-9]{64}/);
     assert.equal(header.split(' ').at(-1), createHash('sha256').update(body.join('\n')).digest('hex'));
 });
 test('user reads the current profile with an encoded subject and confidential credentials', async () => {
@@ -212,9 +212,12 @@ test('user reads the current profile with an encoded subject and confidential cr
         return Response.json(profile);
     } });
     assert.deepEqual(await client.user(sub), profile);
-    assert.deepEqual(calls, [[issuer + '/v1/users?sub=old%2Fsub%3F%23', {
+    assert.equal(calls.length, 1);
+    const [calledUrl, { signal, ...calledInit }] = calls[0];
+    assert.ok(signal instanceof AbortSignal);
+    assert.deepEqual([calledUrl, calledInit], [issuer + '/v1/users?sub=old%2Fsub%3F%23', {
         method: 'GET', headers: { authorization: 'Basic ' + btoa('app%3Aid:key%20%2B%3A') }, redirect: 'manual'
-    }]]);
+    }]);
     const publicClient = createClient({ issuer, clientId: 'app', fetch: () => assert.fail('Unexpected transport call') });
     await assert.rejects(publicClient.user(sub), { code: 'configuration' });
     await assert.rejects(client.user(''), { code: 'configuration' });

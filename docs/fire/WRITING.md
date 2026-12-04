@@ -251,7 +251,19 @@ Words to delete on sight: *simply, just, easily, quickly, successfully, please n
 - **Sources are named**, not described: the site and the page title.
 - **The agent speaks as the product**, in the same voice as the rest of the interface. It does not chat, flatter or narrate its feelings.
 
-## 9. Check before you ship
+## 9. Public websites and marketing copy
+
+A public page built with Fire uses the same plain, specific voice as the product itself. Marketing copy fails the moment it sounds generated.
+
+- **Facts over adjectives.** Replace vague praise with something a buyer can check: latency, limits, formats, prices, or a live request and response.
+- **Reject AI-slop clichés.** Never write *"Unlock the power of…"*, *"Seamlessly"*, *"Supercharge your workflow"*, *"Elevate your"*, *"Revolutionize"*, *"Game-changer"*, *"Next-generation"*, or *"Unleash"*. If a sentence still says something after deleting the cliché, rewrite it around the fact; otherwise delete it.
+- **No exclamation marks in system or product copy.** Keep headings, buttons, labels, empty states, callouts and toasts calm and direct.
+- **Realistic, varied data in specimens and demos.** Never use `"Acme"`, `"John Doe"`, `"Jane Doe"`, or `"Lorem ipsum"`. Vary string lengths, timestamps, counts and statuses (include a warning, a failed request, a zero count or a long URL — not every row green and uniform).
+- **No invented social proof.** Never fabricate customer quotes, logo walls, star ratings or fake headcounts. When a real figure or quote does not exist yet, omit the section rather than filling it with placeholders.
+- **Headline budgets.** Keep hero headlines to 4–8 words, section headings to 2–6 words, and lead lines to one plain sentence (up to 18 words). Every CTA button names the action (`Start free`, `Read the docs`, `Book a demo`), never `Learn more` alone.
+- Run `npx fire lint-copy <files>` (or `npx fire lint --copy <files>`) to catch filler, clichés, generic button labels, placeholder names and stray exclamation marks.
+
+## 10. Check before you ship
 
 1. Can a person tell what this screen is for from the title and one line?
 2. Does every button say what it does, without reading the text around it?
@@ -266,6 +278,6 @@ Words to delete on sight: *simply, just, easily, quickly, successfully, please n
 11. Sentence case, no stray full stops, digits with units, mono identifiers?
 12. Read the screen aloud, top to bottom. Does it sound like one person explaining it plainly?
 
-## 10. Instructions for an AI agent
+## 11. Instructions for an AI agent
 
 The rules an agent follows when it writes interface text are section 4 of [AGENT-RULES.md](AGENT-RULES.md), which a project points to from its own agent instructions. `GUIDE.md` section 8 says how to set that up.

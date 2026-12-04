@@ -33,8 +33,10 @@ ${signup && password ? `<div data-sign-in-only${attrs({ hidden: active })}>${pas
 ${signup ? signupFields(env, active, fieldError) : ''}${challengeConfigured(env) ? `<div class="cf-turnstile" data-size="flexible" data-sitekey="${escapeHtml(env.TURNSTILE_SITE_KEY)}" data-action="sign_in"></div>` : ''}
 ${signup ? `<div id="sign-in-actions" class="fd-stack" data-gap="4" data-sign-in-only${attrs({ hidden: active })}>${signInButtons}</div>${signupButtons(env, providers, active)}` : signInButtons}</form>`;
 }
+const isInviteOnly = (client, signup) => client?.signup_policy === 'invited' && !signup
+    && JSON.parse(client.allowed_domains || '[]').length === 0;
 export async function signInPage(env, requestId = '', responseCookies = [], client = null,
-    { signup = false, signupView = false, notice = '', status = 200, fieldError, inviteOnly = client?.signup_policy === 'invited' && !signup } = {}) {
+    { signup = false, signupView = false, notice = '', status = 200, fieldError, inviteOnly = isInviteOnly(client, signup) } = {}) {
     useLocale(env, { client });
     const branding = await brandingFor(env, client);
     const methods = client ? signInSettings(client).methods : ['email'];
@@ -73,7 +75,7 @@ export async function loginPage(request, env, url) {
             const { row, client } = await pendingRequest(env, request, id);
             const liveSignup = await liveSignupEnabled(env, client);
             return signInPage(env, row.id, responseCookies, client, {
-                signup: !row.agent_client_id && liveSignup, inviteOnly: client.signup_policy === 'invited' && !liveSignup,
+                signup: !row.agent_client_id && liveSignup, inviteOnly: isInviteOnly(client, liveSignup),
                 signupView: url.searchParams.get('view') === 'signup'
             });
         } catch (error) {

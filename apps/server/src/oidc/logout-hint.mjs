@@ -1,6 +1,6 @@
 import { invariant } from '../lib/errors.mjs';
 import { from64 } from '../lib/crypto.mjs';
-import { jwksDocument, ALGORITHMS } from './keys.mjs';
+import { cachedJwks, ALGORITHMS } from './keys.mjs';
 // Verify one of our own ID tokens, given back as a hint, against the fixed local ring; never trust token-selected
 // algorithms or key URLs. Expiry is the caller's decision: a hint may name a session after its ID token expired.
 export async function ownIdToken(env, token, what = 'ID token hint') {
@@ -15,7 +15,7 @@ export async function ownIdToken(env, token, what = 'ID token hint') {
     invariant(Object.hasOwn(ALGORITHMS, header?.alg) && header.typ === 'JWT' && typeof header.kid === 'string' && !header.jku && !header.jwk && !header.x5u && !header.crit,
         'invalid_request', `Unsupported ${what} header.`);
     // The key decides the algorithm: a header naming another one than its key's is refused, never reinterpreted.
-    const jwk = (await jwksDocument(env)).keys.find(key => key.kid === header.kid);
+    const jwk = (await cachedJwks(env)).keys.find(key => key.kid === header.kid);
     invariant(jwk, 'invalid_request', `Unknown ${what} signing key.`);
     invariant(jwk.alg === header.alg, 'invalid_request', `Unsupported ${what} header.`);
     const { key: keyAlgorithm, sign } = ALGORITHMS[jwk.alg];

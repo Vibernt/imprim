@@ -103,9 +103,13 @@ export async function withBrand(response, env, { localOnly = false } = {}) {
     const plainName = b.name || env.REALM?.display_name || 'Identity', name = escapeHtml(plainName), asset = id => `/assets/brand/${id}`;
     const mark = b.mark ? `<img src="${asset(b.mark)}" alt="">` : dotMark(client ? appInitial(env, plainName) : plainName);
     const markAndName = `<span class="fd-brand-mark">${mark}</span><span class="fd-brand-name">${breakableText(plainName)}</span>`;
-    const header = `<div class="fd-brand">${b.logo_light
-        ? `<picture>${b.logo_dark ? `<source srcset="${asset(b.logo_dark)}" media="(prefers-color-scheme: dark)">` : ''}<img class="fd-brand-logo" src="${asset(b.logo_light)}" alt="${name}"></picture>`
-        : markAndName}</div>`;
+    const theme = b.look?.theme ?? 'system';
+    const logo = theme === 'dark'
+        ? (b.logo_dark || b.logo_light ? `<img class="fd-brand-logo" src="${asset(b.logo_dark || b.logo_light)}" alt="${name}">` : '')
+        : theme === 'light'
+            ? (b.logo_light ? `<img class="fd-brand-logo" src="${asset(b.logo_light)}" alt="${name}">` : '')
+            : (b.logo_light ? `<picture>${b.logo_dark ? `<source srcset="${asset(b.logo_dark)}" media="(prefers-color-scheme: dark)">` : ''}<img class="fd-brand-logo" src="${asset(b.logo_light)}" alt="${name}"></picture>` : '');
+    const header = `<div class="fd-brand">${logo || markAndName}</div>`;
     const links = [b.privacy_url && `<a class="fd-link" href="${escapeHtml(b.privacy_url)}">${escapeHtml(t(env, 'Privacy'))}</a>`, b.terms_url && `<a class="fd-link" href="${escapeHtml(b.terms_url)}">${escapeHtml(t(env, 'Terms'))}</a>`,
         b.support_url ? `<a class="fd-link" href="${escapeHtml(b.support_url)}">${escapeHtml(t(env, 'Help'))}</a>` : b.support_email && `<a class="fd-link" href="mailto:${escapeHtml(b.support_email)}">${escapeHtml(t(env, 'Help'))}</a>`].filter(Boolean);
     const notes = [b.legal_name && `<span>© ${escapeHtml(b.legal_name)}</span>`, footerCopy && `<span>${escapeHtml(footerCopy)}</span>`].filter(Boolean);

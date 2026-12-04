@@ -6,8 +6,9 @@ import { response, root, setup } from './support/workspaces.mjs';
 
 async function joinedTeam(t) {
     const w = await setup(t);
+    w.db.exec("UPDATE admins SET role='realm' WHERE email='admin@example.com'");
     const owner = await w.actor('owner@example.com');
-    const admin = await w.actor('admin@example.com');
+    const admin = await w.actor('admin@example.com', 'app', { mfa: true });
     const member = await w.actor('member@example.com');
     const { workspace_id: id } = await w.team(owner);
     w.addMember(id, member, 'admin');
@@ -68,8 +69,8 @@ test('realm-admin close enforces confirmation, live realm authority, client bind
 
     w.db.exec(`INSERT INTO realms(id,issuer,display_name,config,created) VALUES('elsewhere','https://elsewhere.example','Elsewhere','{}',0);
         INSERT INTO admins(realm_id,email,role,created) VALUES('elsewhere','foreign@example.com','realm',0)`);
-    await error(await w.close(await w.actor('foreign@example.com'), 'Team'), 'access_denied', 403);
-    const other = await w.actor(w.admin.email, 'other');
+    await error(await w.close(await w.actor('foreign@example.com', 'app', { mfa: true }), 'Team'), 'access_denied', 403);
+    const other = await w.actor(w.admin.email, 'other', { mfa: true });
     await error(await w.close(other, 'Team', basic('other')), 'not_found', 404);
     await error(await w.close(other, 'Team'), 'invalid_request', 400);
     await response(await w.api('PUT', w.path + '/holds', { reason: 'Balance due' }));

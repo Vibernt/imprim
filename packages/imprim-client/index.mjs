@@ -28,14 +28,21 @@ function endpoint(value, issuer) {
 }
 async function responseJson(response, code) {
     let data;
-    try { data = await response.json(); } catch { fail(code, 'Invalid JSON response.'); }
+    try { data = await response.json(); } catch {
+        await response.body?.cancel().catch(() => {});
+        fail(code, 'Invalid JSON response.');
+    }
     if (!response.ok) fail(typeof data?.error === 'string' && /^[a-z_]{1,64}$/.test(data.error) ? data.error : code, `Identity ${code} request failed (HTTP ${response.status}).`, describe(data?.error_description));
     return data;
 }
-export function createClient({ issuer, clientId, clientSecret, redirectUri, resourcePrefixes, fetch: fetchOption } = {}) {
-    let base;
+export function createClient({ issuer, clientId, clientSecret, redirectUri, resourcePrefixes, timeoutMs = 10000, fetch: fetchOption } = {}) {
+    let base, redirectTarget;
     try { base = new URL(issuer); } catch { fail('configuration', 'Invalid issuer.'); }
     if (base.protocol !== 'https:' || base.search || base.hash || base.username || base.password || (typeof clientId !== 'string' || !clientId) || (redirectUri !== undefined && (typeof redirectUri !== 'string' || !redirectUri)) || (clientSecret !== undefined && typeof clientSecret !== 'string')) fail('configuration', 'Invalid client configuration.');
+    if (redirectUri !== undefined) {
+        try { redirectTarget = new URL(redirectUri); } catch { fail('configuration', 'Invalid redirectUri.'); }
+    }
+    if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) fail('configuration', 'Invalid timeoutMs.');
     validateResourcePrefixes(resourcePrefixes, fail);
     resourcePrefixes = resourcePrefixes?.slice();
     const issuerText = base.href.replace(/\/$/, '');
@@ -45,13 +52,16 @@ export function createClient({ issuer, clientId, clientSecret, redirectUri, reso
     // mode (0.8.2), so 'manual' is used and any redirect is a failure.
     const request = async (url, init = {}) => {
         let response;
-        try { response = await transport(url, { ...init, redirect: 'manual' }); }
+        const signal = init.signal ?? AbortSignal.timeout(timeoutMs);
+        try { response = await transport(url, { ...init, redirect: 'manual', signal }); }
         catch (error) { fail('network', `Identity request failed: ${error?.message || 'network error'}`); }
-        if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400))
+        if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+            await response.body?.cancel().catch(() => {});
             fail('network', `Identity request was redirected (HTTP ${response.status}).`);
+        }
         return response;
     };
-    let discoveryPromise, jwks, jwksAt = 0;
+    let discoveryPromise, jwks, jwksAt = 0, jwksPromise, forceJwksPromise;
     async function discovery() {
         // A failed discovery is not cached: the next call tries again.
         if (!discoveryPromise) discoveryPromise = (async () => {
@@ -62,18 +72,27 @@ export function createClient({ issuer, clientId, clientSecret, redirectUri, reso
         try { return await discoveryPromise; }
         catch (error) { discoveryPromise = undefined; throw error; }
     }
+    async function fetchJwks() {
+        const data = await responseJson(await request((await discovery()).jwks), 'jwks');
+        if (!Array.isArray(data.keys)) fail('jwks', 'Invalid JWKS.');
+        jwks = data.keys; jwksAt = Date.now();
+        return jwks;
+    }
     async function keys(force = false) {
         const age = Date.now() - jwksAt;
         if (!force && jwks && age < JWKS_FRESH_MS) return jwks;
+        if (force) {
+            if (!forceJwksPromise) forceJwksPromise = fetchJwks().finally(() => { forceJwksPromise = undefined; });
+            return await forceJwksPromise;
+        }
+        if (!jwksPromise) jwksPromise = fetchJwks().finally(() => { jwksPromise = undefined; });
         try {
-            const data = await responseJson(await request((await discovery()).jwks), 'jwks');
-            if (!Array.isArray(data.keys)) fail('jwks', 'Invalid JWKS.');
-            jwks = data.keys; jwksAt = Date.now();
+            return await jwksPromise;
         } catch (error) {
             // Outage: keep verifying with recent keys. A forced refresh (unknown kid) never falls back.
-            if (force || !jwks || age >= JWKS_STALE_MS || !['network', 'jwks', 'discovery'].includes(error?.code)) throw error;
+            if (!jwks || age >= JWKS_STALE_MS || !['network', 'jwks', 'discovery'].includes(error?.code)) throw error;
+            return jwks;
         }
-        return jwks;
     }
     const verify = createVerifier({ keys, issuerText, clientId, resourcePrefixes, fail });
     return {
@@ -84,7 +103,7 @@ export function createClient({ issuer, clientId, clientSecret, redirectUri, reso
             if (!redirectUri) fail('configuration', 'redirectUri is required for login.');
             const values = { state: state ?? random(), nonce: nonce ?? random(), codeVerifier: random() };
             if (!values.state || !values.nonce || values.state.length > 512 || values.nonce.length > 512) fail('configuration', 'Invalid state or nonce.');
-            if (method !== undefined && !['email', 'password', 'github', 'google'].includes(method)) fail('configuration', 'Invalid sign-in method.');
+            if (method !== undefined && (typeof method !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(method))) fail('configuration', 'Invalid sign-in method.');
             if (acrValues !== undefined && (typeof acrValues !== 'string' || !/^[\x21-\x7e]+( [\x21-\x7e]+)*$/.test(acrValues))) fail('configuration', 'Invalid acrValues.');
             if (maxAge !== undefined && (!Number.isInteger(maxAge) || maxAge < 0)) fail('configuration', 'Invalid maxAge.');
             if (profile !== undefined && typeof profile !== 'boolean') fail('configuration', 'profile is true or false.');
@@ -105,7 +124,7 @@ export function createClient({ issuer, clientId, clientSecret, redirectUri, reso
             if (!redirectUri) fail('configuration', 'redirectUri is required for login.');
             let callback;
             try { callback = new URL(url); } catch { fail('invalid_response', 'Invalid callback URL.'); }
-            if (callback.origin + callback.pathname !== new URL(redirectUri).origin + new URL(redirectUri).pathname) fail('invalid_response', 'Callback URL mismatch.');
+            if (callback.origin + callback.pathname !== redirectTarget.origin + redirectTarget.pathname) fail('invalid_response', 'Callback URL mismatch.');
             unique(callback.searchParams);
             if (!state || !callback.searchParams.get('state') || callback.searchParams.get('state') !== state) fail('invalid_state', 'State mismatch.');
             // RFC 9207: discovery advertises iss in responses, so a response without it is refused (mix-up defence).
@@ -132,7 +151,10 @@ export function createClient({ issuer, clientId, clientSecret, redirectUri, reso
         // The result carries dpop_jti for the app to deduplicate.
         async verifyAccessToken(jwt, { audience, clockSkewSeconds, dpop, requireDpop = false } = {}) {
             const claims = await verify(jwt, { access: true, audience, clockSkewSeconds });
-            if (!claims.cnf?.jkt) { if (requireDpop) fail('invalid_token', 'A DPoP-bound token is required.'); return claims; }
+            if (!claims.cnf?.jkt) {
+                if (requireDpop || dpop !== undefined) fail('invalid_token', 'A DPoP-bound token is required.');
+                return claims;
+            }
             if (!dpop) fail('invalid_dpop_proof', 'This token is DPoP-bound: send its proof.');
             return { ...claims, dpop_jti: await verifyDpopProof(dpop.proof, { accessToken: jwt, jkt: claims.cnf.jkt, method: dpop.method, url: dpop.url, clockSkewSeconds }, fail) };
         },
@@ -210,4 +232,5 @@ export const wwwAuthenticate = options => challengeHeader(options, fail);
 // Use a long-lived createClient instance when shared discovery/JWKS caching is needed.
 export const verifyLogoutToken = (token, options) => createClient(options).verifyLogoutToken(token, options);
 export const verifyRevocationToken = (token, options) => createClient(options).verifyRevocationToken(token, options);
+export const verifyWorkspaceEventToken = (token, options) => createClient(options).verifyWorkspaceEventToken(token, options);
 export const verifyBackchannel = (form, options) => createClient(options).verifyBackchannel(form, options);

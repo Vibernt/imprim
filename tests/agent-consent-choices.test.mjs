@@ -119,7 +119,7 @@ test('account labels are private, trimmed, clearable and writable on live, expir
     const [agent] = await list();
     assert.equal(agent.label, null);
     assert.equal(agent.approved_device, 'Firefox on Linux');
-    assert.equal(agent.approved_location, 'FR');
+    assert.equal(agent.approved_location, 'France');
     const original = db.prepare('SELECT * FROM agent_grants WHERE id=?').get(grant_id);
     const expired = copyGrant(db, original, { expires: 0 }), revoked = copyGrant(db, original, { revoked: Date.now() });
     for (const id of [grant_id, expired, revoked]) {

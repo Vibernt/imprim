@@ -22,7 +22,9 @@ export function rowMenu(id: string, label: string, actions: RowAction[], disable
           (event.currentTarget as HTMLElement).previousElementSibling?.setAttribute('aria-expanded', 'true');
         }
       }}>
-      ${actions.map((action, index) => html`
+      ${actions.map((action, index) => {
+        const descId = 'disabledReason' in action ? (action.reasonId ?? `im-menu-${id}-reason-${index}`) : nothing;
+        return html`
         ${action.danger && index && !actions[index - 1].danger ? html`<hr class="fd-menu-sep">` : nothing}
         ${'href' in action ? html`
           <a class="fd-menu-item" role="menuitem" href=${action.href} ?data-im-document=${action.document}
@@ -33,10 +35,11 @@ export function rowMenu(id: string, label: string, actions: RowAction[], disable
             aria-label=${action.name ?? ('disabledReason' in action ? action.label : nothing)}
             data-fd-confirm-row=${'confirmRow' in action ? action.confirmRow : nothing}
             aria-disabled=${'disabledReason' in action ? 'true' : nothing}
-            aria-describedby=${'disabledReason' in action ? action.reasonId ?? nothing : nothing}
+            aria-describedby=${descId}
             @fd:select=${'run' in action ? action.run : nothing}>
             <span class="fd-menu-item-label">${action.label}${'disabledReason' in action
-              ? html`<span class="fd-menu-item-desc">${action.disabledReason}</span>` : nothing}</span>
-          </button>`}`)}
+              ? html`<span class="fd-menu-item-desc" id=${action.reasonId ? nothing : descId}>${action.disabledReason}</span>` : nothing}</span>
+          </button>`}`;
+      })}
     </div>`;
 }

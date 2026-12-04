@@ -4,7 +4,8 @@ import { readBody, redirect, uniqueParams } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { getSession, requireCsrf, cookies, CSRF_COOKIE, issueSession, readSessionCookie } from '../auth/session.mjs';
 import { continueSession } from '../auth/session-continuation.mjs';
-import { pendingRequest, completeAuthorization } from '../oidc/requests.mjs';
+import { pendingRequest, requireAuthorizationAccount, completeAuthorization } from '../oidc/requests.mjs';
+import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { authorizationFormTargets } from '../oidc/app-start.mjs';
 import { page } from '../pages/layout.mjs';
 import { accountPage } from '../pages/shell.mjs';
@@ -41,15 +42,23 @@ export async function passwordPage(request, env, ctx) {
     if (request.method === 'GET') {
         const query = uniqueParams(new URL(request.url).searchParams);
         const pending = query.request_id ? await pendingRequest(env, request, query.request_id) : null;
-        const refused = await platformRefusal(env, pending, session);
-        if (refused) return refused;
+        if (pending) {
+            requireMethod(pending.client, 'password');
+            const refused = await platformRefusal(env, pending, session);
+            if (refused) return refused;
+            requireAuthorizationAccount(pending.row, session.user_id);
+        }
         return form(env, request, session, query, await passwordStatus(env, session), Boolean(query.done), pending);
     }
     const body = await readBody(request, 'form');
     await requireCsrf(request, env, session, body.csrf);
     const pending = body.request_id ? await pendingRequest(env, request, body.request_id) : null;
-    const refused = await platformRefusal(env, pending, session);
-    if (refused) return refused;
+    if (pending) {
+        requireMethod(pending.client, 'password');
+        const refused = await platformRefusal(env, pending, session);
+        if (refused) return refused;
+        requireAuthorizationAccount(pending.row, session.user_id);
+    }
     await savePassword(env, ctx, session, body);
     if (!pending) return redirect(`${env.ISSUER}/account/password?done=1`);
     // Continue to the app as a password sign-in: the person has just proved the mailbox and chosen the password.

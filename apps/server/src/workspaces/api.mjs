@@ -1,6 +1,7 @@
 import { json, readBody, uniqueParams, validSub } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { limitAddress } from '../auth/rate-limit.mjs';
+import { audit } from '../services/audit.mjs';
 import { authenticatedClient } from '../oidc/token.mjs';
 import { GRANTS_PAGE_MAX } from '../machines/endpoints.mjs';
 import { machineApiPath, workspaceMachineApi } from './machine-api.mjs';
@@ -29,7 +30,9 @@ async function membersResponse(env, client, id, url) {
 }
 
 async function sendInvitation(env, ctx, invitation) {
-    const delivery = sendWorkspaceInvitation(env, ctx, invitation);
+    const delivery = sendWorkspaceInvitation(env, ctx, invitation).catch(error =>
+        audit(env, 'workspace_invitation_email_failed', invitation.inviterId ?? null,
+            { invitation_id: invitation.invitationId, code: error?.code || 'email_failed' }));
     if (ctx) ctx.waitUntil(delivery);
     else await delivery;
 }

@@ -12,7 +12,7 @@ Identity crosses browser, app, provider, email and agent boundaries. A valid ide
 | Upstream provider confusion | Upstream state is hashed, provider-scoped, single-use and browser-bound, with PKCE. Google requires a signed RS256 ID token, exact audience, nonce, verified email and, when configured, signed `hd`. Registry providers (Microsoft, Apple, any OIDC issuer) require RS256 or ES256 from the provider's JWKS, the configured issuer (Microsoft: the token's tenant, which a pinned tenant must match), exact audience and nonce. |
 | Stolen identity cookie or CSRF | Secure host-only `__Host-` cookies, HttpOnly session, SameSite=Lax, 30-day expiry. Session mutations require exact Origin and matching cookie/submitted CSRF token. Session and CSRF values are hash-stored. A successful fresh sign-in that continues the same person's session invalidates both old values and retains the `sid` for app logout. The fresh sign-in supplies its own authentication and administrator scope. |
 | Magic link prefetch or reuse | Token travels in the URL fragment and in same-origin POST bodies. Inspection does not spend it. Verification checks the realm's browser policy, expiry, admission and atomic single use. Only the token hash is stored. |
-| Signing-key disclosure or substitution | AES-256-GCM sealed private ES256 and RS256 JWKs with kid-bound authenticated data. JWKS publishes public keys only. Hints are verified with their key's own algorithm (ES256/P-256 or RS256/RSA 2048); a header naming another algorithm, `none` or HMAC is refused, and token-supplied key URLs are ignored. |
+| Signing-key disclosure or substitution | AES-256-GCM sealed private ES256 and RS256 JWKs with kid-bound authenticated data. JWKS publishes public keys only. When no unretired key opens under `SEALING_KEY` (or `SEALING_KEY_PREVIOUS`), an `OperationError` fails closed (`503 key_unavailable`) without auto-retiring keys; only a single damaged row (when another key opens) or structural row corruption retires that corrupt row. Hints are verified with their key's own algorithm (ES256/P-256 or RS256/RSA 2048); a header naming another algorithm, `none` or HMAC is refused, and token-supplied key URLs are ignored. |
 | Hostile branding or logo | Branding is data only: a Fire look from fixed value sets, plain-text name and copy, `https://` links and uploaded asset ids. No CSS, HTML or script; values outside the sets are refused, and text is escaped. SVG uploads outside an element and attribute allowlist are refused; assets are realm-scoped and served sandboxed with `nosniff`. |
 | Malicious HTML or agent name | Escaped page text, strict CSP, same-origin forms, no inline script or style, frame denial. Turnstile script/frame origin is allowed only on the configured sign-in page. |
 | Email request abuse | Workers per-IP rate bindings, D1 per-email/IP budget, Turnstile validation and accepted-token replay record. Public magic request response is neutral. |
@@ -29,7 +29,14 @@ Requests and response bodies are bounded, and duplicate query/form parameters ar
 
 No network call occurs inside a D1 transaction. Revocation, audit and any outbox record are one batch, so queue failure cannot restore a revoked grant. Queue delivery is at least once; the app must verify the signed event and persist `jti` before acknowledging it. The client package's `handleBackchannelLogout` verifies human OIDC logout tokens and `handleAgentRevocation` verifies agent revocation events (`typ=secevent+jwt` from client 0.3.0).
 
-Content Security Policy allows Turnstile's origin only on the sign-in page that renders the widget. Every other page has `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:` and `frame-src 'none'`. Pages that handle credentials load no Fire JavaScript. Console pages use `default-src 'none'` with `font-src 'self'`; only the Branding page adds `script-src 'self'` and `connect-src 'self'` for Fire's Tweaks panel. Fire's static files are served with `nosniff` and `Cross-Origin-Resource-Policy: same-origin`, and its SVGs with a sandboxing CSP (`apps/server/public/_headers`).
+Content Security Policy allows Turnstile's origin only on the sign-in page that renders the widget. Every other
+server-rendered page has `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:` and `frame-src 'none'`. Pages
+that handle credentials load no Fire JavaScript. The Lit account and admin shell (`apps/server/src/web/serve.mjs`) sends
+`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self';
+object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Every Worker response, including error
+responses, carries `Strict-Transport-Security`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+Fire's static files are served with `nosniff` and `Cross-Origin-Resource-Policy: same-origin`, and its SVGs with a
+sandboxing CSP (`apps/server/public/_headers`).
 
 ## Email links in any browser
 
@@ -103,6 +110,11 @@ workspace and is refused at a per-workspace resource, plus refresh, reuse detect
 refused code replay); a resource registered with a readable name passed 8; and a workspace machine client, approved
 by a workspace owner on `/machine-client`, got `private_key_jwt` tokens naming the workspace and the accountable
 person, was refused a token for another resource, and introspected active (14 checks).
+
+- **Inline email logos (`2026-11-30.2`).** A live send via Cloudflare Email Sending confirmed that inline PNG logos
+  passed as raw bytes arrive as a valid base64 `Content-ID` part and render, whereas passing a base64 string caused
+  broken images. Full cross-client inbox rendering across Gmail, Outlook and Apple Mail (light and dark mode) still
+  needs manual review per release.
 
 Node tests use a real SQLite adapter and controlled provider, mail, rate and queue responses. They do not prove:
 

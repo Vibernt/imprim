@@ -36,7 +36,7 @@ const requests = [
     ['closeWorkspace', [id, { releaseOwnHold: false, ...actor }], 'POST', path + '/close', wireActor],
     ['holdWorkspace', [id, 'Balance due'], 'PUT', path + '/holds', { reason: 'Balance due' }],
     ['releaseWorkspace', [id, 'Settled'], 'DELETE', path + '/holds', { reason: 'Settled' }],
-    ['releaseWorkspace', [id], 'DELETE', path + '/holds', {}],
+    ['releaseWorkspace', [id], 'DELETE', path + '/holds'],
     ['registerWorkspaceResource', [id, resource], 'PUT', path + '/resources', { resource }],
     ['unregisterWorkspaceResource', [id, resource], 'DELETE', path + '/resources', { resource }]
 ];
@@ -56,7 +56,10 @@ for (const [method, args, verb, target, body] of requests) test(`workspace clien
         headers['content-type'] = 'application/json';
         expected.body = JSON.stringify(body);
     }
-    assert.deepEqual(calls, [[issuer + target, expected]]);
+    assert.equal(calls.length, 1);
+    const [calledUrl, { signal, ...calledInit }] = calls[0];
+    assert.ok(signal instanceof AbortSignal);
+    assert.deepEqual([calledUrl, calledInit], [issuer + target, expected]);
 });
 
 test('workspace client refuses missing credentials, missing actor and unsafe or invalid parameters before transport', async () => {

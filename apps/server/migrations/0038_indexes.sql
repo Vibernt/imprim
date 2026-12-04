@@ -1,0 +1,23 @@
+-- Missing indexes identified by deep audit for lookups, FK cascades, maintenance sweeps and outbox dispatch.
+CREATE INDEX IF NOT EXISTS magic_links_request ON magic_links(request_id);
+CREATE INDEX IF NOT EXISTS magic_links_realm_email ON magic_links(realm_id, lower(email));
+CREATE INDEX IF NOT EXISTS codes_session ON codes(session_hash);
+CREATE INDEX IF NOT EXISTS access_tokens_session ON access_tokens(session_hash);
+CREATE INDEX IF NOT EXISTS agent_codes_session ON agent_codes(session_hash);
+CREATE INDEX IF NOT EXISTS agent_codes_grant ON agent_codes(grant_id);
+CREATE INDEX IF NOT EXISTS mfa_factors_unconfirmed ON mfa_factors(confirmed, created);
+CREATE INDEX IF NOT EXISTS email_changes_user ON email_changes(user_id);
+CREATE INDEX IF NOT EXISTS audit_realm_actor_event ON audit(realm_id, actor, event, created);
+CREATE INDEX IF NOT EXISTS audit_realm_event_id ON audit(realm_id, event, id);
+CREATE INDEX IF NOT EXISTS service_clients_realm_accountable ON service_clients(realm_id, accountable_user_id);
+CREATE INDEX IF NOT EXISTS service_clients_realm_id ON service_clients(realm_id, id);
+CREATE INDEX IF NOT EXISTS machine_client_requests_expiry ON machine_client_requests(expires_at);
+CREATE INDEX IF NOT EXISTS workspace_invitations_expiry ON workspace_invitations(expires_at);
+CREATE INDEX IF NOT EXISTS logout_outbox_client_undelivered ON logout_outbox(client_id, created DESC, id DESC) WHERE delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS logout_outbox_dispatch ON logout_outbox(queued_at, id) WHERE delivered_at IS NULL AND delivery_state!='expired';
+CREATE INDEX IF NOT EXISTS agent_revocation_outbox_app_undelivered ON agent_revocation_outbox(app_id, created DESC, id DESC) WHERE delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS agent_revocation_outbox_dispatch ON agent_revocation_outbox(queued_at, id) WHERE delivered_at IS NULL AND delivery_state!='expired';
+CREATE INDEX IF NOT EXISTS user_event_outbox_client_undelivered ON user_event_outbox(client_id, created DESC, id DESC) WHERE delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS user_event_outbox_dispatch ON user_event_outbox(queued_at, id) WHERE delivered_at IS NULL AND delivery_state!='expired';
+CREATE INDEX IF NOT EXISTS workspace_event_outbox_client_undelivered ON workspace_event_outbox(client_id, created DESC, id DESC) WHERE delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS workspace_event_outbox_dispatch ON workspace_event_outbox(queued_at, id) WHERE delivered_at IS NULL AND delivery_state!='expired';

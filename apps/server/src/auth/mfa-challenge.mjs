@@ -4,7 +4,7 @@ import { acceptsHtml, readBody, redirect, uniqueParams } from '../lib/http.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { getSession, requireCsrf, cookies, CSRF_COOKIE, sessionByHash } from './session.mjs';
 import { attempt, clearFailures, mfaFailureKey } from './rate-limit.mjs';
-import { verifySecondFactor, mfaStatement, trustBrowser, confirmedFactors, ACR_MFA } from './mfa.mjs';
+import { verifySecondFactor, mfaStatement, trustBrowser, confirmedFactors, acrRequested } from './mfa.mjs';
 import { pendingRequest, completeAuthorization } from '../oidc/requests.mjs';
 import { authorizationFormTargets } from '../oidc/app-start.mjs';
 import { consoleDestination, consolePage } from '../pages/console-layout.mjs';
@@ -44,7 +44,8 @@ ${trust ? checkbox('trust', t(env, 'Trust this browser for {days} days', { days:
 async function context(env, request, values) {
     if (!values.request_id) return { pending: null, trust: 0 };
     const pending = await pendingRequest(env, request, values.request_id);
-    const demanded = (pending.row.acr_values || '').split(' ').includes(ACR_MFA);
+    const demanded = acrRequested(pending.row) || pending.row.max_age != null
+        || Boolean(pending.row.agent_client_id && pending.client.agent_consent_mfa === 'required');
     return { pending, trust: demanded ? 0 : pending.client.mfa_trusted_device_days };
 }
 export async function mfaChallenge(request, env, ctx) {

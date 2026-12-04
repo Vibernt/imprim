@@ -176,6 +176,15 @@ export function limiterFor(method, path) {
     return (method === 'POST' && path === '/admin/login') || path.startsWith('/v1/auth/') || path.startsWith('/login/provider/') || ['/auth/github/callback', '/login/google/callback'].includes(path) ? 'AUTH_LIMITER' : 'API_LIMITER';
 }
 const API_NAMESPACE = /^\/(?:v1(?:\/|$)|admin\/api(?:\/|$))/;
+function applySecurityHeaders(response) {
+    response.headers.set('x-content-type-options', 'nosniff');
+    // same-origin, not no-referrer: under no-referrer browsers send `Origin: null` on HTML form POSTs, which the
+    // strict Origin check (auth/session.mjs) refuses. Cross-origin navigations, such as redirects carrying OAuth
+    // codes to apps, still send no referrer.
+    response.headers.set('referrer-policy', 'same-origin');
+    response.headers.set('strict-transport-security', 'max-age=31536000');
+    return response;
+}
 export async function handleRequest(request, base, ctx) {
     const url = new URL(request.url);
     // A copy of a posted form, read only if its refusal becomes a page.
@@ -196,16 +205,10 @@ export async function handleRequest(request, base, ctx) {
         }
         const limiter = limiterFor(request.method, url.pathname);
         if (limiter) await limitAddress(env, request, limiter);
-        const response = await route(request, env, ctx, url);
-        response.headers.set('x-content-type-options', 'nosniff');
-        // same-origin, not no-referrer: under no-referrer browsers send `Origin: null` on HTML form POSTs, which the
-        // strict Origin check (auth/session.mjs) refuses. Cross-origin navigations, such as redirects carrying OAuth
-        // codes to apps, still send no referrer.
-        response.headers.set('referrer-policy', 'same-origin');
-        response.headers.set('strict-transport-security', 'max-age=31536000');
+        const response = applySecurityHeaders(await route(request, env, ctx, url));
         return isShellResponse(response) ? response : await withBrand(response, env);
     } catch (error) {
-        return respondToRefusal(request, env, url, error, form);
+        return applySecurityHeaders(await respondToRefusal(request, env, url, error, form));
     }
 }
 export default { fetch: handleRequest, async scheduled(_event, env) { await scheduled(env); }, queue };

@@ -8,10 +8,11 @@ pull requests.
 ## What is translated
 
 - Every page a person sees: sign-in, sign-up, no account, check email, signed in and out, errors, second factor, set password, agent
-  consent, device code, workspace join and access, account switching, logout, and the account pages (Profile, Security, Sessions and apps, Agents, two-factor).
+  consent, device code, machine-client approval (`/machine-client`), workspace join and access, account switching, logout, and the account pages (Profile, Apps, Workspaces, Security, Sessions, Agents, two-factor).
 - The errors those pages and their scripts show: HTML error pages, and the `error_description` of the browser
-  endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/workspace-access`, `/switch-account`, `/logout`, `/login`, `/admin/login`). The scripts
-  `/assets/sign-in.js` and `/assets/passkey.js` are served per language as `?lang=<tag>`.
+  endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/machine-client`, `/workspace-access`, `/switch-account`, `/logout`, `/login`, `/admin/login`). The scripts
+  `/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/console-sign-in.js` and `/assets/passkey.js` are served per language as `?lang=<tag>`, and the Lit account app loads its catalogue from `/v1/i18n/<locale>.json`.
+- Every Fire interface label (`pages/fire-labels.mjs` emits all 128 Fire labels from the catalogues via `data-fd-labels`; Fire is a pinned npm package and is never edited).
 - Every email: subject, text part and HTML part ([Branding](BRANDING.md#emails)).
 
 Not translated:
@@ -22,8 +23,6 @@ Not translated:
 - **Logs and audit records.**
 - **Data.** Names of apps, agents, scopes, devices and brands are shown as they were given. A device description
   ("Chrome on macOS") is translated where it is shown.
-- **A few labels inside Fire's own scripts** (password show or hide, sidebar collapse, the phone menu). Fire is
-  vendored and not edited; see [Fire requests](fire/REQUESTS.md).
 
 ## How a language is chosen
 
@@ -42,7 +41,9 @@ limits the languages it offers ([Branding](BRANDING.md#languages)); discovery li
 language (a realm on `en-GB` keeps `en-GB`).
 
 Emails follow the request's language: sign-in and email-change links, and notices of the person's own actions. A
-two-factor reset by an administrator goes in the person's saved language, else the realm's.
+two-factor reset by an administrator, a workspace invitation email, and a new-device sign-in notice go in the
+recipient's saved language, else the realm's. Sign-up approval and decline emails use the language saved when the
+applicant verified their address; administrator sign-up notifications stay English.
 
 ## How it works
 
@@ -64,7 +65,8 @@ export default Object.freeze({
 - Errors keep their English message as the id (`invariant(ok, 'code', 'Use {min} to {max} characters.', 400, { min, max })`)
   and are translated where they are turned into a page or a browser response.
 - `msg('…')` marks an id where no request is at hand (a table of labels, a page script, an email definition).
-- Dates in English keep Imprim's formats; other languages use `Intl.DateTimeFormat` in UTC.
+- Dates in server-rendered pages and emails format in UTC (English keeps Imprim's formats; other languages use
+  `Intl.DateTimeFormat` in UTC). Dates in the Lit account app format in browser-local time using the document's `lang`.
 
 A missing translation shows the English text, so a page never breaks. The check catches it before release.
 

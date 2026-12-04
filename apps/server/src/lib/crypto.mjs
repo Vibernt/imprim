@@ -12,18 +12,29 @@ export async function safeEqual(a, b) {
     const mac = await crypto.subtle.sign('HMAC', key, encoder.encode(a));
     return crypto.subtle.verify('HMAC', key, mac, encoder.encode(b));
 }
-async function sealingKey(env, usage) {
-    invariant(/^[a-f0-9]{64}$/i.test(env.SEALING_KEY || ''), 'key_config', 'SEALING_KEY must be 32 bytes encoded as hex.', 503);
-    const bytes = Uint8Array.from(env.SEALING_KEY.match(/../g), x => parseInt(x, 16));
+const SEALING_HEX = /^[a-f0-9]{64}$/i;
+async function importSealingKey(hex, name, usage) {
+    invariant(SEALING_HEX.test(hex || ''), 'key_config', `${name} must be 32 bytes encoded as hex.`, 503);
+    const bytes = Uint8Array.from(hex.match(/../g), x => parseInt(x, 16));
     return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, [usage]);
 }
 export async function seal(env, value, aad) {
-    const key = await sealingKey(env, 'encrypt'), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await importSealingKey(env.SEALING_KEY, 'SEALING_KEY', 'encrypt'), iv = crypto.getRandomValues(new Uint8Array(12));
     const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(aad) }, key, encoder.encode(value));
     return JSON.stringify({ version: 1, iv: b64url(iv), ciphertext: b64url(data) });
 }
 export async function unseal(env, sealed, aad) {
-    const key = await sealingKey(env, 'decrypt'), value = JSON.parse(sealed);
+    const key = await importSealingKey(env.SEALING_KEY, 'SEALING_KEY', 'decrypt');
+    if (env.SEALING_KEY_PREVIOUS) invariant(SEALING_HEX.test(env.SEALING_KEY_PREVIOUS), 'key_config', 'SEALING_KEY_PREVIOUS must be 32 bytes encoded as hex.', 503);
+    const value = JSON.parse(sealed);
     invariant(value.version === 1, 'key_unavailable', 'Unsupported sealed key envelope.', 503);
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: from64(value.iv), additionalData: encoder.encode(aad) }, key, from64(value.ciphertext)));
+    const params = { name: 'AES-GCM', iv: from64(value.iv), additionalData: encoder.encode(aad) };
+    const ciphertext = from64(value.ciphertext);
+    try {
+        return new TextDecoder().decode(await crypto.subtle.decrypt(params, key, ciphertext));
+    } catch (error) {
+        if (error?.name !== 'OperationError' || !env.SEALING_KEY_PREVIOUS) throw error;
+        const previous = await importSealingKey(env.SEALING_KEY_PREVIOUS, 'SEALING_KEY_PREVIOUS', 'decrypt');
+        return new TextDecoder().decode(await crypto.subtle.decrypt(params, previous, ciphertext));
+    }
 }

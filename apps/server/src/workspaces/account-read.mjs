@@ -1,4 +1,5 @@
 import { appName } from '../branding/app-identity.mjs';
+import { msg } from '../i18n/index.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { liveAdmissionSql } from '../services/admission.mjs';
@@ -7,7 +8,7 @@ import { memberRoleExists, openInvitationRows, realmWorkspacesOn, workspaceMembe
 
 export const accountWorkspacesPath = '/account/workspaces';
 export const accountWorkspaceId = /^[A-Za-z0-9_-]{1,64}$/;
-export const requireVisibleWorkspace = row => invariant(row, 'not_found', 'Workspace not found.', 404);
+export const requireVisibleWorkspace = row => invariant(row, 'not_found', msg('Workspace not found.'), 404);
 
 const visible = `FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id
     WHERE w.realm_id=? AND m.user_id=? AND w.status='active' AND EXISTS(${realmWorkspacesOn})`;
@@ -38,7 +39,7 @@ export async function canSeeAccountWorkspaces(env, sub, id) {
 }
 
 export async function accountWorkspaces(env, sub) {
-    const { results } = await env.DB.prepare(`SELECT ${columns} ${visible} ORDER BY w.name COLLATE NOCASE,w.id`)
+    const { results } = await env.DB.prepare(`SELECT ${columns} ${visible} ORDER BY w.name COLLATE NOCASE,w.id LIMIT 200`)
         .bind(...visibilityArgs(env, sub)).all();
     requireVisibleWorkspace(results.length);
     return Promise.all(results.map(row => withApps(env, row)));

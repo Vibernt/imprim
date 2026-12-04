@@ -1,6 +1,7 @@
 // Second factors: policy per app, the gate in front of code issuance and agent consent, verification with replay
 // protection, recovery codes and trusted browsers.
 import { invariant } from '../lib/errors.mjs';
+import { tokenShape } from '../lib/http.mjs';
 import { randomToken, sha256, seal, unseal } from '../lib/crypto.mjs';
 import { cookies, cookie } from './session.mjs';
 import { matchingStep, base32 } from './totp.mjs';
@@ -21,18 +22,22 @@ async function mfaNeed(env, { client, session, row, agent = false }) {
     const policy = client.mfa === 'required' || acrRequested(row) || (agent && client.agent_consent_mfa === 'required')
         || (client.mfa === 'optional' && factors.length > 0);
     if (!policy) return 'none';
-    const now = Date.now(), maxAgeMs = row?.max_age != null ? row.max_age * 1000 : null;
-    const fresh = session.mfa_at && (!agent || client.agent_consent_mfa !== 'required' || session.mfa_at > now - AGENT_MFA_MS)
-        && (maxAgeMs === null || session.mfa_at > now - maxAgeMs);
+    const now = Date.now(), created = row ? row.expires_at - 1800000 : null;
+    const maxAgeOk = row?.max_age == null ? true
+        : row.max_age === 0 ? session.mfa_at >= created - 1000
+        : session.mfa_at > now - row.max_age * 1000;
+    const fresh = Boolean(session.mfa_at)
+        && (!agent || client.agent_consent_mfa !== 'required' || session.mfa_at > now - AGENT_MFA_MS)
+        && maxAgeOk;
     if (fresh) return 'none';
     if (!factors.length) return 'enrol';
     return 'verify';
 }
 // A trusted browser stands in for the second factor only where the app allows it and nothing demands a real one.
 async function trustedDevice(env, request, client, session, row, agent) {
-    if (!client.mfa_trusted_device_days || acrRequested(row) || (agent && client.agent_consent_mfa === 'required')) return false;
+    if (!client.mfa_trusted_device_days || acrRequested(row) || row?.max_age != null || (agent && client.agent_consent_mfa === 'required')) return false;
     const token = cookies(request)[DEVICE_COOKIE];
-    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+    if (!tokenShape(token)) return false;
     const now = Date.now(), since = now - client.mfa_trusted_device_days * 86400000;
     const result = await env.DB.prepare('UPDATE trusted_devices SET last_used=? WHERE hash=? AND user_id=? AND client_id=? AND expires_at>? AND created>?')
         .bind(now, await sha256(token), session.user_id, client.id, now, since).run();
@@ -41,7 +46,7 @@ async function trustedDevice(env, request, client, session, row, agent) {
 // null when the second factor is satisfied; otherwise where to send the person.
 export async function mfaGate(env, request, { client, session, row, agent = false, next }) {
     const need = await mfaNeed(env, { client, session, row, agent });
-    if (need === 'none' || await trustedDevice(env, request, client, session, row, agent)) return null;
+    if (need === 'none' || (need === 'verify' && await trustedDevice(env, request, client, session, row, agent))) return null;
     const query = new URLSearchParams(row ? { request_id: row.id } : { next });
     return need === 'enrol' ? `/account/mfa?${query}` : `/mfa?${query}`;
 }
@@ -82,11 +87,25 @@ export async function recoveryStatements(env, userId) {
 }
 export async function trustBrowser(env, userId, clientId, days, request) {
     invariant(Number.isInteger(days) && days > 0, 'invalid_request', 'This app does not remember browsers.');
-    const token = randomToken(), now = Date.now();
+    const now = Date.now(), existing = cookies(request)[DEVICE_COOKIE];
+    let token = null, hash = null, cookieMaxAge = days * 86400;
+    // Reuse a live token already issued to this user so trusting a second app keeps the first app's trust.
+    if (tokenShape(existing)) {
+        const candidate = await sha256(existing);
+        const live = await env.DB.prepare('SELECT max(expires_at) AS until FROM trusted_devices WHERE hash=? AND user_id=? AND expires_at>?')
+            .bind(candidate, userId, now).first();
+        if (live?.until) {
+            token = existing;
+            hash = candidate;
+            cookieMaxAge = Math.max(cookieMaxAge, Math.ceil((live.until - now) / 1000));
+        }
+    }
+    if (!token) { token = randomToken(); hash = await sha256(token); }
     const agent = (request.headers.get('user-agent') || 'Browser').replace(/[^\x20-\x7e]/g, '').slice(0, 60) || 'Browser';
-    await env.DB.prepare('INSERT INTO trusted_devices(hash,user_id,client_id,name,created,last_used,expires_at) VALUES(?,?,?,?,?,?,?)')
-        .bind(await sha256(token), userId, clientId, agent, now, now, now + days * 86400000).run();
-    return cookie(DEVICE_COOKIE, token, days * 86400);
+    await env.DB.prepare(`INSERT INTO trusted_devices(hash,user_id,client_id,name,created,last_used,expires_at) VALUES(?,?,?,?,?,?,?)
+        ON CONFLICT(hash,client_id) DO UPDATE SET name=excluded.name,created=excluded.created,last_used=excluded.last_used,expires_at=excluded.expires_at`)
+        .bind(hash, userId, clientId, agent, now, now, now + days * 86400000).run();
+    return cookie(DEVICE_COOKIE, token, cookieMaxAge);
 }
 // Any password or factor change ends remembered browsers.
 export const forgetDevices = (env, userId) => env.DB.prepare('DELETE FROM trusted_devices WHERE user_id=?').bind(userId);

@@ -64,10 +64,15 @@ async function provesAgent(env, clientId, body) {
     await authenticateAgent(env, agent, body, '/token');
 }
 async function replayedCode(env, ctx, hash, body) {
-    const used = await env.DB.prepare('SELECT c.grant_id,g.user_id,g.client_id FROM agent_consumed_codes c JOIN agent_grants g ON g.id=c.grant_id WHERE c.hash=?').bind(hash).first();
-    if (used && used.client_id === body.client_id) await provesAgent(env, used.client_id, body);
-    if (used) queueRevocation(env, ctx, await revokeGrant(env, used.grant_id, used.user_id, 'agent_code_replay'));
-    invariant(false, 'invalid_grant', used ? 'Code already used; the grant it created is revoked.' : 'Code is invalid or expired.');
+    const used = await env.DB.prepare(`SELECT c.grant_id,g.user_id,g.client_id
+        FROM agent_consumed_codes c JOIN agent_grants g ON g.id=c.grant_id JOIN clients owner ON owner.id=g.app_id
+        WHERE c.hash=? AND owner.realm_id=?`).bind(hash, env.REALM.id).first();
+    if (used && used.client_id === body.client_id) {
+        await provesAgent(env, used.client_id, body);
+        queueRevocation(env, ctx, await revokeGrant(env, used.grant_id, used.user_id, 'agent_code_replay'));
+        invariant(false, 'invalid_grant', 'Code already used; the grant it created is revoked.');
+    }
+    invariant(false, 'invalid_grant', 'Code is invalid or expired.');
 }
 function narrowed(grant, requested) {
     if (requested === undefined) return grant.scope;

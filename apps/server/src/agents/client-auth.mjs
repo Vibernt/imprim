@@ -20,8 +20,11 @@ export function validateKeys(document, id) {
     invariant(url.host === new URL(id).host, 'invalid_client_metadata', 'jwks_uri must be on the client ID host.');
     return { token_endpoint_auth_method: 'private_key_jwt', jwks_uri: document.jwks_uri };
 }
+const PRIVATE_JWK_PARAMS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'];
 export function publicKey(key) {
-    invariant(key && typeof key === 'object' && typeof key.kid === 'string' && key.kid.length <= 200 && !key.d && !key.p && !key.k,
+    const hasPrivate = key && typeof key === 'object' && PRIVATE_JWK_PARAMS.some(param => Object.hasOwn(key, param));
+    invariant(key && typeof key === 'object' && typeof key.kid === 'string' && key.kid.length > 0 && key.kid.length <= 200 &&
+        (key.use === undefined || key.use === 'sig') && !hasPrivate,
         'invalid_client_metadata', 'Each key needs a kid and must be public.');
     invariant((key.kty === 'EC' && key.crv === 'P-256' && typeof key.x === 'string' && typeof key.y === 'string') ||
         (key.kty === 'RSA' && typeof key.n === 'string' && key.n.length >= 342 && key.e === 'AQAB'), 'invalid_client_metadata', 'Keys must be P-256 or RSA-2048+.');
@@ -38,6 +41,7 @@ async function agentKeys(env, agent) {
     const keys = document.keys.map(key => { try { return publicKey(key); } catch { invariant(false, 'invalid_client', 'Agent JWKS is invalid.', 401); } });
     await env.DB.prepare('INSERT OR REPLACE INTO agent_metadata_cache(id,metadata,expires_at) VALUES(?,?,?)')
         .bind(cacheId, JSON.stringify({ keys }), Date.now() + cacheLifetime(headers)).run();
+    await env.DB.prepare('DELETE FROM agent_metadata_cache WHERE id IN (SELECT id FROM agent_metadata_cache ORDER BY expires_at DESC LIMIT -1 OFFSET 2000)').run();
     return keys;
 }
 // Verifies the assertion for a key-bound agent; refuses an assertion from an agent that published no keys.
@@ -55,7 +59,7 @@ export async function authenticateAgent(env, agent, body, endpoint) {
     try { [header, claims] = parts.slice(0, 2).map(part => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(from64(part)))); }
     catch { fail('Malformed client assertion.'); }
     const algorithm = algorithms[header?.alg];
-    if (!algorithm || typeof header.kid !== 'string' || header.jku || header.jwk || header.x5u || header.crit) fail('Unsupported client assertion header.');
+    if (!algorithm || typeof header.kid !== 'string' || !header.kid || header.jku || header.jwk || header.x5u || header.crit) fail('Unsupported client assertion header.');
     const jwk = (await agentKeys(env, agent)).find(key => key.kid === header.kid && (header.alg === 'ES256' ? key.kty === 'EC' : key.kty === 'RSA'));
     if (!jwk) fail('Unknown client assertion key.');
     let valid = false;
@@ -69,6 +73,7 @@ export async function authenticateAgent(env, agent, body, endpoint) {
     if (claims?.iss !== agent.client_id || claims.sub !== agent.client_id || !aud.some(value => audiences.includes(value)) ||
         !Number.isSafeInteger(claims.exp) || claims.exp <= now || claims.exp > now + 300 ||
         (claims.iat !== undefined && (!Number.isSafeInteger(claims.iat) || claims.iat > now + 60)) ||
+        (claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || claims.nbf > now + 60)) ||
         typeof claims.jti !== 'string' || claims.jti.length === 0 || claims.jti.length > 200) fail('Invalid client assertion claims.');
     const claimed = await env.DB.prepare('INSERT INTO agent_assertions(jti_hash,expires_at) VALUES(?,?) ON CONFLICT(jti_hash) DO NOTHING RETURNING jti_hash')
         .bind(await sha256(`${agent.client_id}\n${claims.jti}`), (claims.exp + 60) * 1000).first();

@@ -3,6 +3,66 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-04
+
+Migrations `0036_code_snapshots.sql`, `0037_outbox_backoff.sql`, `0038_indexes.sql`. All three are additive or
+backward-compatible and safe to apply before deploying the new Worker. If you run the staging
+[MCP probe](examples/mcp-probe), apply its new migration `0002_workspace_events_and_dpop.sql` before redeploying it.
+Includes `imprim-client` `0.13.0` and Fire `v0.17.2`.
+
+- **Authorization-time claims are snapshotted when the code is issued.** `auth_time`, `amr`, `mfa_at`, `method`,
+  `google_hd` and `sid` are recorded on the authorization code (`0036_code_snapshots.sql`), so a later session change
+  before `/token` does not rewrite the ID token. Remembered browsers (`trusted_devices`) are now scoped per
+  `(device, client_id)` so trusting a device for one app does not overwrite another app's trust.
+- **Stricter MFA, passkey, and authentication boundaries.**
+  - Authenticator TOTP codes are rejected against replay within their 30-second step window; enrolling a new
+    authenticator requires a fresh primary sign-in; recovery-code attempts share the MFA rate limit.
+  - Passkeys require user verification (`uv=1`, `userVerification: 'required'`), check the sign counter for cloning
+    regresses, refuse duplicate credential IDs, and reject unsupported COSE algorithms.
+  - Sign-in strips trailing dots from hostnames, enforces the realm's allowed methods on every flow, rejects password
+    verification against disabled or unverified accounts, and sets `SameSite=Lax` and `Cache-Control: no-store` on
+    authenticated responses.
+  - OIDC `/authorize` validates `max_age`, `nonce` length, `redirect_uri` fragments, `request_uri`, and `client_id`
+    length; `/token` rejects cross-realm/cross-client codes and enforces PKCE consistently; logout hints verify exact
+    key algorithm (`ES256`/`RS256`) and reject `none`/HMAC.
+- **Agents, machines, and shared workspaces.**
+  - Removing a product from a workspace runs full teardown for affected members: removes `source='workspace'`
+    admissions, queues back-channel logout, revokes live agent grants on that product's resources, and disables that
+    app's workspace machine clients.
+  - Blocking and unblocking a person, or merging a duplicate into a kept account, no longer permanently disables the
+    kept person's approved machine clients (tokens still pause automatically while blocked); only permanent events
+    (account deletion, merged source account, mailbox claim, workspace removal/demotion/close) disable them.
+  - Account self-deletion and admin user deletion refuse (`409 workspace_held`) if the person's personal workspace has
+    an active hold, and refuse (`409 last_owner`) if the person is the sole owner of an active team workspace.
+  - Realm admins performing workspace product changes or close through an app (`workspace_admin='on'`) must have a
+    second factor on their live session; otherwise Imprim returns `403 mfa_required` asking them to confirm it.
+  - Agent consent, device flow, and dynamic registration enforce strict HTTPS/loopback callback validation, SSRF
+    protections on client metadata fetches, DPoP `ath`/replay/private-key checks, and scope intersection against live
+    membership.
+- **Operations, signing keys, outbox backoff, and admin RBAC.**
+  - Signing-key decryption failures (`OperationError`) check whether any other unretired key opens under `SEALING_KEY`
+    (or optional `SEALING_KEY_PREVIOUS` for offline key rotation): if none open, Imprim fails closed (`503
+    key_unavailable`) without retiring keys; if another key opens, only the single damaged key is retired and replaced.
+  - Failed back-channel deliveries across all four outboxes retry with exponential backoff (`0037_outbox_backoff.sql`)
+    and are re-queued by the scheduled sweep. Retention sweeps prune expired `app_sessions`, `machine_client_requests`,
+    `workspace_invitations`, `signup_requests`, delivered/expired outboxes, and stale extra `seen_devices` rows (while
+    keeping at least the newest seen-device row per active user so returning users still get new-device alerts).
+  - Added 22 D1 indexes (`0038_indexes.sql`) across auth, MFA, audit, workspace, machine-client, and outbox tables.
+  - Realm admins cannot modify or act on platform admins; concurrent branding saves return `409 conflict` instead of
+    a server error; admin session revocations and user/workspace mutations enforce atomic assertions.
+- **Fire `v0.17.2` and interface fixes.**
+  - Upgraded Fire from `v0.16.0` to `v0.17.2` (commit `c9dc106`), enabled `--copy` in `apps/web/scripts/lint.mjs`, and
+    mapped every reviewed screen to its Fire reference template via `follows` in `apps/web/scripts/fire-review.test.mjs`.
+  - Fixed the `heading-skip` warning on `/account/apps`, unregistered `<fd-icon>` buttons on authenticator/password
+    setup, zero-count recovery-code plural wording across all five languages, callout/filter/disclosure icons,
+    `aria-disabled` + `.fd-reason` on workspace leave, `aria-describedby` on disabled row-menu items,
+    `mfa_enrolment_required` redirects in the web API client, forced dark/light SSR logo selection, custom brand
+    favicons on the SPA shell, and the SSR app-shell skip link.
+  - Fixed email buttons so the full padded button area is clickable rather than only the text.
+- **`imprim-client` `0.13.0`.** Adds `timeoutMs`, `verifyWorkspaceEventToken` / `handleWorkspaceEvent`, `'passkey'` and
+  custom provider slugs in `startLogin`, `dpopSigningAlgs`, stricter DPoP/redirect validation, concurrent JWKS refresh
+  deduplication, and TypeScript return-type fixes ([Clients](docs/CLIENTS.md)).
+
 ## 2026-12-03.2
 
 No migration.

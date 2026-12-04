@@ -1,6 +1,7 @@
 // Admission: who may sign in to which app. Apps still check permissions.
 import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
+import { dispatchDeliveries } from './outbox.mjs';
 import { invitationStatements, reachesProductSql, sharedClient, usesSharedWorkspaces, workspaceAdmits, workspaceClientSql } from '../workspaces/access.mjs';
 export function normalizeEmail(value) {
     invariant(typeof value === 'string' && value.length <= 254 && /^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(value), 'invalid_request', 'A valid email is required.', 400, undefined, 'email');
@@ -81,14 +82,19 @@ const currentAdmission = (env, client, userId) => env.DB.prepare(`SELECT a.sourc
 async function writeAdmission(env, client, subject, proof, shared) {
     if (await appSignInBarred(env, subject.email)) return false;
     const existing = await currentAdmission(env, client, subject.user_id);
-    // Keep the original source. A live workspace admission can also accept invitations to new workspaces.
-    if (existing && (!shared || existing.source === 'app' || existing.allowed !== 1)) return existing.allowed === 1;
-    if (shared) return writeSharedAdmission(env, client, subject, proof, Boolean(existing));
+    // Keep the original app source. A live workspace admission can also accept invitations to new workspaces;
+    // a stale workspace admission (allowed !== 1) must fall through so re-invitation or app policy can re-admit.
+    if (existing && existing.source === 'app') return existing.allowed === 1;
+    if (shared) return writeSharedAdmission(env, client, subject, proof, existing?.allowed === 1);
     if (!await policyAdmits(env, client, subject.email, proof)) return false;
-    const result = await env.DB.prepare(`INSERT INTO client_admissions(user_id,client_id,created)
-        SELECT u.id,?,? FROM users u WHERE u.id=? AND u.realm_id=? AND u.email=?
+    const result = await env.DB.prepare(`INSERT INTO client_admissions(user_id,client_id,created,source)
+        SELECT u.id,?,?,'app' FROM users u WHERE u.id=? AND u.realm_id=? AND u.email=?
         AND u.status='active' AND u.merged_into IS NULL AND ${appAddressAllowedSql('u.realm_id', 'u.email')}
-        ON CONFLICT(user_id,client_id) DO NOTHING`).bind(client.id, Date.now(), subject.user_id, realmId(env), subject.email).run();
+        ON CONFLICT(user_id,client_id) DO UPDATE SET source='app'
+        WHERE excluded.source='app' AND client_admissions.source='workspace'
+          AND NOT EXISTS(SELECT 1 FROM clients c WHERE c.id=client_admissions.client_id
+              AND ${workspaceClientSql('c')} AND ${reachesProductSql('c.realm_id', 'c.product', 'client_admissions.user_id')})`)
+        .bind(client.id, Date.now(), subject.user_id, realmId(env), subject.email).run();
     return result.meta.changes === 1 || !await appSignInBarred(env, subject.email) &&
         (await currentAdmission(env, client, subject.user_id))?.allowed === 1;
 }
@@ -110,7 +116,10 @@ async function writeSharedAdmission(env, client, subject, proof, hasWorkspaceAdm
         INSERT INTO client_admissions(user_id,client_id,created,source)
         SELECT user_id,client_id,?,CASE WHEN app_access THEN 'app' ELSE 'workspace' END
         FROM eligible WHERE app_access OR workspace_access
-        ON CONFLICT(user_id,client_id) DO NOTHING`)
+        ON CONFLICT(user_id,client_id) DO UPDATE SET source='app'
+        WHERE excluded.source='app' AND client_admissions.source='workspace'
+          AND NOT EXISTS(SELECT 1 FROM clients c WHERE c.id=client_admissions.client_id
+              AND ${workspaceClientSql('c')} AND ${reachesProductSql('c.realm_id', 'c.product', 'client_admissions.user_id')})`)
         .bind(proof, domainOf(subject.email), proof, now, client.id, realm, subject.user_id, subject.email, now);
     const verify = env.DB.prepare(`SELECT 1 FROM users u WHERE u.id=? AND u.realm_id=? AND u.email=?
         AND u.status='active' AND u.merged_into IS NULL AND ${guard.sql}`)
@@ -121,6 +130,8 @@ async function writeSharedAdmission(env, client, subject, proof, hasWorkspaceAdm
         invariant(!String(error.message).includes('admin_assertions'), 'conflict', 'A workspace invitation changed. Sign in again.', 409);
         throw error;
     });
+    if (invitations.length > 0 && typeof env.LOGOUT_QUEUE?.send === 'function')
+        env.CTX?.waitUntil(dispatchDeliveries(env).catch(() => {}));
     return result.at(-1).results.length === 1;
 }
 // SQL fence for credential issuance: `user` is the SQL expression naming the user id.

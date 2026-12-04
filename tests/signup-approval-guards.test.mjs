@@ -18,7 +18,7 @@ async function setup(t) {
 test('a pending sign-up cannot be approved after the applicant becomes a platform administrator', async t => {
     const { db, admin, approve, id } = await setup(t);
     db.prepare("INSERT INTO admins VALUES('default',?,'platform',0,NULL)").run(person);
-    await refused(await admin.post(approve), 409, 'conflict');
+    await refused(await admin.post(approve), 403, 'access_denied');
     assert.equal(db.prepare('SELECT status FROM signup_requests WHERE id=?').get(id).status, 'pending');
     for (const table of ['workspaces', 'client_admissions', 'workspace_event_outbox']) assert.equal(count(db, table), 0);
 });

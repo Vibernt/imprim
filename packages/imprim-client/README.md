@@ -204,9 +204,10 @@ async function authorizeRequest(token) {
 
 ```js
 const [scheme, token] = (request.headers.get('authorization') || '').split(' ');
+if ((scheme !== 'Bearer' && scheme !== 'DPoP') || !token) throw new Error('Missing or unsupported authorization scheme');
 const claims = await identity.verifyAccessToken(token, { audience: resource,
-  dpop: scheme === 'DPoP' ? { proof: request.headers.get('dpop'), method: request.method, url: request.url } : undefined });
-// claims.dpop_jti is set for a bound token: refuse one you have seen in the last five minutes.
+  dpop: scheme === 'DPoP' ? { proof: request.headers.get('dpop'), method: request.method, url: resource } : undefined });
+// claims.dpop_jti is set for a bound token: refuse (claims.cnf.jkt, claims.dpop_jti) seen in the last five minutes.
 ```
 
 A bound token verified without `dpop` fails with `invalid_dpop_proof`; a bearer token still verifies as before.

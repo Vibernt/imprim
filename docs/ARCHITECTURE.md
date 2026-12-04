@@ -8,7 +8,7 @@ Imprim is a Cloudflare Worker with D1 state, an email binding, rate-limit bindin
 |---|---|
 | Worker routes | OIDC and agent OAuth endpoints, sign-in pages, account and admin APIs, machine endpoints. |
 | Account and admin app | `apps/web/`: a Lit app served as static assets with realm branding, language and Fire labels injected per request. It uses `GET /v1/me`, `GET /v1/i18n/<locale>.json`, `/v1/account/*` and `/admin/api/*` JSON APIs with the session cookie and CSRF and Origin checks. Account workspace routes require live workspace membership and reuse the guarded workspace writes. Admin APIs also enforce second-factor and freshness rules. |
-| Pages | Server-rendered HTML built from [Fire](fire/README.md) components (`pages/ui.mjs`, `pages/layout.mjs`, `pages/shell.mjs`). Every text is escaped; sign-in and consent screens load no Fire JavaScript. |
+| Pages | Server-rendered HTML built from [Fire](fire/README.md) components (`pages/ui.mjs`, `pages/layout.mjs`, `pages/console-layout.mjs`, `pages/shell.mjs`). Every text is escaped; sign-in and consent screens load no Fire JavaScript. |
 | Languages | `i18n/`: the request's language, chosen once per request from `ui_locales`, the person's saved language, `Accept-Language` and the brand, and the catalogues that translate English message ids ([Languages](TRANSLATING.md)). The admin console is English. |
 | Email | `services/email/`: every message as data, rendered as plain text and a branded HTML part in the recipient's language, with an inline logo; sent through the email binding. |
 | Static assets | Fire at `/fire/*` and the built app at `/ui/*`, from `apps/server/public/`. The Worker handles the app shell; static files use headers from `public/_headers`. |
@@ -24,7 +24,7 @@ Imprim is a Cloudflare Worker with D1 state, an email binding, rate-limit bindin
 
 ## D1 schema
 
-Migrations `0001` through `0035` create or extend these tables. Workspace child tables are scoped through the workspace's `realm_id`. Timestamps are stored in milliseconds unless a protocol claim says otherwise.
+Migrations `0001` through `0038` create or extend these tables. Workspace child tables are scoped through the workspace's `realm_id`. Timestamps are stored in milliseconds unless a protocol claim says otherwise.
 
 | Table | Contents |
 |---|---|
@@ -95,18 +95,22 @@ session is issued; `acr_values` and `max_age` force a fresh or stronger sign-in.
 its app as `service:<id>`. Agents may bind tokens to a DPoP key, and an app may exchange a token it received for one
 aimed at another app that trusts it (RFC 8693).
 
-**Pages and branding.** Pages are server-rendered Fire markup in two layouts. Sign-in, consent and result screens
-are a centred card under the brand (`pages/layout.mjs`). The admin console and the account pages sit in Fire's app
-shell: a sidebar, a top bar, a page hero and a phone menu (`pages/shell.mjs`). Both carry fixed markers that
-`withBrand` fills from the realm's and the app's branding: the name, the look's `<html>` attributes, the
-`/assets/theme.css` link, the favicon, the logo or mark (the brand's initial in a dot matrix until one is uploaded),
-the footer, who is signed in, and `<html lang>` for the request's language. Navigation that only administrators use is dropped for everyone else. Every page
-ends with "Powered by Imprim". Everything inserted is escaped or an asset id. Fire's own files come from static assets, and every class on a page is Fire's
-([Branding](BRANDING.md), [Fire](fire/README.md)).
+**Pages and branding.** Sign-in, consent, result and error screens are server-rendered Fire markup: a centred card under
+the realm or app brand (`pages/layout.mjs`), or the built-in dark Imprim split layout for administrator sign-in and
+console second-factor steps (`pages/console-layout.mjs`). They carry fixed markers that `withBrand` fills from the
+realm's and the app's branding: the name, the look's `<html>` attributes, the `/assets/theme.css` link, the favicon, the
+logo or mark (the brand's initial in a dot matrix until one is uploaded), the footer and `<html lang>` for the request's
+language. Every page ends with "Powered by Imprim". The account area (`/account/*`) and the admin console (`/admin/*`)
+run as the Lit single-page app in `apps/web/`, built into `apps/server/public/ui/` and served by the Worker through
+`web/serve.mjs` (which uses `HTMLRewriter` to inject `lang`, the look's `<html>` attributes, `/assets/theme.css`,
+`data-fd-brand` and `data-fd-labels` per request). Server-rendered mid-flow account pages (`/account/password`,
+`/account/mfa`, `/account/email/confirm`) and legacy admin form responses still use `pages/shell.mjs`. Everything
+inserted is escaped or an asset id. Fire's own files come from static assets, and Fire classes are never restyled
+([Branding](BRANDING.md), [Account and admin interface](WEB.md), [Fire](fire/README.md)).
 
 ## Keys and maintenance
 
-Private ES256 and RS256 JWKs are AES-256-GCM sealed with `SEALING_KEY` and `kid` as authenticated data. A successor is published one hour before its 90-day activation; old keys are retained for 24 hours after retirement. An unreadable key is retired and audited; treat that event as an incident. The client refetches JWKS after 10 minutes, refreshes once on an unknown `kid`, and falls back to keys up to 24 hours old only while the issuer is unreachable. Replacing `SEALING_KEY` requires an offline reseal of every sealed value. The every-minute trigger also removes expired short-lived rows, retains expired device rows for one day, deletes unused dynamic registrations after 30 days, and re-queues pending outbox rows ([Operations](OPERATIONS.md#retention-and-the-scheduled-handler)).
+Private ES256 and RS256 JWKs are AES-256-GCM sealed with `SEALING_KEY` and `kid` as authenticated data. A successor is published one hour before its 90-day activation; old keys are retained for 24 hours after retirement. On an AES-GCM decryption failure (`OperationError`), if no other unretired key opens, Imprim fails closed (`503 key_unavailable`) without retiring any keys; if another key opens (a single damaged row) or on structural row corruption, only that corrupt row is retired and `oidc_key_unreadable` is audited. The optional `SEALING_KEY_PREVIOUS` secret provides a read fallback during offline key rotation. The client refetches JWKS after 10 minutes, refreshes once on an unknown `kid`, and falls back to keys up to 24 hours old only while the issuer is unreachable. Replacing `SEALING_KEY` requires an offline reseal of every sealed value. The every-minute trigger also removes expired short-lived rows, retains expired device rows for one day, deletes unused dynamic registrations after 30 days, and re-queues due pending outbox rows with exponential backoff ([Operations](OPERATIONS.md#retention-and-the-scheduled-handler)).
 
 ## Limits, challenge and records
 

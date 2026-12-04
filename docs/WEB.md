@@ -1,6 +1,6 @@
 # Account and admin interface
 
-Status: built. This page is the specification for Fire 0.16.0 and the Lit account and admin interface; the code matches it.
+Status: built. This page is the specification for Fire 0.17.2 and the Lit account and admin interface; the code matches it.
 
 ## What changes and what does not
 
@@ -8,15 +8,18 @@ Status: built. This page is the specification for Fire 0.16.0 and the Lit accoun
   screens that handle credentials, and the built interface as static files.
 - **Server-rendered, unchanged in kind:** sign-in, check email, signed in and signed out, refusals, magic-link
   confirm, the second-factor challenge, workspace join, device-code entry and result, agent consent, workspace machine approval and result, logout confirm and result, the
-  signed-out account page, every OIDC endpoint and every email. These handle credentials, post forms that work
-  without JavaScript, carry a per-page `form-action`, take the brand per request and run mid-protocol.
+  signed-out account page, every OIDC endpoint and every email. These handle credentials, carry a per-page
+  `form-action`, take the brand per request and run mid-protocol. Consent, second-factor, workspace-join,
+  machine-approval and logout forms post natively without JavaScript; `/login` uses small external scripts
+  (`/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/passkey.js`) for email-link, password and passkey
+  submission.
 - **Built with Lit and Vite:** the account area (`/account/*`) and the admin console (`/admin/*`). They form one
   single-page app with two areas, talking to JSON APIs.
 
 ## Fire
 
-- Fire v0.16.0 (commit `77670bc`), MIT, from its public repository: both the root `package.json` (a dev dependency, for
-  the Worker, scripts and tests) and `apps/web/package.json` pin `"fire-design": "github:vidhatanand/firedesign#v0.16.0"`.
+- Fire v0.17.2 (commit `c9dc106`), MIT, from its public repository: both the root `package.json` (a dev dependency, for
+  the Worker, scripts and tests) and `apps/web/package.json` pin `"fire-design": "github:vidhatanand/firedesign#v0.17.2"`.
   Upgrading Fire means changing that tag in both and recording it here and in `docs/fire/README.md`.
 - The Worker imports Fire's modules (`icons.js`, `palettes.js`, `typefaces.js`) as `fire-design/fire/js/…`; Wrangler
   bundles them. They are the only imports outside `apps/server/src` that `npm run check` allows.
@@ -56,8 +59,9 @@ tokens for the console, mobile verification widget and legal footer.
   (`/assets/theme.css?v=…`) in `<head>`, the brand name and logo (`data-fd-brand`), and the `data-fd-labels` JSON for
   the person's language. It sends the shell's Content-Security-Policy as a header: `default-src 'self'; script-src
   'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none';
-  base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. A signed-out request for `/account` shows the account sign-in message. Other protected account and admin routes
-  redirect to `/admin/login?next=…`.
+  base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Any signed-out request for `/account` or `/account/*`
+  shows the signed-out account page (sign in to an app first). Only signed-out `/admin` and `/admin/*` routes redirect
+  to `/admin/login?next=…`.
 - **Areas and roles.** Two route groups: account (every signed-in person) and admin (realm admins; the Platform group
   for platform admins). Guards read `/v1/me`. A person who is not an admin never receives admin routes in the
   navigation, and the server refuses every admin API call regardless. An admin whose session does not pass the
@@ -89,9 +93,11 @@ tokens for the console, mobile verification widget and legal footer.
 - `GET /v1/account/agents` also returns `machine_clients` for the accountable person. Session-protected POSTs to
   `/v1/account/machine-clients/renew` and `/v1/account/machine-clients/disable` take `{ client_id }`.
 - Session cookie as today. Every `POST`, `PUT`, `PATCH` and `DELETE` needs the CSRF header `x-csrf-token` equal to the
-  `__Host-vi_csrf` cookie, and a same-origin `Origin`. Errors are `{ error, error_description }`. The client maps
-  401 `login_required` to `/admin/login?next=`, 403 `mfa_required` to the second-factor screen, and 403 `reauth_required`
-  (the admin freshness rule) to a fresh sign-in, exactly as the HTML console does now.
+  `__Host-vi_csrf` cookie, and a same-origin `Origin`. Errors are `{ error, error_description }`. In `/admin/*`, the
+  client maps 401 `login_required` and 403 `reauth_required` (the admin freshness rule) to `/admin/login?next=…`. In
+  `/account/*`, 401 `login_required` reloads the page so the server shows the signed-out account page, while account
+  `reauth_required` errors display the server's instructions in place. In both areas, 403 `mfa_required` redirects to
+  `/account/mfa?next=…&verify=1`, and 403 `mfa_enrolment_required` redirects to `/account/mfa?next=…`.
 - Every API gets negative tests: no session, wrong CSRF, cross-origin, wrong role, stale freshness.
 
 ## Screens

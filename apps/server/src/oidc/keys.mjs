@@ -30,10 +30,39 @@ async function createKey(env, alg, generation, now, activates, actor = null) {
     forgetJwks(env);
     return result[0].meta.changes === 1 ? { kid, generation, activates_at: activates } : null;
 }
-// Only proven corruption retires a key: an AES-GCM authentication failure, an unreadable envelope, or a public-key
-// mismatch. A D1 error or a row deleted mid-read is rethrown, so a transient fault never retires a healthy key (S6).
+// Structural corruption retires a key immediately. An AES-GCM OperationError retires a key only when at least one
+// other unretired signing key decrypts under the current SEALING_KEY (proving the master key is right and only this
+// row is damaged). When none of the keys open, fail closed without retiring healthy keys (S6).
 const corrupt = message => Object.assign(new AppError(503, 'key_corrupt', message), { corrupt: true });
-async function openKey(env, row) {
+const unreadableMemo = new WeakMap();
+const UNREADABLE_COOLDOWN_MS = 60000;
+async function reportUnreadableKey(env, row, now = Date.now()) {
+    let seen = unreadableMemo.get(memoKey(env));
+    if (!seen) unreadableMemo.set(memoKey(env), seen = new Map());
+    const key = `${realmId(env)}:${row.kid}`;
+    if ((seen.get(key) ?? 0) > now) return;
+    seen.set(key, now + UNREADABLE_COOLDOWN_MS);
+    console.error(JSON.stringify({ type: 'oidc_key_unreadable', kid: row.kid, alg: row.alg, generation: row.generation }));
+    await audit(env, 'oidc_key_unreadable', null, { kid: row.kid, alg: row.alg, generation: row.generation }).catch(() => {});
+}
+async function anyOtherKeyOpens(env, failedRow) {
+    const realm = realmId(env);
+    const { results } = await env.DB.prepare(`SELECT alg,kid,public_jwk,sealed_jwk FROM signing_keys
+        WHERE retired_at IS NULL AND NOT (realm_id=? AND alg=? AND generation=?)
+        ORDER BY CASE WHEN realm_id=? THEN 0 ELSE 1 END, generation DESC LIMIT 20`)
+        .bind(realm, failedRow.alg, failedRow.generation, realm).all();
+    for (const other of results) {
+        try {
+            const plain = await unseal(env, other.sealed_jwk, `oidc-signing-key:${other.kid}`);
+            const jwk = JSON.parse(plain);
+            if (Object.hasOwn(ALGORITHMS, other.alg) && JSON.stringify(publicJwk(other.alg, jwk)) === other.public_jwk) return true;
+        } catch (error) {
+            if (error?.code === 'key_config') throw error;
+        }
+    }
+    return false;
+}
+async function openKey(env, row, now = Date.now()) {
     const stored = await env.DB.prepare('SELECT sealed_jwk FROM signing_keys WHERE realm_id=? AND alg=? AND generation=?').bind(realmId(env), row.alg, row.generation).first();
     invariant(typeof stored?.sealed_jwk === 'string', 'key_unavailable', 'Signing key row is unavailable.', 503);
     let envelope;
@@ -43,7 +72,12 @@ async function openKey(env, row) {
     try { plain = await unseal(env, stored.sealed_jwk, `oidc-signing-key:${row.kid}`); }
     catch (error) {
         if (error?.code === 'key_config') throw error;
-        if (error?.name === 'OperationError' || error instanceof SyntaxError || error?.code === 'key_unavailable') throw corrupt('Signing key cannot be unsealed.');
+        if (error?.name === 'OperationError') {
+            if (await anyOtherKeyOpens(env, row)) throw corrupt('Signing key cannot be unsealed.');
+            await reportUnreadableKey(env, row, now);
+            throw new AppError(503, 'key_unavailable', 'Signing key cannot be unsealed.');
+        }
+        if (error instanceof SyntaxError || error?.code === 'key_unavailable') throw corrupt('Signing key cannot be unsealed.');
         throw error;
     }
     let jwk;
@@ -88,7 +122,7 @@ export async function jwksDocument(env, now = Date.now()) {
     for (const alg of ALGS) {
         await signingKey(env, now, alg);
         for (const row of (await rows(env, alg)).filter(row => row.retired_at === null)) {
-            try { await openKey(env, row); }
+            try { await openKey(env, row, now); }
             catch (error) {
                 if (!error?.corrupt) throw error;
                 await retireKey(env, row, now);
@@ -114,7 +148,7 @@ export async function signingKey(env, now = Date.now(), alg = 'ES256') {
             continue;
         }
         try {
-            const jwk = await openKey(env, active);
+            const jwk = await openKey(env, active, now);
             const key = await crypto.subtle.importKey('jwk', { ...jwk, key_ops: ['sign'], ext: false }, keyAlgorithm, false, ['sign']);
             return { kid: active.kid, key, alg, params: sign };
         } catch (error) {

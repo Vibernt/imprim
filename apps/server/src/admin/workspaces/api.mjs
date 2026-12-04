@@ -51,8 +51,10 @@ function withControls(workspace, sub) {
 
 // Existing form clients keep their line-delimited fields and redirect.
 export async function workspaceFormPost(request, env, ctx, session, id, action, body) {
+    if (action === 'close') invariant(typeof body.confirm === 'string' && body.confirm.length <= 120,
+        'invalid_request', 'Type the workspace name to confirm closure.');
     const input = { ...body, products: lines(body.products), add: lines(body.add), remove: lines(body.remove) };
-    const result = await writeWorkspace(env, ctx, session, id, action, input);
+    const result = await writeWorkspace(env, ctx, session, id, action, input, action === 'close' ? input.confirm : undefined);
     if (result.error) return request.headers.get('accept')?.includes('text/html')
         ? workspaceEmailFailure(workspacePath(result.workspace_id)) : workspaceResponse(result);
     return redirect(workspacePath(result.workspace_id));

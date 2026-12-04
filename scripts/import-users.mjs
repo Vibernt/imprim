@@ -42,6 +42,7 @@ export function importSql(data, realm = 'default') {
     const output = ['-- Offline user import. Review before applying; ids are preserved as sub.', '-- No explicit BEGIN: D1 owns transaction boundaries. Back up before applying.'];
     for (const u of users) output.push(`INSERT INTO users(id,realm_id,email,email_verified,status,created) VALUES(${[u.id,realm,u.email,u.verified,u.status,u.created].map(sql).join(',')})
 ON CONFLICT(id) DO UPDATE SET
+ realm_id=CASE WHEN users.realm_id=excluded.realm_id THEN users.realm_id ELSE NULL END,
  email=CASE WHEN users.status='deleted' THEN users.email ELSE excluded.email END,
  email_verified=CASE WHEN users.status='deleted' THEN 0 ELSE excluded.email_verified END,
  status=CASE WHEN users.status='deleted' OR excluded.status='deleted' THEN 'deleted' WHEN users.status='blocked' THEN 'blocked' ELSE excluded.status END;`);

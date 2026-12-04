@@ -26,7 +26,7 @@ class ScreenApps extends AccountScreen<{ apps: App[] }> {
           </div>
           ${app.summary ? html`<p class="fd-card-text"><span class="im-summary">${app.summary}</span></p>` : nothing}
         </a>`)}
-      </div>` : empty(t('No apps yet'), t('Apps appear here when they’re available to your account.')));
+      </div>` : empty(t('No apps yet'), t('Apps appear here when they’re available to your account.'), undefined, 'h2'));
   }
 }
 

@@ -65,10 +65,10 @@ export function shellPage(title, body, { env = null, area, active = '', descript
 ${back ? (normalBack ? `<p class="fd-body"><a class="fd-link" href="${e(back[1])}">${e(back[0])}</a></p>`
     : `<a class="fd-back" href="${e(back[1])}">${icon('arrow-left')}<span>${e(back[0])}</span></a>`) : ''}<h1 class="fd-display">${e(title)}</h1>
 ${description ? `<p class="fd-page-hero-desc">${e(description)}</p>` : ''}${actions ? `<div class="fd-page-hero-actions">${actions}</div>` : ''}</section>`;
-    return htmlResponse(title, `<div class="fd-app" data-sidebar="expanded">${sidebar(env, a, active)}
+    return htmlResponse(title, `<div class="fd-app" data-sidebar="expanded"><a class="fd-skip" href="#main">${e(t(env, 'Skip to content'))}</a>${sidebar(env, a, active)}
 <div class="fd-main"><header class="fd-topbar"><a class="fd-topbar-brand" data-only="mobile" href="${a.home}" aria-label="${e(t(env, a.label))}"><span class="fd-brand-mark">${MARK}</span></a><span class="fd-topbar-title">${e(t(env, topTitle))}</span>
 <div class="fd-topbar-actions">${a.actions(env)}<button class="fd-btn" type="button" data-icon-only data-only="mobile" data-fd-mobile-nav aria-controls="shell-menu" aria-expanded="false" aria-label="${e(t(env, 'Open menu'))}">${icon('menu')}</button></div></header>
-<main class="fd-page"><div class="fd-frame">${hero}${bands.map((part, i) => band(part, i === bands.length - 1)).join('')}${SHELL_FOOTER}</div></main></div>
+<main class="fd-page" id="main" tabindex="-1"><div class="fd-frame">${hero}${bands.map((part, i) => band(part, i === bands.length - 1)).join('')}${SHELL_FOOTER}</div></main></div>
 ${phoneMenu(env, a, active, more)}${phoneTabs(env, a, active, more)}</div>`, {
         ...options, styles: more ? ['/imprim/account-navigation.css'] : [], modules: ['/imprim/shell.js', ...modules]
     });

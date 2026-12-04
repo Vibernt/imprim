@@ -13,7 +13,7 @@ import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { accountUnavailable, admitted, appSignInBarred } from '../services/admission.mjs';
 import { reportSignInRefusal, signInRefusal } from '../auth/sign-in-refusals.mjs';
 import { platformAddressPage } from '../pages/sign-in-refusal.mjs';
-import { confirmedFactors, mfaStatement, forgetDevices, recoveryStatements, FRESH_MFA_MS, clearOrphanedRecovery } from '../auth/mfa.mjs';
+import { confirmedFactors, mfaStatement, forgetDevices, recoveryStatements, FRESH_MFA_MS, hasFactorSql, clearOrphanedRecovery } from '../auth/mfa.mjs';
 import { safeNext } from '../auth/mfa-challenge.mjs';
 import { attempt, clearFailures, mfaFailureKey } from '../auth/rate-limit.mjs';
 import { audit } from '../services/audit.mjs';
@@ -59,11 +59,14 @@ export async function registrationOptions(request, env) {
     await requireCsrf(request, env, session, body.csrf);
     return json(await beginPasskey(request, env, session));
 }
-export async function beginPasskey(request, env, session) {
-    invariant(session.email_verified === 1, 'access_denied', 'Confirm your email with a sign-in link first.', 403);
+async function requirePasskeyFreshness(env, session) {
     const now = Date.now(), factors = await confirmedFactors(env, session.user_id);
     if (factors.length) invariant(session.mfa_at && session.mfa_at > now - FRESH_MFA_MS, 'mfa_required', 'Confirm with your current second factor at /mfa?next=/account/mfa first.', 403);
     else invariant(session.auth_time * 1000 > now - FRESH_AUTH_MS, 'reauth_required', 'Sign in again (within ten minutes) first.', 403);
+}
+export async function beginPasskey(request, env, session) {
+    invariant(session.email_verified === 1, 'access_denied', 'Confirm your email with a sign-in link first.', 403);
+    await requirePasskeyFreshness(env, session);
     const challenge = await newChallenge(env, request, 'register', { userId: session.user_id }), party = rp(env);
     return { publicKey: { challenge, rp: { id: party.id, name: party.name },
         user: { id: b64url(new TextEncoder().encode(session.user_id)), name: session.email, displayName: session.display_name || session.email },
@@ -80,21 +83,30 @@ export async function register(request, env, ctx) {
 }
 export async function addPasskey(request, env, ctx, session, body) {
     invariant(session.email_verified === 1, 'access_denied', 'Confirm your email with a sign-in link first.', 403);
+    await requirePasskeyFreshness(env, session);
     const { challenge } = await claimChallenge(env, request, 'register', body.clientDataJSON, session.user_id);
     const party = rp(env), result = await verifyRegistration(body, { challenge, origin: party.origin, rpId: party.id });
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 60) : t(env, 'Passkey');
     // Whatever the first factor is, the person gets recovery codes with it (shown once).
     const unused = (await env.DB.prepare('SELECT count(*) n FROM recovery_codes WHERE user_id=? AND used_at IS NULL').bind(session.user_id).first()).n;
     const recovery = unused ? { codes: [], statements: [] } : await recoveryStatements(env, session.user_id);
+    const now = Date.now();
     try {
         await env.DB.batch([
+            env.DB.prepare(`INSERT INTO admin_assertions(ok) VALUES(EXISTS(
+                SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+                WHERE s.hash=?2 AND s.user_id=?1 AND s.expires_at>?3
+                    AND u.status='active' AND u.merged_into IS NULL AND u.realm_id=?4
+                    AND ((s.mfa_at IS NOT NULL AND s.mfa_at>?5)
+                        OR (NOT (${hasFactorSql}) AND s.auth_time * 1000 > ?6))))`)
+                .bind(session.user_id, session.hash, now, realmId(env), now - FRESH_MFA_MS, now - FRESH_AUTH_MS),
             ...(unused ? [] : [env.DB.prepare(`INSERT INTO admin_assertions(ok) VALUES(NOT EXISTS (
                 SELECT 1 FROM recovery_codes WHERE user_id=? AND used_at IS NULL))`).bind(session.user_id)]),
             ...recovery.statements,
             env.DB.prepare('INSERT INTO webauthn_credentials(id,realm_id,user_id,public_key,alg,sign_count,backup_eligible,name,created) VALUES(?,?,?,?,?,?,?,?,?)')
-                .bind(result.credentialId, realmId(env), session.user_id, JSON.stringify(result.publicKey.jwk), result.publicKey.alg, result.counter, result.backupEligible ? 1 : 0, name, Date.now()),
+                .bind(result.credentialId, realmId(env), session.user_id, JSON.stringify(result.publicKey.jwk), result.publicKey.alg, result.counter, result.backupEligible ? 1 : 0, name, now),
             mfaStatement(env, session, amrFor(result.backupEligible)), forgetDevices(env, session.user_id),
-            env.DB.prepare("INSERT INTO audit(event,actor,detail,created,realm_id) VALUES('passkey_added',?,'{}',?,?)").bind(session.user_id, Date.now(), env.REALM.id)]);
+            env.DB.prepare("INSERT INTO audit(event,actor,detail,created,realm_id) VALUES('passkey_added',?,'{}',?,?)").bind(session.user_id, now, env.REALM.id)]);
     } catch (error) {
         if (writeGuardFailed(error)) invariant(false, 'conflict', 'The second-factor setup changed. Reload the page and try again.', 409);
         invariant(!String(error.message).includes('UNIQUE'), 'conflict', 'This passkey is already registered.', 409);
@@ -149,7 +161,7 @@ export async function assertionVerify(request, env, ctx) {
         await requireCsrf(request, env, session, body.csrf);
         invariant(await attempt(env, mfaFailureKey(session.user_id)), 'rate_limit', 'Too many attempts. Wait fifteen minutes.', 429, undefined, 'limited_15');
     }
-    const { challenge, row } = await claimChallenge(env, request, purpose, body.clientDataJSON);
+    const { challenge, row } = await claimChallenge(env, request, purpose, body.clientDataJSON, session?.user_id ?? null);
     const pending = purpose === 'login' ? await pendingRequest(env, request, row.request_id) : null;
     if (pending) requireMethod(pending.client, 'passkey');
     if (purpose === 'mfa') invariant(row.user_id === session.user_id, 'invalid_grant', 'This passkey request belongs to another session.', 400);

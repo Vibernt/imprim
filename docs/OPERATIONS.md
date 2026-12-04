@@ -6,7 +6,12 @@ every binding and setting.
 
 ## Local checks
 
-Use Node 22.13 or later (the tests use `node:sqlite`). There is nothing to install.
+Use Node 22.13 or later (the tests use `node:sqlite`). Run `npm ci` first so `pretest` and `precheck` can bundle the
+pinned `fire-design` package from `node_modules/fire-design`.
+
+```bash
+npm ci
+```
 
 ```bash
 npm run test:quiet
@@ -18,9 +23,11 @@ npm run check
 
 The suite runs the Worker's request handler against real in-memory SQLite behind a D1-shaped harness, with fake
 email, rate-limit, queue and provider responses (including locally signed Google ID tokens and fake JWKS
-endpoints). It opens no listener and sends no email. `check` validates ESM syntax and that there are no runtime
-packages or imports. Passing both does not prove native browser cookie behaviour, real mail delivery, Cloudflare
-rate limits, Worker egress, Queue delivery or OpenID conformance: those are [release gates](#release-gates).
+endpoints). It opens no listener and sends no email. `check` validates ESM syntax, zero runtime dependencies or
+imports, translation catalogues (`scripts/i18n.mjs`), and—when `apps/web/node_modules` is installed—the `imprim-web`
+typecheck and Fire markup lint. Passing both does not prove native browser cookie behaviour, real mail delivery,
+Cloudflare rate limits, Worker egress, Queue delivery or OpenID conformance: those are
+[release gates](#release-gates).
 
 ## Admin console
 
@@ -46,7 +53,7 @@ node scripts/operator.mjs client signup-policy acme notes invited --version 12 >
 ```
 
 `invite` creates or renews a 30-day app invitation. `uninvite` removes it. The audit events are
-`invitation_registered` and `invitation_revoked`. Both have a null target and record `source: "operator-cli"`.
+`invitation_registered` and `invitation_revoked`. Both set `target` to `client_id` and record `source: "operator-cli"`.
 An invitation does not grant access by itself, and removing it
 does not remove an existing admission. Client policies are `open` and `invited`. Domain rules are set through
 `allowed_domains` on the app.
@@ -83,14 +90,19 @@ signs the ID and logout tokens of apps that choose it. Both rotate on the same s
 - **Emergency revocation.** `POST /admin/api/keys/<kid>/revoke` removes a key from JWKS at once and creates a
   replacement that signs immediately. Tokens it signed stop verifying as apps refetch: within about 10 minutes for
   client 0.3.0, sooner for an app that meets the replacement's unknown `kid`. Use it only for a compromised key.
-- **Unreadable keys.** Only proven corruption (an AES-GCM failure, an unreadable envelope or a public-key mismatch)
-  retires a key. Imprim audits and logs `oidc_key_unreadable`, keeps an unreadable active key verifiable for
-  24 hours, and creates a new generation. A D1 error never retires a key. Treat the event as an
+- **Unreadable keys.** On an AES-GCM decryption failure (`OperationError`), Imprim checks whether any other unretired
+  signing key opens under `SEALING_KEY` (or `SEALING_KEY_PREVIOUS`). If none open, the failure is indistinguishable
+  from a wrong `SEALING_KEY`, so Imprim fails closed with `503 key_unavailable` without retiring any key, and audits
+  and logs `oidc_key_unreadable` (rate-limited per isolate). If another key opens — proving `SEALING_KEY` is valid and
+  only that one row is damaged — or on structural row corruption (a malformed envelope, non-JWK plaintext or a
+  public-key mismatch), Imprim retires that damaged row, audits and logs `oidc_key_unreadable`, keeps a retired active
+  key verifiable for 24 hours, and creates a new generation. A D1 error never retires a key. Treat the event as an
   [incident](#incidents).
 - **`SEALING_KEY`.** 32 random bytes as 64 hex characters, one for the whole deployment. Keep an offline copy apart
-  from database backups. A missing or wrong key fails explicitly; nothing replaces keys automatically. Changing it
-  needs an offline reseal of every sealed value (signing keys and TOTP secrets) under both keys, a backup and a
-  coordinated secret update. Imprim has no tool for that yet.
+  from database backups. A missing or wrong key fails closed; nothing replaces healthy keys automatically. To rotate
+  `SEALING_KEY` without downtime, set the old key in the optional `SEALING_KEY_PREVIOUS` secret (read fallback on
+  `OperationError` during unsealing) while setting the new key in `SEALING_KEY`, reseal all stored signing keys and
+  TOTP secrets offline under the new key, then remove `SEALING_KEY_PREVIOUS`. Imprim has no automated reseal tool yet.
 
 ## Retention and the scheduled handler
 
@@ -104,8 +116,13 @@ expired state:
 | Dynamic agent registrations | 30 days after last use, but never while a grant made with them is live |
 | Spent agent refresh tokens | 7 days (the reuse-detection window) |
 | Revoked or expired agent grants | 30 days, still listed at `/account/agents`, then deleted with their tokens |
-| Delivered outbox rows | 30 days, at most 500 rows per outbox per run |
-| App-session associations | 30 days after creation, at most 500 per run |
+| Delivered outbox rows (all four outboxes) | 30 days after delivery, at most 500 rows per outbox per run |
+| Expired (undelivered) outbox rows (all four outboxes) | 30 days after the 24-hour delivery window, at most 500 rows per outbox per run |
+| App-session associations (`app_sessions`) | 30 days after the last token exchange, at most 500 per run |
+| Machine client requests (`machine_client_requests`) | 30 days after expiry, at most 500 per run |
+| Workspace invitations (`workspace_invitations`) | 30 days after expiry, revocation or acceptance, at most 500 per run |
+| Decided or expired sign-up requests (`signup_requests`) | 90 days after decision (or verification), at most 500 per run |
+| Seen sign-in devices (`seen_devices`) | 90 days after last seen (keeping at least the newest row per active user so returning users still get new-device alerts; all rows deleted for removed users), at most 500 per run |
 | Unconfirmed authenticator enrolments | One hour |
 | Audit | 400 days; the delete trigger refuses younger rows, and the sweep deletes older ones 5,000 at a time |
 
@@ -115,24 +132,27 @@ from changing rows; they do not stop an operator with DDL rights.
 
 ## Queues, outboxes and the dead-letter queue
 
-Back-channel logout, agent revocation and user events are written to durable outboxes (`logout_outbox`,
-`agent_revocation_outbox`, `user_event_outbox`) in the same D1 batch as the change that causes them. No network call
-runs inside that batch.
+Back-channel logout, agent revocation, user events and workspace events are written to durable outboxes
+(`logout_outbox`, `agent_revocation_outbox`, `user_event_outbox`, `workspace_event_outbox`) in the same D1 batch as the
+change that causes them. No network call runs inside that batch.
 
 1. The request that caused the event queues it on `LOGOUT_QUEUE` after responding (`waitUntil`). A queue failure is
    logged as `event_queue_deferred` and left for the cron.
-2. Every minute, the dispatcher re-queues any undelivered row not queued in the last minute, 100 at a time through
-   the whole backlog.
+2. Every minute, the dispatcher sends due undelivered rows whose `next_attempt_at` has passed (and that were not queued
+   in the last minute) using `LOGOUT_QUEUE.sendBatch` in batches of 100, capped at 500 rows per outbox table per tick so
+   one stuck receiver cannot exhaust Worker subrequests.
 3. The consumer signs the event at delivery and POSTs it to the app's **current** `backchannel_uri` with a
-   10-second deadline and no redirects. Only a 2xx marks it delivered. A failure records `last_error` and retries
-   after 10 seconds; after 5 retries the message goes to the dead-letter queue.
+   10-second deadline and no redirects. Only a 2xx marks it delivered. A failure records `last_error`, increments
+   `attempts` and schedules `next_attempt_at` with exponential backoff starting at 15 seconds and doubling up to a
+   60-minute cap, retrying the queue message with that delay; after 5 queue retries the message goes to the dead-letter
+   queue.
 4. 24 hours after creation an undelivered event becomes `expired`, is audited as `backchannel_expired`, and is never
    signed or sent.
 
-A message in the dead-letter queue does not lose the event: the outbox row stays pending and the cron re-queues it
-until delivery or expiry. Use the dead-letter queue to see that an app is failing, then fix the app or its
-`backchannel_uri`. An app with no `backchannel_uri` shows as `missing_uri` and its events stay pending. Delivery is
-at least once, so apps must deduplicate the event `jti`.
+A message in the dead-letter queue does not lose the event: the outbox row stays pending and the cron re-queues it once
+`next_attempt_at` has passed, until delivery or expiry. Use the dead-letter queue to see that an app is failing, then
+fix the app or its `backchannel_uri`. An app with no `backchannel_uri` shows as `missing_uri` and its events stay
+pending. Delivery is at least once, so apps must deduplicate the event `jti`.
 
 The console's Configuration page shows pending counts, the oldest pending event and apps with no destination. Each
 client page shows its undelivered and expired events with their last error.
@@ -285,7 +305,8 @@ Before a release reaches people, on staging:
   block ends the app session.
 - Agent metadata fetches refuse private addresses and DNS rebinding from the deployed Worker.
 - `/token` latency is acceptable from the regions your apps run in.
-- The OpenID conformance basic profile passes against staging. Imprim claims no conformance result yet.
+- The OpenID conformance suite passes against staging (Basic, Config, RP-Initiated Logout and Back-Channel Logout passed
+  on staging; self-certification submission to the OpenID Foundation remains, see [OpenID certification](CERTIFICATION.md)).
 
 [Security](SECURITY.md#not-yet-verified-live) lists what has not been verified on a live deployment.
 
@@ -301,7 +322,7 @@ Before a release reaches people, on staging:
   apps), then reset their second factor (`reset-mfa`, with a reason) before unblocking.
 - **Turnstile or email is down.** Turnstile degrades to existing active users only, under tighter limits; new
   sign-ups wait. Email failures are audited; the public answer stays neutral.
-- **Back-channel events are piling up.** Check Settings for apps without a destination and the client page for the
+- **Back-channel events are piling up.** Check Configuration for apps without a destination and the client page for the
   last error. Events expire after 24 hours, so fix the receiver within that window.
 - **A migration went wrong.** Roll back the Worker, then restore the pre-migration backup. Anything written since
   is lost.

@@ -65,7 +65,9 @@ export class SecurityChanges {
 
   recoveryQuestion(count: number) {
     return this.confirmation.view({
-      id: recoveryId, text: tPlural(count, 'Your {count} unused code stops working.', 'Your {count} unused codes stop working.'),
+      id: recoveryId, text: count === 0
+        ? t('Generate 10 new recovery codes.')
+        : tPlural(count, 'Your {count} unused code stops working.', 'Your {count} unused codes stop working.'),
       action: t('Generate new codes'), cancelLabel: t('Cancel'),
       request: () => post<Recovery>('mfa/recovery'),
       done: this.showCodes,

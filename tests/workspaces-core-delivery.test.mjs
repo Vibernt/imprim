@@ -11,10 +11,11 @@ import { deliveryWindowMs } from '../apps/server/src/services/outbox-expiry.mjs'
 import { cleanDeliveryHistory } from '../apps/server/src/services/retention.mjs';
 import { world, basic } from './support/world.mjs';
 
-async function setup(t) {
+async function setup(t, { attachQueue = true } = {}) {
     const w = await world(t);
     const db = w.env.DB.db, queued = [];
-    w.env.LOGOUT_QUEUE = { async send(message) { queued.push(message); } };
+    const queue = { async send(message) { queued.push(message); } };
+    if (attachQueue) w.env.LOGOUT_QUEUE = queue;
     db.prepare("UPDATE realms SET config=json_set(config,'$.workspaces','on')").run();
     db.prepare("UPDATE clients SET workspaces='shared',product='notes',workspace_admin='on',backchannel_uri=? WHERE id='app'")
         .run('https://app.example/old');
@@ -34,7 +35,7 @@ async function setup(t) {
     }, 201);
     const path = '/v1/workspaces/' + workspace_id;
     await write('PATCH', path, { name: 'Launchpad' });
-    return { ...w, db, user, workspace_id, queued, write, path, rows: () => db.prepare('SELECT * FROM workspace_event_outbox ORDER BY version').all() };
+    return { ...w, db, user, workspace_id, queued, queue, write, path, rows: () => db.prepare('SELECT * FROM workspace_event_outbox ORDER BY version').all() };
 }
 
 async function consume(env, body) {
@@ -42,7 +43,7 @@ async function consume(env, body) {
     await worker.queue({ messages: [{ body, ack() { outcome.ack = true; }, retry(options) { outcome.retry = options; } }] }, env);
     return outcome;
 }
-const acknowledged = { ack: true, retry: null }, retried = { ack: false, retry: { delaySeconds: 10 } };
+const acknowledged = { ack: true, retry: null }, retried = delaySeconds => ({ ack: false, retry: { delaySeconds } });
 
 async function verifiedPayload(env, token) {
     const [head, body, sig] = token.split('.');
@@ -57,7 +58,8 @@ async function verifiedPayload(env, token) {
 }
 
 test('workspace events dispatch from cron, use the current URI, are signed, and acknowledge duplicate delivery', async t => {
-    const w = await setup(t), posts = [];
+    const w = await setup(t, { attachQueue: false }), posts = [];
+    w.env.LOGOUT_QUEUE = w.queue;
     t.mock.method(globalThis, 'fetch', async (uri, init) => {
         assert.equal(uri, 'https://app.example/current');
         assert.equal(init.method, 'POST');
@@ -115,15 +117,15 @@ test('a missing endpoint or refused POST is retried, retains its jti, and is req
     await dispatchDeliveries(w.env);
     const row = w.rows()[0], message = w.queued.find(entry => entry.event_id === row.id);
     w.db.prepare("UPDATE clients SET backchannel_uri=NULL WHERE id='app'").run();
-    assert.deepEqual(await consume(w.env, message), retried);
+    assert.deepEqual(await consume(w.env, message), retried(15));
     assert.equal(polls.length, 0);
     assert.equal(w.rows()[0].delivery_state, 'missing_uri');
     assert.match(w.rows()[0].last_error, /current back-channel URI/);
     w.db.prepare("UPDATE clients SET backchannel_uri='https://app.example/recovered' WHERE id='app'").run();
-    assert.deepEqual(await consume(w.env, message), retried);
+    assert.deepEqual(await consume(w.env, message), retried(30));
     assert.equal(w.rows()[0].delivery_state, 'pending');
     assert.match(w.rows()[0].last_error, /HTTP 302/);
-    w.db.prepare('UPDATE workspace_event_outbox SET queued_at=0 WHERE id=?').run(row.id);
+    w.db.prepare('UPDATE workspace_event_outbox SET queued_at=0,next_attempt_at=0 WHERE id=?').run(row.id);
     await dispatchDeliveries(w.env);
     assert.equal(w.queued.length, 3);
     assert.deepEqual(w.queued.at(-1), message);
@@ -134,9 +136,10 @@ test('a missing endpoint or refused POST is retried, retains its jti, and is req
 });
 
 test('cron and the consumer expire workspace events before delivery and retention keeps pending events', async t => {
-    const w = await setup(t);
+    const w = await setup(t, { attachQueue: false });
     await w.write('PATCH', w.path, { name: 'Newer' });
     await w.write('PATCH', w.path, { name: 'Newest' });
+    w.env.LOGOUT_QUEUE = w.queue;
     const [cron, consumer, delivered, pending] = w.rows(), now = Date.now(), ancient = now - 32 * 86400000;
     const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('Unexpected network request'); });
     const state = w.db.prepare('SELECT delivery_state FROM workspace_event_outbox WHERE id=?');

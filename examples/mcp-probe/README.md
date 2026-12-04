@@ -35,7 +35,7 @@ membership and role.
 | `src/mcp.mjs` | The MCP endpoint and its checks |
 | `src/events.mjs` | The back-channel endpoint |
 | `src/config.mjs` | Settings, the identity client, the agent document |
-| `migrations/0001_probe.sql` | Accepted events and seen DPoP proof ids |
+| `migrations/0001_probe.sql`, `0002_workspace_events_and_dpop.sql` | Accepted events (including `workspace`) and seen DPoP proof ids (keyed by `(jti, jkt)`) |
 | `setup.mjs` | Makes the app client: a secret file and reviewed SQL |
 | `agent/` | The scripted reference agent, browser flows and workspace commands |
 | `wrangler.jsonc` | Example deployment settings |

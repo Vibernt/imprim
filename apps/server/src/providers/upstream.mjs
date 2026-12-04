@@ -9,6 +9,7 @@ import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { claimProviderState, storeProviderState } from '../auth/provider-state.mjs';
 import { completeProviderCallback } from '../auth/provider-callback.mjs';
 import { normalizeEmail } from '../services/admission.mjs';
+import { publicHttpsUrl } from '../realms/realm.mjs';
 export const UPSTREAM_COOKIE = '__Host-vi_up';
 const STATE_MS = 600000;
 // The problem is technical and stays English; the person sees it after the provider's name.
@@ -32,13 +33,15 @@ const APPLE = { issuer: 'https://appleid.apple.com', authorization_endpoint: 'ht
 // Discovery and keys are public data, cached per isolate (and per database binding, so tests stay separate).
 const discoveryCache = new WeakMap(), keyCache = new WeakMap();
 const cacheFor = (map, env) => { const key = env.DB.raw ?? env.DB; if (!map.has(key)) map.set(key, new Map()); return map.get(key); };
-const httpsUrl = value => { try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; } catch { return null; } };
+const httpsUrl = value => publicHttpsUrl(value, { allowQuery: true });
 async function metadata(env, id, provider) {
     if (provider.type === 'apple') return APPLE;
     const base = provider.type === 'microsoft' ? `https://login.microsoftonline.com/${provider.tenant || 'common'}/v2.0` : provider.issuer.replace(/\/$/, '');
+    const discoveryUrl = publicHttpsUrl(`${base}/.well-known/openid-configuration`);
+    if (!discoveryUrl) unavailable(id, 'Invalid issuer URL.');
     const cache = cacheFor(discoveryCache, env), hit = cache.get(base);
     if (hit && hit.until > Date.now()) return hit.value;
-    const { data } = await boundedJson(id, `${base}/.well-known/openid-configuration`, { headers: { accept: 'application/json' } });
+    const { data } = await boundedJson(id, discoveryUrl, { headers: { accept: 'application/json' } });
     const value = { issuer: data?.issuer, authorization_endpoint: httpsUrl(data?.authorization_endpoint), token_endpoint: httpsUrl(data?.token_endpoint), jwks_uri: httpsUrl(data?.jwks_uri) };
     if (typeof value.issuer !== 'string' || !value.authorization_endpoint || !value.token_endpoint || !value.jwks_uri) unavailable(id, 'Invalid discovery document.');
     // The document must describe the configured issuer (Microsoft's multi-tenant one carries a {tenantid} template).
@@ -56,10 +59,16 @@ async function signingKey(env, id, jwksUri, kid, alg) {
             invariant(Array.isArray(data?.keys) && data.keys.length <= 64, 'provider_unavailable', '{provider}: {problem}', 502, { provider: id, problem: 'Invalid key set.' });
             hit = { keys: data.keys, until: Date.now() + 3600000 }; cache.set(jwksUri, hit);
         }
-        const jwk = hit.keys.find(key => key.kid === kid && !key.d && (alg === 'RS256' ? key.kty === 'RSA' : key.kty === 'EC' && key.crv === 'P-256'));
+        const jwk = hit.keys.find(key => key && typeof key === 'object' && key.kid === kid && !key.d
+            && (!key.use || key.use === 'sig')
+            && (!key.alg || key.alg === alg)
+            && (!key.key_ops || (Array.isArray(key.key_ops) && key.key_ops.includes('verify')))
+            && (alg === 'RS256' ? key.kty === 'RSA' : key.kty === 'EC' && key.crv === 'P-256'));
         if (jwk) {
             const { kty, n, e, crv, x, y } = jwk;
-            return crypto.subtle.importKey('jwk', kty === 'RSA' ? { kty, n, e } : { kty, crv, x, y }, alg === 'RS256' ? { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } : { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+            try {
+                return await crypto.subtle.importKey('jwk', kty === 'RSA' ? { kty, n, e } : { kty, crv, x, y }, alg === 'RS256' ? { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } : { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+            } catch { break; }
         }
     }
     invariant(false, 'invalid_grant', 'Unknown provider signing key.', 401);
@@ -82,7 +91,7 @@ async function verifyIdToken(env, id, provider, meta, token, nonce) {
     if (provider.type === 'microsoft' && /^[0-9a-f-]{36}$/.test(provider.tenant || '') && claims.tid !== provider.tenant) bad('ID token tenant mismatch.');
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (!aud.includes(provider.client_id) || (aud.length > 1 && claims.azp !== provider.client_id)) bad('ID token audience mismatch.');
-    if (!Number.isSafeInteger(claims.exp) || claims.exp <= now || (claims.iat !== undefined && claims.iat > now + 300)) bad('ID token expired or not yet valid.');
+    if (!Number.isSafeInteger(claims.exp) || claims.exp <= now || (claims.iat !== undefined && (!Number.isSafeInteger(claims.iat) || claims.iat > now + 300))) bad('ID token expired or not yet valid.');
     if (typeof claims.nonce !== 'string' || !await safeEqual(claims.nonce, nonce)) bad('ID token nonce mismatch.');
     if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) bad('ID token has no subject.');
     return claims;

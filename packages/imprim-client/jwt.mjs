@@ -1,7 +1,7 @@
 import { validateAccessClaims } from './resources.mjs';
 import { validateBackchannelClaims } from './backchannel.mjs';
 export function createVerifier({ keys, issuerText, clientId, resourcePrefixes, fail }) {
-    let unknownAt = -Infinity;
+    let unknownAt = -Infinity, refreshPromise;
     const bytes = value => new TextEncoder().encode(value);
     function unb64(value) {
         if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) fail('invalid_token', 'Malformed base64url.');
@@ -19,7 +19,13 @@ export function createVerifier({ keys, issuerText, clientId, resourcePrefixes, f
         const header = jsonPart(parts[0]), claims = jsonPart(parts[1]);
         if (header?.alg !== 'ES256' || typeof header.kid !== 'string' || !header.kid || header.crit || header.jku || header.x5u) fail('invalid_token', 'Unsupported JWT header.');
         let key = (await keys()).find(item => item.kid === header.kid);
-        if (!key && Date.now() - unknownAt >= 60000) { unknownAt = Date.now(); key = (await keys(true)).find(item => item.kid === header.kid); }
+        if (!key) {
+            if (!refreshPromise && Date.now() - unknownAt >= 60000) {
+                unknownAt = Date.now();
+                refreshPromise = keys(true).finally(() => { refreshPromise = undefined; });
+            }
+            if (refreshPromise) key = (await refreshPromise).find(item => item.kid === header.kid);
+        }
         if (!key || key.kty !== 'EC' || key.crv !== 'P-256' || key.alg !== 'ES256' || key.use !== 'sig' || !key.x || !key.y) fail('invalid_token', 'Unknown or invalid signing key.');
         let verified = false;
         try {

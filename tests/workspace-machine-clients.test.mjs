@@ -66,8 +66,8 @@ test('machine APIs use the authenticated app API limiter and enforce both worksp
     const [first, second] = w.db.prepare('SELECT id FROM machine_client_requests ORDER BY rowid LIMIT 2').all();
     w.fillMachines(19);
     const answers = await Promise.all([w.submit(first.id), w.submit(second.id)]);
-    assert.deepEqual(answers.map(r => r.status).sort(), [200, 400]);
-    await problem(answers.find(r => r.status === 400), 400, 'invalid_request');
+    assert.deepEqual(answers.map(r => r.status).sort(), [200, 409]);
+    await problem(answers.find(r => r.status === 409), 409, 'limit_reached');
     assert.equal(w.db.prepare('SELECT count(*) AS n FROM service_clients').get().n, 20);
     assert.equal(w.audit('machine_client_approved').length, 1);
     w.db.exec("UPDATE machine_client_requests SET expires_at=0 WHERE status='pending'");

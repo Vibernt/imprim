@@ -25,6 +25,7 @@ export const EMAILS = Object.freeze({
         after: [msg('Ignore this email if you did not request it.')] },
     signup_link: { subject: msg('Create an account for {name}'), heading: msg('Create an account'), button: msg('Create account'), link: 'link', footer: true,
         anyBrowser: anyBrowserCopy,
+        anyBrowserApproval: [EMAIL_LINK_ANY_BROWSER],
         before: [msg('Open this link in the browser where you started, then choose Create account to verify your email. The link expires in 15 minutes.')],
         after: [msg('Ignore this email if you did not request it.')] },
     signup_admin_request: { subject: msg('New sign-up request'), heading: msg('New sign-up request'),
@@ -65,9 +66,9 @@ export const EMAILS = Object.freeze({
     recovery_codes_regenerated: notice(msg('new recovery codes were generated'), msg('New recovery codes were generated'), msg('Your recovery codes were replaced. The old ones no longer work.')),
     email_change_requested: notice(msg('email change requested'), msg('Someone asked to change your email'),
         msg('Someone signed in to your account asked to change its email to {email}. Nothing changes until that address is confirmed.')),
-    email_changed: notice(msg('your email was changed'), msg('Your email was changed'),
-        msg('Your account\'s email changed from {old} to {new}. If you did not do this, contact the app you use.')),
-    account_deleted: notice(msg('your account was deleted'), msg('Your account was deleted'), msg('Your account was deleted and you were signed out everywhere.'))
+    email_changed: { ...notice(msg('your email was changed'), msg('Your email was changed'),
+        msg('Your account\'s email changed from {old} to {new}. If you did not do this, contact the app you use.')), review: false, security: false },
+    account_deleted: { ...notice(msg('your account was deleted'), msg('Your account was deleted'), msg('Your account was deleted and you were signed out everywhere.')), review: false, security: false }
 });
 export const SECURITY = msg('If this was not you, start at {login_url}, then review your account at {account_url}.');
 export const WORDS = Object.freeze({ review: msg('Review your account'), paste: msg('Or open this link:'), help: msg('Help: {contact}'),

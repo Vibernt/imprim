@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Generate reviewable D1 SQL. This command never opens a database connection.
+import { createHash } from 'node:crypto';
 import { checkClientId } from '../apps/server/src/admin/client-basics.mjs';
 import { normalizeEmail } from '../apps/server/src/services/admission.mjs';
 import { operatorAudit, platformAppUserGuard, quote, realmIdShape, requireChange } from './operator-sql.mjs';
+const maskEmail = email => `${[...email][0]}***@${email.split('@')[1]}`;
 
 const usage = `Usage:
   node scripts/operator.mjs invite <realm> <client> <email>
@@ -35,7 +37,7 @@ function invitation(command, args) {
 SELECT id,${email},(unixepoch()+30*86400)*1000 FROM clients WHERE id=${client} AND realm_id=${realm}
 ON CONFLICT(client_id,email) DO UPDATE SET expires_at=excluded.expires_at;`
         : `DELETE FROM invitations WHERE email=${email} AND client_id IN (${registeredClient});`,
-    requireChange, operatorAudit(realm, add ? 'invitation_registered' : 'invitation_revoked', null)];
+    requireChange, operatorAudit(realm, add ? 'invitation_registered' : 'invitation_revoked', client)];
 }
 
 function roster([action, realmId, address, role, flag, ...extra]) {
@@ -43,14 +45,15 @@ function roster([action, realmId, address, role, flag, ...extra]) {
     need(!extra.length && (add ? ['realm', 'platform'].includes(role) &&
         (flag === undefined || (role === 'platform' && flag === '--allow-app-user')) :
         action === 'remove' && role === undefined && flag === undefined));
-    const realm = realmValue(realmId), email = quote(normalizeEmail(address));
+    const realm = realmValue(realmId), normalized = normalizeEmail(address), email = quote(normalized);
     const guard = role === 'platform' ? platformAppUserGuard(realm, email, flag === '--allow-app-user') : [];
+    const detail = { role: role ?? null, email: maskEmail(normalized), email_hash: createHash('sha256').update(normalized).digest('hex') };
     return [...guard, add
         ? `INSERT INTO admins(realm_id,email,role,created,created_by)
 SELECT id,${email},${quote(role)},unixepoch()*1000,'operator-cli' FROM realms WHERE id=${realm}
 ON CONFLICT(realm_id,email) DO UPDATE SET role=excluded.role;`
         : `DELETE FROM admins WHERE realm_id=${realm} AND email=${email};`,
-    requireChange, operatorAudit(realm, add ? 'admin_roster_set' : 'admin_roster_remove', realm, { role: role ?? null })];
+    requireChange, operatorAudit(realm, add ? 'admin_roster_set' : 'admin_roster_remove', realm, detail)];
 }
 
 function signupPolicy([action, realmId, clientId, policy, flag, reviewedVersion, ...extra]) {

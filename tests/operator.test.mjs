@@ -44,7 +44,7 @@ test('offline app invitations grant and revoke admission in the named realm and 
     const appAudit = db.prepare("SELECT actor,target,detail FROM audit WHERE event='invitation_registered' AND actor='app'").get();
     assert.deepEqual({ ...appAudit }, { actor: 'app', target: null, detail: '{}' });
     assert.deepEqual(audit(db), ['invitation_registered', 'invitation_registered', 'invitation_revoked'].map(event => ({
-        event, actor: 'operator-cli', target: appAudit.target, detail: { ...JSON.parse(appAudit.detail), source: 'operator-cli' }, realm_id: 'default'
+        event, actor: 'operator-cli', target: 'app', detail: { ...JSON.parse(appAudit.detail), source: 'operator-cli' }, realm_id: 'default'
     })));
 });
 

@@ -12,7 +12,7 @@ const describedBy = (field: Label) => [
 ].filter(Boolean).join(' ') || nothing;
 // A small warning notice wraps; a status pill does not, and a long warning would push the field past a phone's edge.
 const warning = (field: Label) => field.warning ? html`
-  <div class="fd-callout" data-tone="warning" data-size="sm" role="status" id=${field.id + '-warning'}>${icon('triangle-alert')}<div class="fd-callout-content">
+  <div class="fd-callout" data-tone="warning" data-size="sm" role="status" id=${field.id + '-warning'}><i class="fd-callout-icon" data-icon="triangle-alert" aria-hidden="true"></i><div class="fd-callout-content">
     <p class="fd-callout-body">${field.warning}</p></div></div>` : nothing;
 const hint = (field: Label) => field.hint
   ? html`<p class="fd-field-hint" id=${field.id + '-hint'}>${field.hint}</p>` : nothing;

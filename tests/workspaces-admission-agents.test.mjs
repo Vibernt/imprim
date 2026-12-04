@@ -75,16 +75,16 @@ test('approval fences membership removal at the grant transaction', async t => {
     assert.ok(w.db.prepare('SELECT id FROM auth_requests WHERE id=?').get(flow.id));
 });
 
-for (const reason of ['realm switch off', 'closed registration', 'app workspaces']) test(`agent consent keeps app behavior for ${reason}`, async t => {
+for (const reason of ['realm switch off', 'closed registration', 'app workspaces']) test(`agent consent fails closed on a registered workspace resource for ${reason}`, async t => {
     const w = await setup(t, { member: false, open: true });
     if (reason === 'realm switch off') w.db.exec("UPDATE realms SET config=json_remove(config,'$.workspaces') WHERE id='default'");
     if (reason === 'closed registration') w.db.exec("UPDATE workspaces SET status='closed' WHERE id='first'");
     if (reason === 'app workspaces') w.db.exec("UPDATE clients SET workspaces='app' WHERE id='app'");
     const flow = await w.start();
     const page = await w.call(`/agent/consent?request_id=${flow.id}`, { headers: { cookie: flow.cookie } });
-    assert.equal(page.status, 200);
-    assert.match(await page.text(), /<code[^>]*>team-one<\/code>/);
-    assert.equal((await w.approve(flow)).status, 303);
+    assert.equal(page.status, 403);
+    await error(await w.approve(flow), 'access_denied', 403);
+    assert.equal(w.db.prepare('SELECT count(*) AS n FROM agent_grants').get().n, 0);
 });
 
 test('teardown retains access through another workspace and only revokes matching live grants', async t => {

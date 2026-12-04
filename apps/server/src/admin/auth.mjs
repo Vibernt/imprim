@@ -54,6 +54,8 @@ export function adminWriteGuard(env, session, destructive, now) {
             now - ADMIN_MFA_MS, realmId(env), session.email, session.role === 'platform' ? 1 : 0]
     };
 }
+export const isAssertionError = error => [error?.message, error?.cause?.message]
+    .some(message => typeof message === 'string' && message.includes('admin_assertions'));
 // Every admin write batch rechecks the authenticating session, including after key generation.
 export function mutationEnvironment(env, session, destructive) {
     return { ...env, DB: {
@@ -65,7 +67,10 @@ export function mutationEnvironment(env, session, destructive) {
             const guard = env.DB.prepare(`INSERT INTO admin_assertions(ok) SELECT CASE WHEN ${sql} THEN 1 ELSE 0 END`).bind(...args);
             try { return (await env.DB.batch([guard, ...statements])).slice(1); }
             catch (error) {
-                if (String(error.message).includes('admin_assertions')) invariant(false, 'conflict', 'Authorization or account changed; reload and reauthenticate.', 409);
+                if (isAssertionError(error)) {
+                    const ok = await env.DB.prepare(`SELECT 1 WHERE ${sql}`).bind(...args).first();
+                    if (!ok) invariant(false, 'conflict', 'Authorization or account changed; reload and reauthenticate.', 409);
+                }
                 throw error;
             }
         }

@@ -14,7 +14,7 @@ export function workspaceMemberPage(env, id, limit, after) {
 export function openInvitationRows(env, id, { sql = '1', args = [] } = {}) {
     return env.DB.prepare(`SELECT id AS invitation_id,email,role,expires_at FROM workspace_invitations
         WHERE workspace_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? AND (${sql})
-        ORDER BY created,id`).bind(id, Date.now(), ...args);
+        ORDER BY created,id LIMIT 200`).bind(id, Date.now(), ...args);
 }
 
 export async function joinableTeamWorkspaces(env, realm, userId, product, limit, offeredIds = null) {

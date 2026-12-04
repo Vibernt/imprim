@@ -15,7 +15,7 @@
     "check": "node scripts/check.mjs"
   },
   "dependencies": {
-    "fire-design": "github:vidhatanand/firedesign#v0.16.0",
+    "fire-design": "github:vidhatanand/firedesign#v0.17.2",
     "lit": "3.3.3"
   },
   "devDependencies": {

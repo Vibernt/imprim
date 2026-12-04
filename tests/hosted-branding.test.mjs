@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { signInPage } from '../apps/server/src/pages/sign-in.mjs';
+import { forgetRealms } from '../apps/server/src/realms/realm.mjs';
 import { assertFireMarkup, enrolMfa } from './support/admin.mjs';
 import { agentWorld, metadataId, resource } from './support/agents.mjs';
 import { addTeam, joinWorld, jarOf } from './support/workspace-join.mjs';
@@ -135,4 +136,22 @@ test('configured providers render their marks while a generic OIDC provider has 
     for (const provider of ['GitHub', 'Microsoft', 'Apple']) assert.match(html, new RegExp(`<svg class="fd-icon"[^>]*>[^\\n]*</svg><span>Sign in with ${provider}</span>`));
     assert.match(html, /start\?request_id=request"><span>Sign in with Custom/);
     assert.doesNotMatch(html, /<script[^>]*src="\/fire\//);
+});
+
+test('forced dark or light theme renders the matching SSR logo directly instead of prefers-color-scheme swap', async t => {
+    const w = await world(t);
+    const light = 'a'.repeat(64), dark = 'd'.repeat(64);
+    for (const [theme, expected, absent] of [
+        ['dark', `/assets/brand/${dark}`, `<picture>`],
+        ['light', `/assets/brand/${light}`, `<picture>`],
+        ['system', `<source srcset="/assets/brand/${dark}" media="(prefers-color-scheme: dark)">`, null],
+    ]) {
+        w.env.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.branding',json(?)) WHERE id='default'").run(JSON.stringify({
+            name: 'Theme Test', logo_light: light, logo_dark: dark, look: { theme }
+        }));
+        forgetRealms(w.env);
+        const html = await (await w.call('/login', { headers: acceptHtml })).text();
+        assert.ok(html.includes(expected), `${theme}: expected ${expected}`);
+        if (absent) assert.ok(!html.includes(absent), `${theme}: unexpected ${absent}`);
+    }
 });

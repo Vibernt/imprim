@@ -4,7 +4,7 @@ import { shellPage } from '../pages/shell.mjs';
 import { linkButton, callout } from '../pages/ui.mjs';
 
 const ART = { clients: 'grid', services: 'waves', users: 'orbit', workspaces: 'terrain', branding: 'halftone', audit: 'rain', settings: 'terrain', keys: 'spark', realms: 'terrain' };
-const json = value => `<pre class="fd-codeblock-body fd-code">${e(JSON.stringify(value, null, 2))}</pre>`;
+const json = value => `<div class="fd-codeblock" data-wrap><pre class="fd-codeblock-body"><code>${e(JSON.stringify(value, null, 2))}</code></pre></div>`;
 
 export function adminPage(title, body, { description = '', active = '' } = {}) {
     const response = shellPage(title, body, { area: 'admin', active, description, art: ART[active] });

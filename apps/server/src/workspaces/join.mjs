@@ -1,7 +1,8 @@
 import { appName } from '../branding/app-identity.mjs';
 import { cookies, CSRF_COOKIE, getSession, requireCsrf } from '../auth/session.mjs';
 import { invariant } from '../lib/errors.mjs';
-import { readBody, uniqueParams } from '../lib/http.mjs';
+import { readBody, redirect, uniqueParams } from '../lib/http.mjs';
+import { appStartUrl } from '../oidc/app-start.mjs';
 import { authorizationResponse, completeAuthorization, pendingRequest, requireAuthorizationSession } from '../oidc/requests.mjs';
 import { requireMethod } from '../oidc/sign-in-methods.mjs';
 import { workspaceJoinPage } from '../pages/workspace-join.mjs';
@@ -37,7 +38,7 @@ export async function workspaceJoin(request, env) {
         const workspaces = await joinableTeamWorkspaces(env, realmId(env), session.user_id, client.product, state.workspace_ids.length, state.workspace_ids);
         const products = [...new Set(workspaces.flatMap(workspace => workspace.products))];
         const { results } = await env.DB.prepare(`SELECT id,product,branding FROM clients
-            WHERE realm_id=? AND product IN (SELECT value FROM json_each(?)) ORDER BY id`)
+            WHERE realm_id=? AND workspaces='shared' AND product IN (SELECT value FROM json_each(?)) ORDER BY id`)
             .bind(realmId(env), JSON.stringify(products)).all();
         const apps = await Promise.all(results.map(async client => ({ product: client.product, name: await appName(env, client) })));
         const named = workspaces.map(workspace => ({ ...workspace,
@@ -51,6 +52,11 @@ export async function workspaceJoin(request, env) {
             AND EXISTS(SELECT 1 ${liveActorSession})`)
             .bind(...guard.args, session.sid, session.user_id, now, realmId(env)).run();
         invariant(meta.changes === 1, 'invalid_request', 'This request was already answered or has expired.');
+        if (row.email_link_move_id !== null) {
+            const start = appStartUrl(env, client);
+            if (start) start.searchParams.set('iss', env.ISSUER);
+            return redirect(start?.href ?? `${env.ISSUER}/signed-in`);
+        }
         return authorizationResponse(env, row, { error: 'access_denied' });
     }
     invariant(body.action === 'join', 'invalid_request', 'Choose a workspace to connect, or choose Not now.');

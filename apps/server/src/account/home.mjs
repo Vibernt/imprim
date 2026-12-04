@@ -10,7 +10,9 @@ import { accountPage } from '../pages/shell.mjs';
 import { heading, button, field, hidden, callout, setting, kv, badge, actions, small } from '../pages/ui.mjs';
 import { notify } from '../services/notify.mjs';
 import { audit } from '../services/audit.mjs';
+import { isAdmin, appSignInBarred } from '../services/admission.mjs';
 import { userEventStatements } from '../services/user-events.mjs';
+import { realmId } from '../realms/realm.mjs';
 import { t } from '../i18n/index.mjs';
 import { readProfile, profileLanguages, saveName, saveLanguage, startEmailChange, requireFreshFactor, deleteAccount } from './profile.mjs';
 const csrfField = request => hidden('csrf', cookies(request)[CSRF_COOKIE] || '');
@@ -23,8 +25,8 @@ const inlineForm = (request, path, { id, label, desc, input, submit }) => `<form
 // The person's language: Automatic (the browser's, then the brand's) or one the realm offers. Names are each language's own.
 function languageForm(request, env, current) {
     const options = [['', t(env, 'Automatic')], ...profileLanguages(env).map(({ id, label }) => [id, label])];
-    const select = `<select class="fd-select" id="locale" name="locale" aria-describedby="locale-desc">${options.map(([value, label]) =>
-        `<option value="${e(value)}"${value ? ` lang="${e(value)}"` : ''}${(current || '') === value ? ' selected' : ''}>${e(label)}</option>`).join('')}</select>`;
+    const select = `<label class="fd-select"><select id="locale" name="locale" aria-describedby="locale-desc">${options.map(([value, label]) =>
+        `<option value="${e(value)}"${value ? ` lang="${e(value)}"` : ''}${(current || '') === value ? ' selected' : ''}>${e(label)}</option>`).join('')}</select></label>`;
     return inlineForm(request, '/account/language', { id: 'locale', label: t(env, 'Language'), desc: t(env, 'For these pages and the emails we send you.'), input: select, submit: button(t(env, 'Save language')) });
 }
 async function requireSession(request, env) {
@@ -92,16 +94,37 @@ ${kv([[t(env, 'Current email'), `<span class="fd-mono">${e(session.email)}</span
 async function confirmEmailChange(request, env, ctx, session, body) {
     invariant(tokenShape(body.token) && tokenShape(cookies(request)[BROWSER_COOKIE]), 'invalid_grant', 'This confirmation link is incomplete. Open the link from the email again.', 400);
     await requireFreshFactor(env, session);
-    const row = await env.DB.prepare('DELETE FROM email_changes WHERE hash=? AND user_id=? AND browser_hash=? AND expires_at>? RETURNING *')
-        .bind(await sha256(body.token), session.user_id, await sha256(cookies(request)[BROWSER_COOKIE]), Date.now()).first();
+    invariant(!await isAdmin(env, session.email), 'access_denied', 'Administrator email addresses must be updated on the administrator roster first.', 403);
+    const tokenHash = await sha256(body.token), browserHash = await sha256(cookies(request)[BROWSER_COOKIE]), now = Date.now(), realm = realmId(env);
+    const row = await env.DB.prepare('SELECT new_email FROM email_changes WHERE hash=? AND user_id=? AND browser_hash=? AND expires_at>?')
+        .bind(tokenHash, session.user_id, browserHash, now).first();
     invariant(row, 'invalid_grant', 'This link expired, was used, or belongs to another account or browser.', 400);
+    invariant(!await appSignInBarred(env, row.new_email), 'access_denied', 'That address is reserved for a platform administrator.', 403);
     const old = session.email;
     try {
-        await env.DB.batch([env.DB.prepare('UPDATE users SET email=?,email_verified=1 WHERE id=?').bind(row.new_email, session.user_id),
+        await env.DB.batch([
+            env.DB.prepare('DELETE FROM email_changes WHERE hash=? AND user_id=? AND browser_hash=? AND expires_at>?')
+                .bind(tokenHash, session.user_id, browserHash, now),
+            env.DB.prepare('INSERT INTO admin_assertions(ok) SELECT CASE WHEN changes()=1 THEN 1 ELSE 0 END'),
+            env.DB.prepare("UPDATE users SET email=?,email_verified=1 WHERE id=? AND realm_id=? AND email=? AND status='active' AND merged_into IS NULL")
+                .bind(row.new_email, session.user_id, realm, old),
+            env.DB.prepare(`INSERT INTO admin_assertions(ok) SELECT CASE WHEN changes()=1
+                AND NOT EXISTS(SELECT 1 FROM admins WHERE realm_id=? AND email=?)
+                AND NOT EXISTS(SELECT 1 FROM admins WHERE realm_id=? AND email=? AND role='platform')
+                THEN 1 ELSE 0 END`).bind(realm, old, realm, row.new_email),
             ...userEventStatements(env, session.user_id, 'user-updated', { fields: ['email'] }),
-            env.DB.prepare("INSERT INTO audit(event,actor,detail,created,realm_id) VALUES('email_changed',?,'{}',?,?)").bind(session.user_id, Date.now(), env.REALM.id)]);
+            env.DB.prepare("INSERT INTO audit(event,actor,detail,created,realm_id) VALUES('email_changed',?,'{}',?,?)").bind(session.user_id, now, realm)
+        ]);
     } catch (error) {
-        invariant(!String(error.message).includes('UNIQUE'), 'conflict', 'That address belongs to another account. Use a different one.', 409);
+        if (String(error.message).includes('UNIQUE')) invariant(false, 'conflict', 'That address belongs to another account. Use a different one.', 409);
+        if (String(error.message).includes('admin_assertions')) {
+            invariant(!await isAdmin(env, old), 'access_denied', 'Administrator email addresses must be updated on the administrator roster first.', 403);
+            invariant(!await appSignInBarred(env, row.new_email), 'access_denied', 'That address is reserved for a platform administrator.', 403);
+            const stillThere = await env.DB.prepare('SELECT 1 FROM email_changes WHERE hash=? AND user_id=? AND browser_hash=? AND expires_at>?')
+                .bind(tokenHash, session.user_id, browserHash, Date.now()).first();
+            invariant(stillThere, 'invalid_grant', 'This link expired, was used, or belongs to another account or browser.', 400);
+            invariant(false, 'conflict', 'Account changed; sign in again.', 409);
+        }
         throw error;
     }
     ctx.waitUntil(dispatchDeliveries(env).catch(() => audit(env, 'event_dispatch_failed', null, { pending: true })));

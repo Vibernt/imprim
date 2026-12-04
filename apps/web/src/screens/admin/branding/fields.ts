@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import { icon } from '../../../lib/icon';
 import { field } from '../realm-ui';
 import { assets, languages, type Branding, type Look } from './types';
 
@@ -39,7 +40,7 @@ export function languageFields(brand: Branding) {
       <legend class="fd-field-label">Offered languages</legend>
       ${languages.map(([tag, name]) => html`<label class="fd-checkbox">
         <input type="checkbox" name="locales" value=${tag} .checked=${offered.includes(tag)}>
-        <span class="fd-checkbox-box"></span><span class="fd-checkbox-label">${name} (${tag})</span>
+        <span class="fd-checkbox-box"></span><span class="fd-checkbox-text"><span class="fd-checkbox-label">${name} (${tag})</span></span>
       </label>`)}
     </fieldset>
   </div>`;
@@ -52,7 +53,7 @@ export const copyFields = (brand: Branding) => html`
   <div class="fd-stack" data-gap="4">
     ${wordFields('copy', brand.copy ?? {})}
     ${languages.map(([tag, label]) => html`<details class="fd-disclosure">
-      <summary class="fd-disclosure-trigger">${label} (${tag})</summary>
+      <summary class="fd-disclosure-trigger"><span>${label} (${tag})</span>${icon('chevron-down')}</summary>
       <div class="fd-disclosure-panel"><div class="fd-disclosure-inner fd-stack" data-gap="3">
         ${wordFields('locale_copy.' + tag, brand.locale_copy?.[tag] ?? {})}
       </div></div>

@@ -195,6 +195,7 @@ export default Object.freeze({
     "No unused codes": "Keine unbenutzten Codes",
     "New codes replace every old one.": "Neue Codes ersetzen alle alten.",
     "Generate new codes": "Neue Codes erzeugen",
+    "Generate 10 new recovery codes.": "10 neue Wiederherstellungscodes erzeugen.",
     "Ask for a code or a passkey each time you sign in.": "Bei jeder Anmeldung nach einem Code oder einem Passkey fragen.",
     "Apps that show a new 6-digit code every 30 seconds.": "Apps, die alle 30 Sekunden einen neuen 6-stelligen Code anzeigen.",
     "Sign in with this device’s screen lock instead of a code.": "Melden Sie sich mit der Bildschirmsperre dieses Geräts statt mit einem Code an.",
@@ -269,7 +270,7 @@ export default Object.freeze({
     "Device request expired or already completed.": "Die Geräteanfrage ist abgelaufen oder wurde bereits abgeschlossen.",
     "Connect agent": "Agent verbinden",
     "Agent host": "Agent-Host",
-    "Workspace": "Workspace",
+    "Workspace": "Arbeitsbereich",
     "Resource": "Ressource",
     "What it can do": "Was er tun kann",
     "Deny": "Ablehnen",
@@ -978,5 +979,9 @@ export default Object.freeze({
     "Second step is on.": "Der zweite Schritt ist aktiv.",
     "Second step is off.": "Der zweite Schritt ist inaktiv.",
     "Agent verified at {host}": "Agent für {host} bestätigt",
-    "Web address verified for {host}": "Webadresse für {host} bestätigt"
+    "Web address verified for {host}": "Webadresse für {host} bestätigt",
+    "Administrator email addresses must be updated on the administrator roster first.": "E-Mail-Adressen von Administratoren müssen zuerst in der Administratorenliste aktualisiert werden.",
+    "That address is reserved for a platform administrator.": "Diese Adresse ist für einen Plattformadministrator reserviert.",
+    "The workspace has reached its machine client limit.": "Der Arbeitsbereich hat sein Limit für Maschinen-Clients erreicht.",
+    "Your personal workspace is held and cannot be closed.": "Ihr persönlicher Arbeitsbereich ist gesperrt und kann nicht geschlossen werden."
 });

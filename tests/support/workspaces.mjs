@@ -18,9 +18,10 @@ export async function setup(t, { enabled = true } = {}) {
         if (body !== undefined) headers['content-type'] = 'application/json';
         return w.call(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     }
-    async function actor(email, client = 'app') {
+    async function actor(email, client = 'app', { mfa = false } = {}) {
         const user = await ensureUser(w.env, email);
         const { session } = await issueSession(w.env, user, 'email');
+        if (mfa) db.prepare('UPDATE sessions SET mfa_at=? WHERE sid=?').run(Date.now(), session.sid);
         const actor_token = await signIdToken(w.env, session, { client_id: client, scope: 'openid' });
         return { id: user.id, email, session, actor_token };
     }

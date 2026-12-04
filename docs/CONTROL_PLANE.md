@@ -18,10 +18,10 @@ Every write needs a sign-in within the preceding ten minutes (`reauth_required`)
 session, role and account in the same transaction.
 
 The Lit console uses the Fire app shell, with a sidebar grouped into apps, realm and platform pages, a top bar and a
-phone tab bar and More menu. It covers Clients and the client editor, Services, Users and merge review, Workspaces, Branding, Audit,
-Configuration, Signing keys and Realms. The Worker checks the admin session before serving the shell and requires the
-platform role for Signing keys and Realms. It serves the JSON API under `/admin/api/` and renders the branding
-previews and responses to legacy form submissions.
+phone tab bar and More menu. It covers Clients and the client editor, Services, Users and merge review, Workspaces,
+Sign-up requests, Branding, Audit, Configuration, Signing keys and Realms. The Worker checks the admin session before
+serving the shell and requires the platform role for Signing keys and Realms. It serves the JSON API under `/admin/api/`
+and renders the branding previews and responses to legacy form submissions.
 
 Responses are `no-store`. The Lit shell limits scripts, styles, fonts, connections and form submissions to the
 same origin. Images may also use data URLs. The CSP forbids framing, plug-ins and base URLs. Legacy form response
@@ -69,6 +69,8 @@ and Configuration. Platform admins can also manage realms, rosters and signing k
 | POST `workspaces/:id/close` | `{confirm}` with the current workspace name, case-sensitive |
 | GET `signups?status=pending&before=id` | `{requests,next}`; 50 rows a page. Pending excludes requests past their decision window |
 | GET `signups/summary` | `{pending}`; total actionable pending requests in the realm |
+| POST `signups/:id/approve` | `{}`; approves a pending request, creates the workspace and records the decision |
+| POST `signups/:id/decline` | `{reason?}` (optional, up to 500 characters); declines a pending request and notifies the applicant |
 | GET `branding` | `{branding, version}` for the realm |
 | POST `branding` | `{branding, version}`; validated; a stale version returns 409 ([Branding](BRANDING.md)) |
 | POST `branding/assets` | `{content_type, data}` (base64, at most 256 KiB); returns `{id, url}` |
@@ -78,7 +80,7 @@ and Configuration. Platform admins can also manage realms, rosters and signing k
 | POST `keys/:kid/revoke` | Platform only. Removes the key from JWKS at once and signs with a replacement ([Operations](OPERATIONS.md#keys-and-rotation)) |
 | GET `realms` | Platform only. `{realms:[...]}` |
 | POST `realms`, `realms/:id` | Platform only. `{id, issuer, display_name, config, status, version}` |
-| POST `realms/:id/admins` | Platform only. `{email, role}`; `role: null` removes; admins cannot change their own role |
+| POST `realms/:id/admins` | Platform only. `{email, role, allow_app_user?}`; `role: null` removes; admins cannot change their own role. Promoting an address with existing app admissions or workspace memberships to `platform` returns `409` unless `allow_app_user: true` is passed (which ends its sessions/grants and deletes its app admissions) |
 
 Workspace writes return `{workspace_id}`. If invitation delivery fails after the write, the API returns 503
 `workspace_invitation_email_failed` with the saved workspace ID.
@@ -127,7 +129,8 @@ secret is returned once, and the old one stops working at once.
 Merge first opens a read-only review page naming both source and survivor emails and IDs. Its final form needs the
 source email retyped. The API checks `confirm_source_email` and asserts that the source email is unchanged inside the transaction. The source is
 deleted into `surviving_id`, never the reverse. Roster comparisons and pending email-link removal are
-case-insensitive. An admin can block, delete, merge or reset only someone of equal or lower role. Malformed path
+case-insensitive. An admin can block, delete, merge (both source and survivor), revoke a session of, or reset the second
+factor of only someone of equal or lower role (`requireRank` plus transaction-time rank assertions). Malformed path
 percent-encoding returns 400.
 
 ## Blocking and durable delivery
@@ -137,8 +140,9 @@ deny approved device codes, and append the admin audit event in one D1 transacti
 check current account state again at their own transaction boundary. Unblock only changes `blocked` to `active`; it
 never restores grants, sessions, codes or consumed links. Deleted and merged users cannot be unblocked.
 
-At human token exchange, `app_sessions` records `(client_id, user_id, sid)`. The association outlives the identity
-session and UserInfo token, but expires 30 days after creation. Block and delete capture **unexpired** associations
+At human token exchange, `app_sessions` records `(client_id, user_id, sid)` and updates its timestamp on every token
+exchange. The association outlives the identity session and UserInfo token, expiring 30 days after the last token
+exchange. Block and delete capture **unexpired** associations
 in `logout_outbox` before clearing them, one event per client: a single session keeps its `sid`; several sessions
 for one client produce a subject-wide token without `sid`. Normal logout and admin session revocation capture only
 their `sid`. Merge ends both users' sessions and grants, moves provider identities to the survivor, and marks the
@@ -146,26 +150,30 @@ source deleted with `merged_into`. Same-user, self-admin, missing or inactive su
 fail; races roll back. App memberships and data are not merged by Imprim. A linked provider identity can sign in to
 the survivor even when its provider email remains on the deleted source.
 
-Human, agent and user events dispatch right after the change. The logout queue carries stable event IDs; the
-every-minute cron re-queues unsent or unacknowledged events, paging through the whole backlog 100 at a time. The
-consumer signs at delivery, POSTs without following redirects, has a 10-second timeout, and retries after
-10 seconds. After 5 queue retries the message goes to the dead-letter queue, but the outbox row stays eligible for
-the cron. Delivery records `delivered_at`; a duplicate queue message is acknowledged without another POST. A lost
-response can still repeat a POST, so receivers must atomically deduplicate the stable `jti`, apply the effect, and
-return **2xx on duplicates**.
+Human logout (`logout_outbox`), agent revocation (`agent_revocation_outbox`), user events (`user_event_outbox`) and
+workspace events (`workspace_event_outbox`) dispatch right after the change. The logout queue carries stable event IDs;
+the every-minute cron re-queues due unsent or unacknowledged events via `sendBatch` in batches of 100 (capped at 500
+rows per outbox table per tick). The consumer signs at delivery, POSTs without following redirects, has a 10-second
+timeout, and backs off exponentially on failure (starting at 15 seconds and doubling up to a 60-minute cap, tracked in
+`attempts` and `next_attempt_at`). After 5 queue retries the message goes to the dead-letter queue, while the outbox
+row stays eligible for the cron once `next_attempt_at` passes. Delivery records `delivered_at`; a duplicate queue
+message is acknowledged without another POST. A lost response can still repeat a POST, so receivers must atomically
+deduplicate the stable `jti`, apply the effect, and return **2xx on duplicates**.
 
 An event still undelivered 24 hours after creation becomes `expired` and is never signed or sent. The dispatcher
 expires old rows before queueing; a late queue message is acknowledged without delivery. Each expiry writes one
 `backchannel_expired` audit row with client ID, event kind and event ID, and keeps the last error. Receivers must
 keep replay IDs for at least 24 hours plus the token lifetime and permitted clock skew: 120 seconds for human
-logout, 300 seconds for agent revocation and user events.
+logout, 300 seconds for agent revocation, user events and workspace events.
 
 Human requests carry `logout_token` with `iss`, app `aud`, `sub`, `sid` where known, stable `jti`, `iat`, `exp` and
 `events:{"http://schemas.openid.net/event/backchannel-logout":{}}`. The JWT uses the app's ID-token algorithm (ES256 unless it chose RS256), `typ=logout+jwt`, valid for
 120 seconds, without `nonce`, following [OIDC Back-Channel
-Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). Agent events use `revocation_token` and user
-events `event_token` ([Protocol](PROTOCOL.md)). `imprim-client` provides `verifyLogoutToken`,
-`verifyRevocationToken`, `handleUserEvent` and `verifyBackchannel(form)`, which accepts all three at one URI. They
+Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). Agent events use `revocation_token`, user
+events use `event_token`, and workspace events use `workspace_token` ([Protocol](PROTOCOL.md)). `imprim-client` provides
+`verifyLogoutToken`, `verifyRevocationToken`, `verifyUserEventToken`, `verifyWorkspaceEventToken`,
+`handleBackchannelLogout`, `handleAgentRevocation`, `handleUserEvent`, `handleWorkspaceEvent`, and
+`verifyBackchannel(form)`, which accepts all four event types at one URI. They
 verify only; durable deduplication and the effect stay with the app. See the [package
 README](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md).
 
@@ -208,10 +216,11 @@ key verification retention, client versions, last errors and expiry indexes, and
 whose CHECK constraint aborts unsafe batches. [Deploying](DEPLOY.md#upgrading-an-existing-deployment) covers
 applying migrations in order.
 
-Scheduled maintenance removes at most 500 delivered rows per outbox per run, once `delivered_at` is more than
-30 days old, which leaves a month for incident review. Pending and `missing_uri` rows and the audit log are never
-pruned by this cleanup. App-session associations expire 30 days after creation and maintenance removes at most 500
-expired ones per run; fan-out ignores expired rows even before cleanup. Apps must end sessions minted from an
+Scheduled maintenance removes at most 500 delivered rows per outbox per run once `delivered_at` is more than
+30 days old, and at most 500 expired rows per outbox per run 30 days after their 24-hour delivery window, which leaves
+a month for incident review. Pending and `missing_uri` rows and the audit log are never
+pruned by this cleanup. App-session associations expire 30 days after the last token exchange and maintenance removes at
+most 500 expired ones per run; fan-out ignores expired rows even before cleanup. Apps must end sessions minted from an
 Imprim sign-in within 30 days of that sign-in.
 
 Local coverage: real SQLite transactions; Worker request smoke tests; HTML form submission, escaping and security

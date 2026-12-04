@@ -195,6 +195,7 @@ export default Object.freeze({
     "No unused codes": "Aucun code inutilisé",
     "New codes replace every old one.": "Les nouveaux codes remplacent tous les anciens.",
     "Generate new codes": "Générer de nouveaux codes",
+    "Generate 10 new recovery codes.": "Générer 10 nouveaux codes de récupération.",
     "Ask for a code or a passkey each time you sign in.": "Demander un code ou une clé d’accès à chaque connexion.",
     "Apps that show a new 6-digit code every 30 seconds.": "Applications qui affichent un nouveau code à 6 chiffres toutes les 30 secondes.",
     "Sign in with this device’s screen lock instead of a code.": "Connectez-vous avec le verrouillage d’écran de cet appareil au lieu d’un code.",
@@ -980,5 +981,9 @@ export default Object.freeze({
     "Second step is on.": "La deuxième étape est activée.",
     "Second step is off.": "La deuxième étape est désactivée.",
     "Agent verified at {host}": "Agent vérifié pour {host}",
-    "Web address verified for {host}": "Adresse web vérifiée pour {host}"
+    "Web address verified for {host}": "Adresse web vérifiée pour {host}",
+    "Administrator email addresses must be updated on the administrator roster first.": "Les adresses e-mail des administrateurs doivent d’abord être mises à jour dans la liste des administrateurs.",
+    "That address is reserved for a platform administrator.": "Cette adresse est réservée à un administrateur de plateforme.",
+    "The workspace has reached its machine client limit.": "L’espace de travail a atteint sa limite de clients machine.",
+    "Your personal workspace is held and cannot be closed.": "Votre espace de travail personnel est bloqué et ne peut pas être fermé."
 });

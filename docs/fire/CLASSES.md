@@ -1,6 +1,6 @@
 # Fire: every class
 
-Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.16.0). Do not edit: change the CSS or the
+Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.17.2). Do not edit: change the CSS or the
 catalogue and run the build. `VOCABULARY.md` beside this file explains the parts in prose; this file is the complete list.
 
 For each component: its root class, its part classes, the attributes it reads with their values (on the root, then per
@@ -214,7 +214,7 @@ one-line markup of the required structure.
 ### Agent (`agent`, pattern)
 
 - Root: `fd-agent`, shown at `docs/agent.html#screen`
-- Parts: `fd-agent-dock`, `fd-agent-dock-note`, `fd-agent-main`, `fd-agent-scroll`, `fd-agent-side`, `fd-agent-top`, `fd-agent-top-hide`
+- Parts: `fd-agent-dock`, `fd-agent-dock-note`, `fd-agent-main`, `fd-agent-scroll`, `fd-agent-side`, `fd-agent-top`, `fd-agent-top-hide`, `fd-jump-latest`
 - On the root: `data-fill`
 
 ### Approval Bar (`approval-bar`, component)
@@ -222,25 +222,40 @@ one-line markup of the required structure.
 - Root: `fd-approval-bar`, shown at `docs/agent.html#parts`
 - Parts: `fd-approval-bar-actions`, `fd-approval-bar-text`
 
+### Artifact (`artifact`, component)
+
+- Root: `fd-artifact`, shown at `docs/agent.html#artifact`
+- Parts: `fd-artifact-actions`, `fd-artifact-bar`, `fd-artifact-body`, `fd-artifact-head`, `fd-artifact-icon`, `fd-artifact-info`, `fd-artifact-meta`, `fd-artifact-open`, `fd-artifact-title`, `fd-artifact-versions`
+- On the root: `data-state="streaming"`, `data-variant="card|panel"`
+
 ### Composer (`composer`, component)
 
 - Root: `fd-composer`, shown at `docs/agent.html#composer`
-- Parts: `fd-composer-attachment`, `fd-composer-attachment-meta`, `fd-composer-attachment-name`, `fd-composer-attachment-remove`, `fd-composer-attachment-tile`, `fd-composer-attachments`, `fd-composer-foot`, `fd-composer-foot-end`, `fd-composer-free`, `fd-composer-hero`, `fd-composer-input`, `fd-composer-prefix`, `fd-composer-row`, `fd-composer-send`, `fd-composer-sep`, `fd-composer-source`, `fd-composer-sources`, `fd-composer-tool`, `fd-composer-tools`, `fd-context-meter`, `fd-context-meter-ring`, `fd-free-runs`, `fd-model-chip`, `fd-model-chip-label`, `fd-model-chip-tag`, `fd-model-menu`, `fd-model-menu-desc`, `fd-model-menu-item`, `fd-model-menu-label`, `fd-model-menu-name`, `fd-stop-btn`, `fd-usage-chip`, `fd-usage-chip-sep`
-- On the root: `data-focus`, `data-variant="playground"`
+- Parts: `fd-composer-attachment`, `fd-composer-attachment-meta`, `fd-composer-attachment-name`, `fd-composer-attachment-remove`, `fd-composer-attachment-tile`, `fd-composer-attachments`, `fd-composer-foot`, `fd-composer-foot-end`, `fd-composer-free`, `fd-composer-hero`, `fd-composer-input`, `fd-composer-prefix`, `fd-composer-row`, `fd-composer-send`, `fd-composer-sep`, `fd-composer-source`, `fd-composer-sources`, `fd-composer-suggest`, `fd-composer-suggest-item`, `fd-composer-suggest-label`, `fd-composer-suggest-meta`, `fd-composer-suggest-name`, `fd-composer-tool`, `fd-composer-tools`, `fd-composer-voice`, `fd-composer-voice-bars`, `fd-context-meter`, `fd-context-meter-ring`, `fd-free-runs`, `fd-model-chip`, `fd-model-chip-label`, `fd-model-chip-tag`, `fd-model-menu`, `fd-model-menu-desc`, `fd-model-menu-item`, `fd-model-menu-label`, `fd-model-menu-name`, `fd-stop-btn`, `fd-usage-chip`, `fd-usage-chip-sep`
+- On the root: `data-focus`, `data-kind="*"`, `data-value="*"`, `data-variant="playground"`
 - On `fd-composer-hero`: `data-size="sm"`
+- On `fd-composer-suggest`: `data-side="bottom"`, `data-static-demo`
+- On `fd-composer-voice`: `data-state="listening|transcribing"`
 - On `fd-context-meter`: `data-tone="danger|warning"`
 - On `fd-model-menu`: `data-side="top"`
-- State, set by Fire: `data-ready`, `data-state="empty|removing|running"`, `data-upload="failed|uploading"`
-- Events: `fd:change`, `fd:stop`, `fd:submit`
+- State, set by Fire: `data-active`, `data-ready`, `data-state="empty|removing|running"`, `data-upload="failed|uploading"`
+- Events: `fd:change`, `fd:select`, `fd:stop`, `fd:submit`
+
+### Inline AI (`inline-ai`, component)
+
+- Root: `fd-inline-ai`, shown at `docs/agent.html#inline-ai`
+- Parts: `fd-inline-ai-actions`, `fd-inline-ai-add`, `fd-inline-ai-del`, `fd-inline-ai-diff`, `fd-inline-ai-form`, `fd-inline-ai-input`, `fd-inline-ai-status`
+- On the root: `data-state="idle|review|running"`
+- Events: `fd:action`, `fd:submit`
 
 ### Message (`message`, component)
 
 - Root: `fd-message`, shown at `docs/agent.html#streaming`
-- Parts: `fd-cursor`, `fd-message-action`, `fd-message-actions`, `fd-message-avatar`, `fd-message-body`, `fd-message-content`, `fd-message-dots`, `fd-message-error`, `fd-message-error-text`, `fd-message-error-title`, `fd-message-foot`, `fd-message-meta`, `fd-message-status`, `fd-message-thinking`
-- On the root: `data-actions="visible"`, `data-role="assistant|user"`, `data-state="error"`
+- Parts: `fd-cursor`, `fd-message-action`, `fd-message-actions`, `fd-message-avatar`, `fd-message-body`, `fd-message-branch`, `fd-message-branch-count`, `fd-message-branch-next`, `fd-message-branch-prev`, `fd-message-content`, `fd-message-dots`, `fd-message-error`, `fd-message-error-text`, `fd-message-error-title`, `fd-message-foot`, `fd-message-meta`, `fd-message-status`, `fd-message-thinking`
+- On the root: `data-actions="visible"`, `data-index="*"`, `data-role="assistant|user"`, `data-state="error"`, `data-total="*"`
 - On `fd-message-action`: `data-chat-action="down|up"`, `data-chat-helpful="down|up"`
 - State, set by Fire: `data-new`, `data-state="copied"`
-- Events: `fd:action`
+- Events: `fd:action`, `fd:change`
 
 ### Playground (`playground`, pattern)
 
@@ -298,11 +313,29 @@ one-line markup of the required structure.
 - Parts: `fd-toolcall-args`, `fd-toolcall-body`, `fd-toolcall-chevron`, `fd-toolcall-foot`, `fd-toolcall-foot-actions`, `fd-toolcall-foot-text`, `fd-toolcall-group`, `fd-toolcall-head`, `fd-toolcall-label`, `fd-toolcall-meta`, `fd-toolcall-name`, `fd-toolcall-panel`, `fd-toolcall-status`
 - On the root: `data-state="approval|done|failed|queued|running"`
 
+### Trace (`trace`, component)
+
+- Root: `fd-trace`, shown at `docs/agent.html#trace`
+- Parts: `fd-trace-bar`, `fd-trace-children`, `fd-trace-detail`, `fd-trace-head`, `fd-trace-item`, `fd-trace-kind`, `fd-trace-list`, `fd-trace-meta`, `fd-trace-name`, `fd-trace-row`, `fd-trace-span`, `fd-trace-toggle`
+- On the root: `data-variant="plain"`
+- On `fd-trace-kind`: `data-kind="agent|llm|retrieval|tool"`
+- On `fd-trace-row`: `data-depth="0|1|2|3"`, `data-state="done|failed|running"`
+- Events: `fd:close`, `fd:open`
+
 ### Use Agent (`use-agent`, component)
 
 - Root: `fd-use-agent`, shown at `docs/agent.html#parts`
 - Parts: `fd-use-agent-stack`, `fd-use-agent-tile`
 - On `fd-use-agent-tile`: `data-tone="info|neutral|violet"`
+
+### Workbench (`workbench`, pattern)
+
+- Root: `fd-workbench`, shown at `docs/agent.html#workbench`
+- Parts: `fd-workbench-handle`, `fd-workbench-pane`, `fd-workbench-tab`, `fd-workbench-tabs`, `fd-workbench-thread`
+- On the root: `data-fill`, `data-pane="closed|open"`, `data-view="pane|thread"`
+- On `fd-workbench-tab`: `data-view="pane|thread"`
+- State, set by Fire: `data-dragging`
+- Events: `fd:change`
 
 ## Shell
 
@@ -1299,6 +1332,13 @@ one-line markup of the required structure.
 
 ## Website
 
+### Announcement bar (`site-announce`, section)
+
+- Root: `fd-site-announce`, shown at `docs/site-sections.html#announce`
+- Parts: `fd-site-announce-bar` (inside `fd-site-announce`), `fd-site-announce-close`, `fd-site-announce-link`, `fd-site-announce-tag`, `fd-site-announce-text`
+- On the root: `data-ground="accent|inverse|sunken"`, `data-persist-key="*"`
+- Events: `fd:close`
+
 ### Article (`site-article`, section)
 
 - Root: `fd-site-article`, shown at `docs/site-sections.html#article`
@@ -1374,7 +1414,14 @@ one-line markup of the required structure.
 
 - Root: `fd-site-head`, shown at `docs/site.html#head`
 - Parts: `fd-site-eyebrow`, `fd-site-head-actions`
-- On the root: `data-align="center|start"`, `data-layout="split|stack"`
+- On the root: `data-align="center|start"`, `data-layout="split|stack"`, `data-sticky`
+
+### Showcase section (`site-showcase`, section)
+
+- Root: `fd-site-showcase`, shown at `docs/site-sections.html#showcase`
+- Parts: `fd-site-showcase-body` (inside `fd-site-showcase`), `fd-site-showcase-panel` (inside `fd-site-showcase-stage`), `fd-site-showcase-stage`, `fd-site-showcase-tab` (inside `fd-site-showcase-tabs`), `fd-site-showcase-tab-text`, `fd-site-showcase-tab-title`, `fd-site-showcase-tabs`
+- On the root: `data-layout="split|stack"`, `data-value="*"`
+- Events: `fd:change`
 
 ### Site (`site`, pattern)
 
@@ -1407,6 +1454,7 @@ one-line markup of the required structure.
 ### Site picture (`site-media`, component)
 
 - Root: `fd-site-media`, shown at `docs/site.html#pictures`
+- Parts: `fd-site-media-toggle`
 - On the root: `data-frame`, `data-position="center|end|start"`, `data-ratio="photo|portrait|square|tall|wide"`, `data-treatment="duotone|mono|natural|wash"`
 
 ### Split section (`site-split`, section)
@@ -1414,6 +1462,7 @@ one-line markup of the required structure.
 - Root: `fd-site-split`, shown at `docs/site-sections.html#split`
 - Parts: `fd-site-points`, `fd-site-points-item` (child of `fd-site-points`), `fd-site-points-text`, `fd-site-points-title`, `fd-site-split-media`, `fd-site-split-text`
 - On the root: `data-ratio="even|media" (or bare)`, `data-side="end|start" (or bare)`, `data-sticky`
+- On `fd-site-split-media`: `data-sticky`
 
 ### Stats section (`site-stats`, section)
 
@@ -1425,7 +1474,8 @@ one-line markup of the required structure.
 
 - Root: `fd-site-steps`, shown at `docs/site-sections.html#steps`
 - Parts: `fd-site-steps-aside`, `fd-site-steps-detail`, `fd-site-steps-item`, `fd-site-steps-list` (inside `fd-site-steps`), `fd-site-steps-text`, `fd-site-steps-title`
-- On the root: `data-layout="rail|row"`
+- On the root: `data-layout="rail|row"`, `data-sticky`
+- On `fd-site-steps-aside`: `data-sticky`
 
 ## Tweaks
 
@@ -1447,4 +1497,4 @@ Parts with no class of their own: functions a page calls.
 - `theme-record`: Theme record, shown at `docs/tweaks.html#records`
 - `transitions`: Page transitions, shown at `docs/transitions.html#demo`
 
-190 components, patterns, layouts and sections; 1698 classes.
+196 components, patterns, layouts and sections; 1763 classes.

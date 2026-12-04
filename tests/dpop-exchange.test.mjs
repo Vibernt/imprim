@@ -61,7 +61,7 @@ test('imprim-client checks the proof at the resource server: key, method, URL an
 const OTHER = 'https://other.example/w/team-one/mcp';
 async function exchangeWorld(t) {
     const w = await agentWorld(t);
-    w.env.DB.db.exec(`UPDATE clients SET agent_resource_prefixes='["https://other.example/w/"]', agent_scope_catalogue='{"read":"Read","admin":"Admin"}',
+    w.env.DB.db.exec(`UPDATE clients SET agent_access='on', agent_resource_prefixes='["https://other.example/w/"]', agent_scope_catalogue='{"read":"Read","admin":"Admin"}',
         token_exchange_from='{"app":["read"]}' WHERE id='other'`);
     const { tokens } = await w.grant();
     const exchange = (changes = {}, auth = basic()) => w.form('/token', { grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', subject_token: tokens.access_token,

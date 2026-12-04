@@ -10,7 +10,7 @@ import { signedOutPage, withBrand } from './layout.mjs';
 import { signInError } from './status.mjs';
 import { pendingRequest } from '../oidc/requests.mjs';
 import { workspaceApiPath } from '../workspaces/api.mjs';
-import { catalogues, tError, useConsoleLocale } from '../i18n/index.mjs';
+import { catalogues, t, tError, useConsoleLocale } from '../i18n/index.mjs';
 import { liveSignupEnabled } from '../auth/signup-policy.mjs';
 import { reportSignInError } from '../auth/sign-in-refusals.mjs';
 import { cookie } from '../auth/session.mjs';
@@ -20,7 +20,7 @@ import { UPSTREAM_COOKIE } from '../providers/upstream.mjs';
 
 const PROVIDER_CALLBACK = /^\/login\/provider\/[a-z][a-z0-9-]{1,39}\/callback$/;
 // Browser endpoints whose errors a person reads (sign-in.js, passkey.js and the account forms show them).
-const PEOPLE_PATHS = /^\/(?:v1\/(?:auth|account)\/|account(?:\/|$)|mfa$|agent\/consent$|machine-client$|workspace-join$|workspace-access$|switch-account$|device$|logout$|login$|admin\/login$|signed-in$)/;
+const PEOPLE_PATHS = /^\/(?:v1\/(?:me$|auth\/|account\/)|account(?:\/|$)|mfa$|agent\/consent$|machine-client$|workspace-join$|workspace-access$|switch-account$|device$|logout$|login$|admin\/login$|signed-in$)/;
 // Browser form posts whose refusals are pages. Scripts on these paths do not ask for HTML.
 export const HTML_FORMS = new Set(['/admin/login', '/login', '/logout', '/account/mfa', '/account/passkeys/remove',
     '/account/email/confirm', '/authorize', '/workspace-join', '/workspace-access', '/switch-account', '/agent/consent', '/machine-client', '/mfa', '/account/password',
@@ -123,7 +123,9 @@ export async function respondToRefusal(request, env, url, error, form) {
             response = json({ error: code, error_description: problem.text, problem }, status);
         }
         if (!response) {
-            const message = known ? (PEOPLE_PATHS.test(path) ? tError(env, error) : error.message) : 'The request could not be completed.';
+            const people = PEOPLE_PATHS.test(path);
+            const message = known ? (people ? tError(env, error) : error.message)
+                : (people ? t(env, 'The request could not be completed.') : 'The request could not be completed.');
             response = json({ error: code, error_description: message }, status);
         }
         if (html || signedOut) response = await withBrand(response, env);
@@ -134,7 +136,8 @@ export async function respondToRefusal(request, env, url, error, form) {
             const problem = { ...personMessage(env, 'service'), reason: 'service', href: retryHref };
             return json({ error: code, error_description: problem.text, problem }, status);
         }
-        return json({ error: code, error_description: 'The request could not be completed.' }, status);
+        const fallback = PEOPLE_PATHS.test(path) ? t(env, 'The request could not be completed.') : 'The request could not be completed.';
+        return json({ error: code, error_description: fallback }, status);
     }
     if (code === 'invalid_client' && status === 401) response.headers.set('www-authenticate', `Basic realm="${(env.REALM?.display_name || 'identity').replace(/[^\x20-\x7e]|["\\]/g, '')}"`);
     if (code === 'invalid_token') response.headers.set('www-authenticate', 'Bearer error="invalid_token"');

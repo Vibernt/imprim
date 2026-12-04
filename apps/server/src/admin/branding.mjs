@@ -5,7 +5,7 @@ import { validateBranding } from '../branding/tokens.mjs';
 import { prepareAsset, storeStatement, assetExists } from '../branding/assets.mjs';
 import { forgetRealms } from '../realms/realm.mjs';
 import { signInPage } from '../pages/sign-in.mjs';
-import { auditStatement } from './auth.mjs';
+import { auditStatement, isAssertionError } from './auth.mjs';
 const ASSET_FIELDS = ['logo_light', 'logo_dark', 'mark'];
 export async function realmBranding(env) {
     const row = await env.DB.prepare('SELECT config,version FROM realms WHERE id=?').bind(env.REALM.id).first();
@@ -26,9 +26,14 @@ export async function saveRealmBranding(env, actor, input) {
     invariant(row.version === input.version, 'conflict', 'Branding changed; reload before editing.', 409);
     const config = { ...JSON.parse(row.config), branding };
     // The guard fails the whole batch, audit included, if another admin saved first.
-    await env.DB.batch([realmVersionGuard(env, env.REALM.id, row.version),
-        env.DB.prepare('UPDATE realms SET config=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(config), env.REALM.id, row.version),
-        auditStatement(env, actor, 'admin_branding_update', env.REALM.id, { fields: Object.keys(branding) })]);
+    try {
+        await env.DB.batch([realmVersionGuard(env, env.REALM.id, row.version),
+            env.DB.prepare('UPDATE realms SET config=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(config), env.REALM.id, row.version),
+            auditStatement(env, actor, 'admin_branding_update', env.REALM.id, { fields: Object.keys(branding) })]);
+    } catch (error) {
+        if (isAssertionError(error)) invariant(false, 'conflict', 'Branding changed; reload before editing.', 409);
+        throw error;
+    }
     forgetRealms(env);
     return { branding, version: row.version + 1 };
 }

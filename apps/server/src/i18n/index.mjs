@@ -39,7 +39,15 @@ const escapeText = value => String(value).replace(/[&<>]/g, c => ({ '&': '&amp;'
 export function tHtml(env, id, vars = {}, tags = []) {
     const found = lookup(localeOf(env), id), text = escapeText(typeof found === 'string' ? found : id);
     const escapedVars = Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, value && typeof value === 'object' ? value.html : escapeText(value)]));
-    return fill(text, escapedVars).replace(/&lt;(\d)&gt;([\s\S]*?)&lt;\/\1&gt;/g, (whole, n, inner) => tags[n] ? tags[n](inner) : inner);
+    const tagPattern = /&lt;(\d)&gt;([\s\S]*?)&lt;\/\1&gt;/g;
+    let out = '', last = 0, match;
+    while ((match = tagPattern.exec(text)) !== null) {
+        out += fill(text.slice(last, match.index), escapedVars);
+        const inner = fill(match[2], escapedVars), n = Number(match[1]);
+        out += tags[n] ? tags[n](inner) : inner;
+        last = match.index + match[0].length;
+    }
+    return out + fill(text.slice(last), escapedVars);
 }
 // An error's message in the request's locale. Errors keep their English id and values (lib/errors.mjs).
 export const tError = (env, error) => translate(localeOf(env), error.msgid ?? error.message, error.vars);

@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { t } from '../../lib/i18n';
+import { icon } from '../../lib/icon';
 import { formSection } from '../page-layout';
 
 export interface Setup { factor_id: string; name: string; secret: string; qr: string }
@@ -18,8 +19,8 @@ export function setupView(setup: Setup, pending: boolean, cancel: () => void, su
           ${keyed(setup.factor_id, html`<div class="fd-secret" data-fd-secret data-mask="full" data-noun=${t('setup key')}>
             <code class="fd-secret-value">${setup.secret}</code>
             <div class="fd-secret-actions">
-              <button class="fd-btn" data-variant="ghost" data-size="sm" data-icon-only type="button" data-fd-field-action="reveal" aria-label=${t('Show setup key')}><fd-icon icon="eye"></fd-icon></button>
-              <button class="fd-btn" data-variant="ghost" data-size="sm" data-icon-only type="button" data-fd-field-action="copy" aria-label=${t('Copy setup key')}><fd-icon icon="copy"></fd-icon></button>
+              <button class="fd-btn" data-variant="ghost" data-size="sm" data-icon-only type="button" data-fd-field-action="reveal" aria-label=${t('Show setup key')}>${icon('eye')}</button>
+              <button class="fd-btn" data-variant="ghost" data-size="sm" data-icon-only type="button" data-fd-field-action="copy" aria-label=${t('Copy setup key')}>${icon('copy')}</button>
             </div>
           </div>`)}
         </div>
@@ -67,7 +68,7 @@ function passwordField(id: 'current_password' | 'password', label: string) {
       <input class="fd-secret-input" id=${id} name=${id} type="password" autocomplete=${current ? 'current-password' : 'new-password'}
         required minlength=${current ? nothing : '12'} maxlength=${current ? nothing : '128'} aria-describedby=${current ? nothing : 'password-hint'}>
       <div class="fd-secret-actions">
-        <button class="fd-btn" data-variant="ghost" data-size="sm" data-icon-only type="button" data-fd-field-action="reveal" aria-label=${t('Show password')}><fd-icon icon="eye"></fd-icon></button>
+        <button class="fd-btn" data-variant="ghost" data-size="sm" data-icon-only type="button" data-fd-field-action="reveal" aria-label=${t('Show password')}>${icon('eye')}</button>
       </div>
     </div>
     ${current ? nothing : html`<p class="fd-field-hint" id="password-hint">${t('12 to 128 characters. A few unrelated words work well.')}</p>`}

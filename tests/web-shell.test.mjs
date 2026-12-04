@@ -37,9 +37,9 @@ test('the signed-in shell uses the person’s language, realm look, and strict h
     globalThis.HTMLRewriter = TestHTMLRewriter;
     t.after(() => { delete globalThis.HTMLRewriter; });
     const w = await world(t);
-    const logo = 'a'.repeat(64), dark = 'b'.repeat(64), name = 'Brand </script><p>&';
+    const logo = 'a'.repeat(64), dark = 'b'.repeat(64), mark = 'c'.repeat(64), name = 'Brand </script><p>&';
     w.env.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.branding',json(?)) WHERE id='default'").run(JSON.stringify({
-        name, locale: 'fr-CA', logo_light: logo, logo_dark: dark, look: { palette: 'glacier', type: 'book', density: 'compact', corners: 0.5 }
+        name, locale: 'fr-CA', mark, logo_light: logo, logo_dark: dark, look: { palette: 'glacier', type: 'book', density: 'compact', corners: 0.5 }
     }));
     const { cookie } = await login(w, t);
     w.env.DB.db.prepare("UPDATE users SET locale='fr'").run();
@@ -59,10 +59,12 @@ test('the signed-in shell uses the person’s language, realm look, and strict h
     assert.ok(boot > head.lastIndexOf('rel="stylesheet"'), 'boot.js follows every stylesheet');
     assert.ok(head.indexOf('/assets/theme.css') > head.indexOf('/ui/static/index.css'), 'the theme follows the app stylesheet');
     assert.match(head, /<script src="\/fire\/boot\.js"><\/script>\s*$/, 'boot.js ends <head>');
+    assert.match(head, new RegExp(`<link rel="icon" href="/assets/brand/${mark}">`));
+    assert.doesNotMatch(head, /favicon\.svg|type="image\/svg\+xml"/);
     assert.equal(fireLabels(html)['menu.close'], 'Fermer le menu');
     const brand = html.match(/<script type="application\/json" data-fd-brand>([\s\S]+?)<\/script>/)[1];
     assert.ok(!brand.includes('<'));
-    assert.deepEqual(JSON.parse(brand), { name, logo: `/assets/brand/${logo}`, logoDark: `/assets/brand/${dark}` });
+    assert.deepEqual(JSON.parse(brand), { name, mark: `/assets/brand/${mark}`, logo: `/assets/brand/${logo}`, logoDark: `/assets/brand/${dark}` });
     assert.equal(response.headers.get('content-security-policy'), csp);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('referrer-policy'), 'same-origin');

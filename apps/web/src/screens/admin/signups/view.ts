@@ -21,7 +21,7 @@ export function statusFilter(value: string) {
     <div class="fd-filter" ?data-active=${active} data-default="Pending"
       @fd:change=${(event: CustomEvent<{ value: string | null }>) => { if (event.detail.value === null) void navigate(path); }}>
       <button class="fd-filter-trigger" type="button" data-fd-menu="signup-status-menu" aria-haspopup="menu" aria-expanded="false">
-        ${icon('circle-dot')}<span class="fd-filter-value">${cap(value)}</span>${icon('chevron-down')}
+        ${icon('circle-dot')}<span class="fd-filter-value">${cap(value)}</span><i class="fd-filter-chevron" data-icon="chevron-down" data-size="14" aria-hidden="true"></i>
       </button>
       ${active ? html`<button class="fd-filter-clear" type="button" aria-label="Clear status filter">${icon('x')}</button>` : nothing}
     </div>

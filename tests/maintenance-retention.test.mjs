@@ -6,11 +6,11 @@ const day = 86400000;
 for (const table of ['logout_outbox','agent_revocation_outbox']) test(`${table} cleanup is bounded and retains pending and last 30 days of delivery history`, async t => {
     const w = await world(t), now = Date.now(); t.mock.method(Date, 'now', () => now);
     w.env.LOGOUT_QUEUE = { async send() {} };
-    const insert = (id, deliveredAt) => table === 'logout_outbox'
-        ? w.env.DB.db.prepare('INSERT INTO logout_outbox(id,client_id,user_id,created,delivered_at) VALUES(?,?,?,?,?)').run(id,'app','person',now-90*day,deliveredAt)
-        : w.env.DB.db.prepare('INSERT INTO agent_revocation_outbox(id,grant_id,app_id,user_id,resource,uri,created,delivered_at) VALUES(?,?,?,?,?,?,?,?)').run(id,'grant','app','person','https://app.example/mcp','https://app.example/logout',now-90*day,deliveredAt);
+    const insert = (id, deliveredAt, created = now - 90 * day) => table === 'logout_outbox'
+        ? w.env.DB.db.prepare('INSERT INTO logout_outbox(id,client_id,user_id,created,delivered_at) VALUES(?,?,?,?,?)').run(id,'app','person',created,deliveredAt)
+        : w.env.DB.db.prepare('INSERT INTO agent_revocation_outbox(id,grant_id,app_id,user_id,resource,uri,created,delivered_at) VALUES(?,?,?,?,?,?,?,?)').run(id,'grant','app','person','https://app.example/mcp','https://app.example/logout',created,deliveredAt);
     for (let i=0; i<505; i++) insert('old-'+i, now-31*day);
-    insert('recent',now-7*day); insert('boundary',now-30*day); insert('pending',null);
+    insert('recent',now-7*day); insert('boundary',now-30*day); insert('pending',null,now);
     await scheduled(w.env);
     assert.equal(w.env.DB.db.prepare(`SELECT count(*) n FROM ${table}`).get().n, 8);
     for (const id of ['recent','boundary','pending']) assert.ok(w.env.DB.db.prepare(`SELECT 1 FROM ${table} WHERE id=?`).get(id));

@@ -84,8 +84,9 @@ ALTER TABLE client_admissions ADD COLUMN source TEXT NOT NULL DEFAULT 'app' CHEC
 Every app API call that changes a workspace on a person's behalf, and the joinable workspace list, carries `actor_token`.
 This is an ID token Imprim issued to the calling app for that person. Imprim verifies it as `ownIdToken` does
 (`oidc/logout-hint.mjs`): its own signature, `aud`
-equal to the calling client, and a `sid` naming a session that is still live in `sessions` for that `sub`, whose user
-is active. An expired ID token is accepted while its session lives; a signed-out session is refused. The acting
+equal to the calling client, an `iat` within the last 30 days, and a `sid` naming a session that is still live in
+`sessions` for that `sub`, whose user is active. An expired ID token is accepted while its session lives and its `iat`
+is within 30 days; an older token or a signed-out session is refused. The acting
 person's role is then read from `workspace_members`, never taken from the app. Calls without a person, such as holds,
 resources and membership reads, use the app's credentials alone.
 
@@ -125,15 +126,23 @@ invitation, or close an active team workspace that uses its product and has zero
 close. The write checks that the roster is still empty and records `unjoined: true` in the audit detail.
 
 For product operator consoles, an app with `workspace_admin='on'` can also close a workspace that uses its product
-on behalf of a realm admin. The actor must have a verified email on that realm's admin roster and send the current
-workspace name as `confirm`. A close authorized only by this rule records `realm_admin: true` in the audit detail.
+(or manage its own product on a workspace) on behalf of a realm admin. The actor must be an active user with a verified
+email and `role='realm'` on that realm's admin roster, and their live session must have passed a second factor
+(`mfa_at IS NOT NULL`; otherwise the endpoint returns `403 mfa_required` asking them to confirm their second factor).
+Closing requires sending the current workspace name as `confirm`. A close authorized only by
+this rule records `realm_admin: true` in the audit detail.
 Closing removes members' workspace-sourced admissions to apps whose products they no longer reach and queues
-back-channel logout for those apps. It also revokes members' live agent grants on registered workspace resources.
-The workspace and its resource registrations are retained.
+back-channel logout for those apps. It also revokes members' live agent grants on registered workspace resources and
+disables workspace machine clients. Removing a product from a workspace runs the same teardown for affected members: it
+queues back-channel logout, deletes `source='workspace'` admissions for apps whose product those members no longer
+reach through another workspace, revokes affected workspace agent grants, and disables that app's workspace machine
+clients. The workspace and its resource registrations are retained.
 
 Rules every change enforces in one `DB.batch`, guarded so concurrent writes cannot break them: the workspace is
-active; `version` rises by one; a joined team workspace keeps at least one owner (`409 last_owner`); a personal workspace
-never gains a second member; the matching events go into the outbox; an `audit` row records actor and change.
+active; `version` rises by one; a joined team workspace keeps at least one owner (`409 last_owner`, which also blocks
+account self-deletion or admin deletion while the person is the sole owner of an active team workspace); any active hold
+on a personal workspace blocks account self-deletion or admin deletion (`409 workspace_held`); a personal
+workspace never gains a second member; the matching events go into the outbox; an `audit` row records actor and change.
 
 ## Adding a product to an existing workspace
 

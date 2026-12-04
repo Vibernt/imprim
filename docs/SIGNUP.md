@@ -72,7 +72,8 @@ requests expire 30 days after verification. Maintenance records the expired stat
 
 Realm administrators receive a branded email with the applicant, workspace name, app, product and sign-up method.
 The console shows the method on the list and in the decision view. **Sign-up requests** at `/admin/signups` defaults to Pending and also shows Approved, Declined and Expired. Approve and
-Decline require inline confirmation in the console and fresh administrator authentication, a current second factor,
+Decline use a 10-second held toast with Undo in the console (leaving the page or dismissing before the countdown ends
+cancels the decision) and require fresh administrator authentication, a current second factor,
 CSRF and the issuer's Origin on the API. Repeating a decision, or deciding an expired request, returns `409`.
 
 Approval applies the current realm and app settings. Pending requests can still be approved if the realm switches
@@ -83,7 +84,7 @@ existing access is preserved. A manual
 decline can record an optional reason for administrators. Decision emails use the language saved at verification.
 Declines send a short notice. Approvals link to the app's `initiate_login_uri`, or to the issuer's `/login` when
 the app has no URL. Set `initiate_login_uri` so applicants can start a fresh authorization from the app. Direct
-issuer sign-in serves administrators.
+administrator sign-in uses `/admin/login`.
 
 Approval links the provider identity saved on a verified request. If another account already owns the identity
 at approval time, Imprim creates the workspace without linking it and records `provider_link_skipped: true` in

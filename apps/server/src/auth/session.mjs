@@ -4,7 +4,7 @@ import { isAdmin } from '../services/admission.mjs';
 import { invariant } from '../lib/errors.mjs';
 import { realmId } from '../realms/realm.mjs';
 import { notify } from '../services/notify.mjs';
-import { useLocale } from '../i18n/index.mjs';
+import { useLocale, recipientLocale } from '../i18n/index.mjs';
 export const SESSION_COOKIE = '__Host-vi_session', CSRF_COOKIE = '__Host-vi_csrf', BROWSER_COOKIE = '__Host-vi_browser';
 // A duplicate is refused only for the names this server reads. A sibling host's cookies cannot break sign-in (S19).
 const READ = /^__Host-vi_/;
@@ -46,6 +46,11 @@ export async function sessionByHash(env, hash) {
         WHERE s.hash=? AND s.expires_at>? AND u.status='active' AND u.merged_into IS NULL AND u.realm_id=?`)
         .bind(hash, Date.now(), realmId(env)).first();
 }
+export async function sessionBySid(env, sid) {
+    return env.DB.prepare(`SELECT s.*,u.email,u.email_verified,u.display_name,u.locale FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.sid=? AND s.expires_at>? AND u.status='active' AND u.merged_into IS NULL AND u.realm_id=?`)
+        .bind(sid, Date.now(), realmId(env)).first();
+}
 export async function requireCsrf(request, env, session, supplied) {
     assertOrigin(request, env);
     const csrf = supplied || request.headers.get('x-csrf-token');
@@ -81,5 +86,5 @@ async function noticeNewDevice(env, session) {
     await env.DB.prepare('INSERT INTO seen_devices(user_id,device_hash,last_seen) VALUES(?,?,?) ON CONFLICT(user_id,device_hash) DO UPDATE SET last_seen=excluded.last_seen')
         .bind(session.user_id, deviceHash, now).run();
     if (!seen && known.results.length) notify(env, env.CTX, session.email, env.REQUEST.location ? 'new_sign_in_at' : 'new_sign_in',
-        { device: env.REQUEST.device, place: env.REQUEST.location, time: now });
+        { device: env.REQUEST.device, place: env.REQUEST.location, time: now }, { locale: recipientLocale(env, session.locale) });
 }

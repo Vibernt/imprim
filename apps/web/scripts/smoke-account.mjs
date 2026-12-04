@@ -196,14 +196,14 @@ export function accountSmoke(open) {
         await ended.locator('.fd-list-desc').getByText(/Editorial team · Expired /).waitFor();
         assert.equal(await ended.locator('.fd-list-meta').count(), 0);
         assert.equal(await ended.locator('[data-fd-menu]').count(), 0);
-        await row.locator('.fd-list-desc').getByText(/Editorial team · Firefox on Linux, Paris, FR/).waitFor();
+        await row.locator('.fd-list-desc').getByText(/Editorial team · Firefox on Linux, Paris, France/).waitFor();
         assert.equal(await row.getByText('Editorial tools', { exact: true }).isVisible(), false);
         await row.locator('summary').click();
         await row.getByText('Editorial tools', { exact: true }).waitFor();
         await row.getByText('agent.example.com', { exact: true }).waitFor();
         await row.getByText('https://app.example.com/w/team/mcp', { exact: true }).waitFor();
         await row.getByText('Read workspace', { exact: false }).waitFor();
-        await row.getByText(/Approved .* on Firefox on Linux, Paris, FR/).waitFor();
+        await row.getByText(/Approved .* on Firefox on Linux, Paris, France/).waitFor();
         const menu = row.locator('[data-fd-menu]');
         await menu.press('Enter');
         await row.getByRole('menuitem', { name: 'Rename' }).press('Enter');

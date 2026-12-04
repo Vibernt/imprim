@@ -14,7 +14,7 @@ const serviceDetails = `SELECT s.*,w.name AS workspace_name,u.email AS accountab
     FROM service_clients s LEFT JOIN workspaces w ON w.id=s.workspace_id AND w.realm_id=s.realm_id
     LEFT JOIN users u ON u.id=s.accountable_user_id AND u.realm_id=s.realm_id`;
 export async function listServices(env) {
-    return (await env.DB.prepare(`${serviceDetails} WHERE s.realm_id=? ORDER BY s.id`).bind(realmId(env)).all()).results.map(view);
+    return (await env.DB.prepare(`${serviceDetails} WHERE s.realm_id=? ORDER BY s.id LIMIT 200`).bind(realmId(env)).all()).results.map(view);
 }
 
 async function disableWorkspaceService(env, actor, row, input) {

@@ -58,7 +58,7 @@ test('a session from one realm is not accepted by another, and the same email is
         body: JSON.stringify({ request_id, email: 'person@example.com', turnstile: crypto.randomUUID() }) }), w.env, { waitUntil: p => pending.push(p) });
     await Promise.all(pending);
     const mail = w.mails.at(-1);
-    assert.equal(mail.from, 'signin@acme.test');
+    assert.deepEqual(mail.from, { email: 'signin@acme.test', name: 'Acme' });
     assert.match(mail.text, /https:\/\/id\.acme\.test\/login\?request_id=[A-Za-z0-9_-]+#token=/);
     const token = mail.text.match(/#token=([A-Za-z0-9_-]+)/)[1];
     // The Acme link cannot be redeemed on the Vibernt host.

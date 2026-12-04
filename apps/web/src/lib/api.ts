@@ -43,6 +43,7 @@ export async function api<T>(path: string, options: { method?: string; body?: ob
   const login = (response.status === 401 && problem?.error === 'login_required')
     || (response.status === 403 && problem?.error === 'reauth_required' && inAdmin);
   const mfa = response.status === 403 && problem?.error === 'mfa_required';
+  const mfaEnrol = response.status === 403 && problem?.error === 'mfa_enrolment_required';
   // Only admins can start a sign-in at /admin/login. Account mutations surface the server’s reauthentication
   // instructions, and a signed-out account reload shows how to sign in from an app.
   if (login) {
@@ -50,6 +51,7 @@ export async function api<T>(path: string, options: { method?: string; body?: ob
     else location.reload();
   }
   if (mfa) location.assign(`/account/mfa?next=${next}&verify=1`);
+  if (mfaEnrol) location.assign(`/account/mfa?next=${next}`);
   const description = problem?.error_description || (security ? '' : response.statusText || `HTTP ${response.status}`);
-  throw new ApiError(response.status, problem?.error ?? 'server_error', description, login || mfa, { workspace_id: problem?.workspace_id });
+  throw new ApiError(response.status, problem?.error ?? 'server_error', description, login || mfa || mfaEnrol, { workspace_id: problem?.workspace_id });
 }

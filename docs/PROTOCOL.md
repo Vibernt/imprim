@@ -97,7 +97,7 @@ a literal colon in a subject.
 Required parameters: `client_id`, `redirect_uri`, `response_type=code`, `scope` including `openid`, nonempty
 `state`, nonempty `nonce`, `code_challenge` (43-character base64url SHA-256 digest), `code_challenge_method=S256`.
 Supported scopes: `openid email profile` (`profile` adds `name`). Only the `query` response mode is accepted.
-`prompt=login` forces a new sign-in; `prompt=none` returns `login_required` to the trusted client if no valid session.
+`prompt=login` (and `max_age=0`, per OIDC Core 3.1.2.1) forces a new sign-in; `prompt=none` returns `login_required` to the trusted client if no valid session.
 `max_age` (whole seconds) and `acr_values` are accepted (see Two-factor authentication). Request objects are refused
 with `request_not_supported` and `request_uri` with `request_uri_not_supported`; `claims` is refused with
 `invalid_request` unless the app uses classic OpenID Connect (below). `ui_locales` (space-separated BCP 47 tags)
@@ -203,16 +203,17 @@ the account opens from an app's sign-in, with that sign-in's [next step](#next-s
 - **Email:** changing it needs proof at both ends. That is an email-link sign-in within ten minutes for the current
   address, then a single-use, browser-bound confirmation (a POST, not the link itself) from the new address. The old
   address is told at request and at change. With a second factor on the account, both steps also need it within
-  ten minutes. An address another account in the realm holds gets no email, and the answer is the same. A person
-  can start five changes an hour.
+  ten minutes. Changing email is disallowed for addresses on the `admins` roster (update the roster first) and cannot
+  target an address reserved for a `platform` administrator. An address another account in the realm holds gets no
+  email, and the answer is the same. A person can start five changes per 15 minutes.
 - **Security:** the password, factors and remembered browsers.
 - **Sessions:** identity sessions show device, place, last use and expiry. Signing one or all others out sends back-channel
   logout.
 - **Apps:** sign out of one app (back-channel logout).
 - **Connected agents:** name or revoke a connection.
 - **Deletion:** needs the typed email, a sign-in within ten minutes and, with a factor, a second factor within ten
-  minutes. It ends identity and app sessions, revokes agent grants with revocation events, and removes every sign-in
-  method.
+  minutes. Self-deletion is blocked (`409 last_owner`) while the person is the sole owner of an active team workspace.
+  It ends identity and app sessions, revokes agent grants with revocation events, and removes every sign-in method.
 
 **Security notices** go to the account's address for:
 - a new device (one not seen in 90 days; never on the first sign-in);
@@ -221,8 +222,12 @@ the account opens from an app's sign-in, with that sign-in's [next step](#next-s
 - deletion;
 - an admin MFA reset.
 
+`account_deleted` and `email_changed` notices omit the "Review your account" button and the "If this was not you"
+account-review links, because that address can no longer open the deleted or moved account.
+
 **Admin MFA reset** (`POST /admin/api/users/<id>/reset-mfa {reason}`) needs a fresh admin second factor and a reason.
-An admin can reset, block, delete or merge only someone of equal or lower role.
+An admin can reset, block, delete, merge (both source and survivor) or revoke a session of only someone of equal or
+lower role.
 It removes the person's factors, recovery codes and remembered browsers, and ends their sessions. The reason is
 audited and the person is told by email.
 
@@ -233,11 +238,13 @@ code and every agent consent sends the browser to `/mfa?request_id=…` (enter a
 30-second steps, one step of drift; each step is accepted once; secrets are sealed with `SEALING_KEY`), and ten
 single-use recovery codes (shown once, stored as SHA-256). Ten wrong codes within 15 minutes lock the factor, and
 attempts are counted before they are checked, so a parallel burst cannot pass the limit. A client may let a
-**trusted browser** skip that client's second factor (trust is per app) for `mfa_trusted_device_days` (1–90, default 0 = never). Trusted browsers
-are forgotten when a password or factor changes. **Step-up:** `acr_values=urn:imprim:acr:mfa` demands a second
+**trusted browser** skip that client's second factor (trust is stored per `(hash, client_id)` so one `__Host-vi_device`
+cookie is reused across apps in the realm without overwriting another app's trust) for `mfa_trusted_device_days`
+(1–90, default 0 = never). Trusted browsers are skipped whenever `max_age` is set, when `acr_values` demands MFA, or
+when `agent_consent_mfa` is `required`, and they are forgotten when a password or factor changes. **Step-up:** `acr_values=urn:imprim:acr:mfa` demands a second
 factor in this session, and a trusted browser does not count. `acr_values` lists acceptable levels in order of
 preference, so a request that also lists `urn:imprim:acr:sf` accepts a single factor and demands nothing more. `max_age` (seconds) treats an older primary sign-in as
-none, and also bounds the age of the second factor. `prompt=login` and `max_age` are enforced again when the code is
+none, and also bounds the age of the second factor (`max_age=0` forces fresh authentication like `prompt=login`). `prompt=login` and `max_age` are enforced again when the code is
 issued, however the sign-in continued. The ID token carries `acr` (`urn:imprim:acr:mfa` after a second
 factor, otherwise `urn:imprim:acr:sf`) and `amr` gains `otp` and `mfa`. Under `prompt=none`, a needed second factor
 returns `error=interaction_required`. **Agents:** `agent_consent_mfa: required` needs a second factor within 15
@@ -246,8 +253,7 @@ them to enrol or verify. Adding a factor needs a sign-in within ten minutes and,
 within ten minutes: a sign-in that skipped the second factor can never enrol its own. Removing one, or replacing the recovery
 codes, needs a second factor within ten minutes. Each change is audited and emailed to the account.
 
-**Passwords** (client method `password`). A first password is set only within ten minutes of an email link (fresh mailbox proof). New
-people choose "Email me a link to set one": an email link with `purpose: "password"` proves the mailbox and opens
+**Passwords** (client method `password`). A first password is set only within ten minutes of an email link (fresh mailbox proof). People setting or resetting a password choose "Forgot password?": an email link with `purpose: "password"` proves the mailbox and opens
 `/account/password`, and saving continues the original authorization as a password sign-in (`amr: ["pwd"]`).
 `POST /v1/auth/password {request_id, email, password, turnstile}` needs Origin, the browser binding and a pending
 request for a client that offers `password`; administrators never use it. An unknown email, an account without a

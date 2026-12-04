@@ -61,7 +61,8 @@ export async function loopbackFlow(server, resource, agentId, check) {
     const params = await Promise.race([answered, sleep(600000, null, { ref: false })]);
     listener.close();
     if (!check('the browser returns to the loopback listener', params !== null, params ? '' : 'no answer within 10 minutes')) return null;
-    if (!check('the answer carries this sign-in state', params.get('state') === state)) return null;
+    if (!check('the answer carries this sign-in state', params.getAll('state').length === 1 && params.get('state') === state)) return null;
+    if (!check('the answer names this issuer', params.getAll('iss').length === 1 && params.get('iss') === server.issuer)) return null;
     if (!check('the person approved', params.has('code'))) return null;
     const exchanged = await form(server.token_endpoint, { grant_type: 'authorization_code', code: params.get('code'), redirect_uri: redirectUri,
         code_verifier: verifier, client_id: agentId, resource });

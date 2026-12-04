@@ -122,7 +122,11 @@ async function handle(request, env, ctx) {
             if (!api && typeof body.config === 'string') { try { body.config = JSON.parse(body.config); } catch { invariant(false, 'invalid_request', 'config must be JSON.'); } }
             if (!api && body.version !== undefined) body.version = Number(body.version);
             result = await saveRealm(writeEnv, session.user_id, id, body);
-        } else if (section === 'realms' && id && action === 'admins') { requirePlatform(session); result = await saveAdmin(writeEnv, session.user_id, id, body); }
+        } else if (section === 'realms' && id && action === 'admins') {
+            requirePlatform(session);
+            result = await saveAdmin(writeEnv, session.user_id, id, body);
+            if (body.role === 'platform') ctx.waitUntil(dispatchDeliveries(env).catch(() => audit(env, 'admin_dispatch_failed', session.user_id, { pending: true })));
+        }
         if (result) return api ? json(result) : pages.resultPage(result);
     }
     invariant(false, 'not_found', 'Admin endpoint not found.', 404);

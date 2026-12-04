@@ -19,7 +19,8 @@ export async function verifyDpop(env, request, url, { accessToken } = {}) {
     try { [header, claims] = [h, c].map(p => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(from64(p)))); } catch { fail('Malformed DPoP proof.'); }
     if (header?.typ !== 'dpop+jwt' || !DPOP_ALGS.includes(header.alg) || !header.jwk || typeof header.jwk !== 'object') fail('DPoP proof needs typ dpop+jwt, a supported alg and a public jwk.');
     const jwk = header.jwk;
-    if (jwk.d || jwk.p || jwk.k || !((header.alg === 'ES256' && jwk.kty === 'EC' && jwk.crv === 'P-256') || (header.alg === 'RS256' && jwk.kty === 'RSA' && typeof jwk.n === 'string' && jwk.n.length >= 342) || (header.alg === 'EdDSA' && jwk.kty === 'OKP' && jwk.crv === 'Ed25519'))) fail('DPoP key must be public and match its alg.');
+    const hasPrivate = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'].some(param => Object.hasOwn(jwk, param));
+    if (hasPrivate || !((header.alg === 'ES256' && jwk.kty === 'EC' && jwk.crv === 'P-256') || (header.alg === 'RS256' && jwk.kty === 'RSA' && typeof jwk.n === 'string' && jwk.n.length >= 342) || (header.alg === 'EdDSA' && jwk.kty === 'OKP' && jwk.crv === 'Ed25519'))) fail('DPoP key must be public and match its alg.');
     let valid = false;
     try {
         const { kty, crv, x, y, n, e } = jwk;
@@ -34,7 +35,7 @@ export async function verifyDpop(env, request, url, { accessToken } = {}) {
     if (accessToken !== undefined && claims.ath !== b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(accessToken)))) fail('DPoP proof is for another access token.');
     const jkt = await thumbprint(jwk);
     const fresh = await env.DB.prepare('INSERT INTO dpop_proofs(jti_hash,expires_at) VALUES(?,?) ON CONFLICT(jti_hash) DO NOTHING RETURNING jti_hash')
-        .bind(await sha256(`${jkt}\n${claims.jti}`), (now + 360) * 1000).first();
+        .bind(await sha256(`${jkt}\n${claims.jti}`), (Math.min(claims.iat, now + 60) + 365) * 1000).first();
     if (!fresh) fail('DPoP proof already used.');
     return jkt;
 }
