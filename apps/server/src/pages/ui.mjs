@@ -58,9 +58,12 @@ const TONE_ICON = { danger: 'circle-alert', warning: 'triangle-alert', success: 
 export const callout = (title, body = '', { tone, role = tone === 'danger' ? 'alert' : 'note' } = {}) =>
     `<div class="fd-callout"${attrs({ 'data-tone': tone, role })}>${icon(TONE_ICON[tone] || 'info').replace('class="fd-icon"', 'class="fd-icon fd-callout-icon"')}<div class="fd-callout-content">${title ? `<p class="fd-callout-title">${e(title)}</p>` : ''}${body ? `<p class="fd-callout-body">${e(body)}</p>` : ''}</div></div>`;
 // Where a page's script reports a failure (sign-in.js, passkey.js): a danger notice, hidden until there is a message.
-export const messageBox = () => callout('', '', { tone: 'danger' })
-    .replace('<div class="fd-callout"', '<div class="fd-callout" id="message-box" tabindex="-1" hidden')
-    .replace('<div class="fd-callout-content"></div>', '<div class="fd-callout-content"><p class="fd-callout-title" id="message-title" hidden></p><p class="fd-callout-body" id="message"></p></div>');
+export const messageBox = (title = '', body = '', { tone = 'danger', role = tone === 'danger' ? 'alert' : 'status' } = {}) => {
+    const shown = Boolean(title || body);
+    return callout('', '', { tone, role })
+        .replace('<div class="fd-callout"', `<div class="fd-callout" id="message-box" tabindex="-1"${shown ? '' : ' hidden'}`)
+        .replace('<div class="fd-callout-content"></div>', `<div class="fd-callout-content"><p class="fd-callout-title" id="message-title"${title ? '' : ' hidden'}>${e(title)}</p><p class="fd-callout-body" id="message">${e(body)}</p></div>`);
+};
 // A settings row: title and description on the left, a control (already-safe markup) on the right.
 export const setting = (title, description, control = '') => `<div class="fd-setting"><div class="fd-setting-text"><h3 class="fd-setting-title">${e(title)}</h3>${description ? `<p class="fd-setting-desc">${description}</p>` : ''}</div>${control ? `<div class="fd-setting-control">${control}</div>` : ''}</div>`;
 // Key-value pairs; values are already-safe markup. fd-kv-value is a flex row, so mixed text and code go in one fd-kv-text.

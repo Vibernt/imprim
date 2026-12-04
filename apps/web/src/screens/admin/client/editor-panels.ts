@@ -32,6 +32,13 @@ export function rotationConfirmation(client: Client, pending: boolean, cancel: (
     })}`;
 }
 
+export function draftDeleteConfirmation(client: Client, pending: boolean, cancel: () => void, remove: () => void) {
+  return confirmPhrase({
+    id: 'confirm-client-draft-delete', phrase: client.id, label: 'Type the client ID', action: 'Delete draft',
+    pending, cancel, submit: () => remove(),
+  });
+}
+
 export const deliveryStatus = (delivery: Delivery) => html`
   ${facts([['Undelivered', delivery.counts.undelivered], ['Expired', delivery.counts.expired]])}
   ${delivery.events.length ? table('Back-channel events', ['Kind', 'Event', 'State', 'Last error'],

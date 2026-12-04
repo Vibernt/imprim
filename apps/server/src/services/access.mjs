@@ -1,5 +1,6 @@
 import { logoutStatements } from '../oidc/backchannel.mjs';
 import { dispatchDeliveries } from './outbox.mjs';
+import { audit } from './audit.mjs';
 import { invariant } from '../lib/errors.mjs';
 export function disableAccountableMachines(env, id, now = Date.now()) {
     return env.DB.prepare("UPDATE service_clients SET status='disabled',updated=? WHERE accountable_user_id=? AND source='workspace' AND status='active'").bind(now, id);
@@ -37,13 +38,14 @@ export function mailboxClaimStatements(env, user, now) {
     ];
 }
 
-export async function claimMailbox(env, user) {
+export async function claimMailbox(env, user, ctx = env.CTX) {
     if (user.email_verified === 1) return user;
     await env.DB.batch([
         env.DB.prepare('INSERT INTO admin_assertions(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM users WHERE id=? AND email_verified=0) THEN 1 ELSE 0 END').bind(user.id),
         ...mailboxClaimStatements(env, user, Date.now())
     ]).catch(error => { invariant(!String(error.message).includes('admin_assertions'), 'conflict', 'Account changed; sign in again.', 409); throw error; });
-    if (typeof env.LOGOUT_QUEUE?.send === 'function')
-        env.CTX?.waitUntil(dispatchDeliveries(env).catch(() => {}));
+    const queue = env.LOGOUT_QUEUE;
+    if (typeof queue?.sendBatch === 'function' || typeof queue?.send === 'function')
+        ctx?.waitUntil(dispatchDeliveries(env).catch(() => audit(env, 'event_dispatch_failed', null, { pending: true }).catch(() => {})));
     return { ...user, email_verified: 1 };
 }

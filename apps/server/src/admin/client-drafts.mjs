@@ -46,3 +46,19 @@ export function claimDraft(env, draft) {
         env.DB.prepare('INSERT INTO admin_assertions(ok) VALUES(changes()=1)')
     ];
 }
+
+export async function deleteClientDraft(env, actor, id) {
+    let result;
+    try {
+        result = await env.DB.batch([
+            env.DB.prepare('DELETE FROM client_drafts WHERE realm_id=? AND id=?').bind(realmId(env), id),
+            env.DB.prepare('INSERT INTO admin_assertions(ok) VALUES(changes()=1)'),
+            auditStatement(env, actor, 'admin_client_draft_delete', id, {})
+        ]);
+    } catch (error) {
+        if (String(error.message).includes('admin_assertions')) invariant(false, 'not_found', 'Client draft not found.', 404);
+        throw error;
+    }
+    invariant(result[0].meta.changes === 1, 'not_found', 'Client draft not found.', 404);
+    return { id, deleted: true };
+}

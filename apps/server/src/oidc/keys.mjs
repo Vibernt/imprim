@@ -106,14 +106,27 @@ async function publishedKeys(env, alg, now = Date.now()) {
 }
 // Discovery and JWKS carry no per-address limit (S2), so the document is memoised per isolate for a minute.
 // Rotation publishes an hour ahead; an emergency revocation clears this isolate's copy at once.
-const jwksMemo = new WeakMap();
-const memoFor = env => { let realms = jwksMemo.get(memoKey(env)); if (!realms) jwksMemo.set(memoKey(env), realms = new Map()); return realms; };
-export const forgetJwks = env => memoFor(env).delete(realmId(env));
+const jwksMemo = new WeakMap(), publicJwksMemo = new WeakMap();
+const memoFor = (map, env) => { let realms = map.get(memoKey(env)); if (!realms) map.set(memoKey(env), realms = new Map()); return realms; };
+export const forgetJwks = env => { memoFor(jwksMemo, env).delete(realmId(env)); memoFor(publicJwksMemo, env).delete(realmId(env)); };
 export async function cachedJwks(env, now = Date.now()) {
-    const hit = memoFor(env).get(realmId(env));
+    const hit = memoFor(jwksMemo, env).get(realmId(env));
     if (hit && hit.until > now) return hit.document;
     const document = await jwksDocument(env, now);
-    memoFor(env).set(realmId(env), { document, until: now + 60000 });
+    memoFor(jwksMemo, env).set(realmId(env), { document, until: now + 60000 });
+    return document;
+}
+// Public-only JWKS for verifying our own tokens (ownIdToken): reads public_jwk rows without unsealing private keys.
+export async function publicJwks(env, now = Date.now()) {
+    const hit = memoFor(publicJwksMemo, env).get(realmId(env));
+    if (hit && hit.until > now) return hit.document;
+    const keys = [];
+    for (const alg of ALGS) {
+        keys.push(...(await rows(env, alg)).filter(row => row.retired_at === null || row.verification_until > now)
+            .map(row => ({ ...publicJwk(alg, JSON.parse(row.public_jwk)), kid: row.kid, use: 'sig', alg })));
+    }
+    const document = { keys };
+    memoFor(publicJwksMemo, env).set(realmId(env), { document, until: now + 60000 });
     return document;
 }
 // Both rings, so an app that chooses RS256 finds its key already published.

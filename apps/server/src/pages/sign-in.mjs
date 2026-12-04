@@ -21,14 +21,14 @@ import { signInAgainHref } from './next-steps.mjs';
 import { refusalPage } from './refusal-page.mjs';
 const challengeConfigured = env => Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET);
 // One form serves email links and passwords: the button pressed chooses the action (see signInScript).
-function emailForm(env, requestId, { link, password, signup, active, providers, fieldError }) {
+function emailForm(env, requestId, { link, password, signup, active, providers, fieldError, emailError, passwordError, emailValue }) {
     const submitState = active ? { type: 'button', disabled: true } : {};
-    const passwordField = password ? field({ id: 'password', label: t(env, 'Password'), type: 'password', name: 'password', disabled: active, size: 'lg', autocomplete: 'current-password', maxlength: 1024,
+    const passwordField = password ? field({ id: 'password', label: t(env, 'Password'), type: 'password', name: 'password', disabled: active, size: 'lg', autocomplete: 'current-password', maxlength: 1024, error: passwordError,
         labelAction: `<button class="fd-link" id="set-password" type="button"${attrs({ disabled: active })}>${escapeHtml(t(env, 'Forgot password?'))}</button>` }) : '';
-    const signInButtons = `${password ? button(t(env, 'Sign in'), { ...submitState, id: 'password-sign-in', value: 'password', variant: 'primary', size: 'lg', block: true }) : ''}
-${link ? button(t(env, 'Email me a link'), { ...submitState, id: 'send-link', value: 'link', variant: password ? 'outline' : 'primary', size: 'lg', block: true, icon: 'mail' }) : ''}`;
+    const signInButtons = `${password ? button(t(env, 'Sign in'), { ...submitState, name: 'action', id: 'password-sign-in', value: 'password', variant: 'primary', size: 'lg', block: true }) : ''}
+${link ? button(t(env, 'Email me a link'), { ...submitState, name: 'action', id: 'send-link', value: 'link', variant: password ? 'outline' : 'primary', size: 'lg', block: true, icon: 'mail' }) : ''}`;
     return `<form class="fd-stack" data-gap="4" id="email-form" method="post" action="/login"><input type="hidden" name="request_id" value="${escapeHtml(requestId)}">
-${field({ id: 'email', label: t(env, 'Email'), type: 'email', name: 'email', size: 'lg', autocomplete: password ? 'username' : 'email', required: true, maxlength: 254, placeholder: t(env, 'you@example.com') })}
+${field({ id: 'email', label: t(env, 'Email'), type: 'email', name: 'email', value: emailValue || undefined, size: 'lg', autocomplete: password ? 'username' : 'email', required: true, maxlength: 254, placeholder: t(env, 'you@example.com'), error: emailError })}
 ${signup && password ? `<div data-sign-in-only${attrs({ hidden: active })}>${passwordField}</div>` : passwordField}
 ${signup ? signupFields(env, active, fieldError) : ''}${challengeConfigured(env) ? `<div class="cf-turnstile" data-size="flexible" data-sitekey="${escapeHtml(env.TURNSTILE_SITE_KEY)}" data-action="sign_in"></div>` : ''}
 ${signup ? `<div id="sign-in-actions" class="fd-stack" data-gap="4" data-sign-in-only${attrs({ hidden: active })}>${signInButtons}</div>${signupButtons(env, providers, active)}` : signInButtons}</form>`;
@@ -36,7 +36,7 @@ ${signup ? `<div id="sign-in-actions" class="fd-stack" data-gap="4" data-sign-in
 const isInviteOnly = (client, signup) => client?.signup_policy === 'invited' && !signup
     && JSON.parse(client.allowed_domains || '[]').length === 0;
 export async function signInPage(env, requestId = '', responseCookies = [], client = null,
-    { signup = false, signupView = false, notice = '', status = 200, fieldError, inviteOnly = isInviteOnly(client, signup) } = {}) {
+    { signup = false, signupView = false, notice = '', status = 200, fieldError, emailError, passwordError, emailValue, errorBanner, inviteOnly = isInviteOnly(client, signup) } = {}) {
     useLocale(env, { client });
     const branding = await brandingFor(env, client);
     const methods = client ? signInSettings(client).methods : ['email'];
@@ -44,7 +44,7 @@ export async function signInPage(env, requestId = '', responseCookies = [], clie
     const providers = signup ? methods.filter(method => Object.hasOwn(signupProviderOrigins, method)) : [];
     const email = methods.includes('email'), password = methods.includes('password');
     const providerLink = (href, label, kind) => `<a class="fd-btn" data-variant="outline" data-size="lg" data-block href="${href}"${attrs({ hidden: active })}>${providerMark(kind)}<span>${escapeHtml(label)}</span></a>`;
-    const controls = methods.filter(method => method !== 'password' || !email).map(method => ['email', 'password'].includes(method) ? emailForm(env, requestId, { link: email, password, signup, active, providers, fieldError })
+    const controls = methods.filter(method => method !== 'password' || !email).map(method => ['email', 'password'].includes(method) ? emailForm(env, requestId, { link: email, password, signup, active, providers, fieldError, emailError, passwordError, emailValue })
         : method === 'passkey' ? button(t(env, 'Sign in with a passkey'), { id: 'passkey-sign-in', type: 'button', hidden: active, 'data-request-id': requestId, variant: 'outline', size: 'lg', block: true, icon: 'key-round' })
         : ['github', 'google'].includes(method) ? providerLink(`/v1/auth/${method}/start?request_id=${encodeURIComponent(requestId)}`, t(env, 'Sign in with {provider}', { provider: method === 'github' ? 'GitHub' : 'Google' }), method)
         : env.PROVIDERS?.[method] ? providerLink(`/v1/auth/provider/${method}/start?request_id=${encodeURIComponent(requestId)}`, t(env, 'Sign in with {provider}', { provider: env.PROVIDERS[method].name || method }), env.PROVIDERS[method].type) : '').filter(Boolean);
@@ -57,7 +57,7 @@ export async function signInPage(env, requestId = '', responseCookies = [], clie
     const script = hostedScriptPath(env, anyBrowserLinks(env) ? emailLinkScriptPath : '/assets/sign-in.js');
     return page(title, heading(title, help || inviteNote, { id: 'sign-in-head', hidden: active }) +
         (signup ? signupHeading(env, active) : '') + (notice ? callout('', notice, { tone: 'info', role: 'status' }) : '') +
-        messageBox() + `<section id="request" class="fd-stack" data-gap="3" data-request-id="${escapeHtml(requestId)}"${attrs({ 'data-resume-href': notice ? signInAgainHref(requestId) + (active ? '&view=signup' : '') : undefined })}>${ordered.join('\n')}</section>` +
+        (errorBanner ? messageBox(errorBanner.title || '', errorBanner.text) : messageBox()) + `<section id="request" class="fd-stack" data-gap="3" data-request-id="${escapeHtml(requestId)}"${attrs({ 'data-resume-href': notice ? signInAgainHref(requestId) + (active ? '&view=signup' : '') : undefined })}>${ordered.join('\n')}</section>` +
         confirm + (signup ? signupFooter(env, active) : ''),
     { client, status, cookies: responseCookies, formTargets: providers.map(method => signupProviderOrigins[method]),
         script: methods.includes('passkey') ? [script, hostedScriptPath(env, '/assets/passkey.js')] : script,

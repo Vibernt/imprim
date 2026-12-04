@@ -1,4 +1,4 @@
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { icon } from '../../../lib/icon';
 import { card } from '../../page-layout';
@@ -40,17 +40,19 @@ export function specimen(brand: Branding, realmName: string) {
       ${keyed(design, html`<div data-fd-brand=${design}>
         <div class="fd-brand"><span class="fd-brand-name">${name}</span></div>
       </div>`)}
-      <div class="fd-corners"><article class="fd-card" data-size="lg" data-variant="sunken">
-        <header class="fd-screen-head">
-          <p class="fd-h1">${brand.copy?.sign_in_heading || 'Sign in to ' + name}</p>
-          ${brand.copy?.sign_in_help ? html`<p class="fd-muted">${brand.copy.sign_in_help}</p>` : ''}
+      <div class="fd-corners"><article class="fd-card im-sign-in-card" data-size="lg" data-variant="sunken">
+        <header class="fd-stack im-auth-copy" data-gap="2">
+          <p class="fd-h1 im-auth-title">${brand.copy?.sign_in_heading || 'Sign in to ' + name}</p>
+          ${brand.copy?.sign_in_help ? html`<p class="fd-muted">${brand.copy.sign_in_help}</p>` : nothing}
         </header>
-        <div class="fd-stack" data-gap="4">
-          <div class="fd-field"><label class="fd-field-label" for="branding-preview-email">Email</label>
-            <input class="fd-input" id="branding-preview-email" data-size="lg" type="email" placeholder="you@example.com"></div>
-          <button class="fd-btn" data-variant="primary" data-size="lg" data-block type="button">
-            ${icon('mail')}<span>Email me a link</span>
-          </button>
+        <div class="fd-stack" data-gap="3">
+          <div class="fd-stack" data-gap="4">
+            <div class="fd-field"><label class="fd-field-label" for="branding-preview-email">Email</label>
+              <input class="fd-input" id="branding-preview-email" data-size="lg" type="email" placeholder="you@example.com"></div>
+            <button class="fd-btn" data-variant="primary" data-size="lg" data-block type="button">
+              ${icon('mail')}<span>Email me a link</span>
+            </button>
+          </div>
         </div>
       </article></div>
     </div>
@@ -60,3 +62,15 @@ export function specimen(brand: Branding, realmName: string) {
     </div>
   `);
 }
+
+export const leaveDialog = () => html`
+  <dialog class="fd-dialog" id="branding-leave-dialog" data-size="sm" aria-labelledby="branding-leave-title">
+    <div class="fd-dialog-head">
+      <h2 class="fd-h3 fd-dialog-title" id="branding-leave-title">Discard unsaved branding?</h2>
+      <p class="fd-dialog-desc">Changes you have not saved will be lost.</p>
+    </div>
+    <div class="fd-dialog-foot">
+      <button class="fd-btn" type="button" data-variant="ghost" data-fd-dialog-close value="stay">Keep editing</button>
+      <button class="fd-btn" type="button" data-variant="danger" data-fd-dialog-close value="leave">Discard and leave</button>
+    </div>
+  </dialog>`;

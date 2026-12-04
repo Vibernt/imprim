@@ -100,9 +100,39 @@ signs the ID and logout tokens of apps that choose it. Both rotate on the same s
   [incident](#incidents).
 - **`SEALING_KEY`.** 32 random bytes as 64 hex characters, one for the whole deployment. Keep an offline copy apart
   from database backups. A missing or wrong key fails closed; nothing replaces healthy keys automatically. To rotate
-  `SEALING_KEY` without downtime, set the old key in the optional `SEALING_KEY_PREVIOUS` secret (read fallback on
-  `OperationError` during unsealing) while setting the new key in `SEALING_KEY`, reseal all stored signing keys and
-  TOTP secrets offline under the new key, then remove `SEALING_KEY_PREVIOUS`. Imprim has no automated reseal tool yet.
+  `SEALING_KEY` without downtime using `scripts/reseal-secrets.mjs`:
+  1. Back up D1, generate a new 32-byte hex key (`openssl rand -hex 32`), set the old key in the optional
+     `SEALING_KEY_PREVIOUS` secret (read fallback on `OperationError` during unsealing), and set the new key in
+     `SEALING_KEY` so newly created keys and TOTP factors seal under the new key while existing rows remain readable.
+  2. Export all sealed rows from D1 outside Git:
+
+     ```bash
+     wrangler d1 execute <database> --remote --config wrangler.local.jsonc --env production --json \
+       --command "SELECT kid, sealed_jwk FROM signing_keys; SELECT id, sealed_secret FROM mfa_factors;" \
+       > sealed-export.json
+     ```
+
+  3. Generate reviewable reseal SQL offline. Pass keys through `OLD_SEALING_KEY` / `NEW_SEALING_KEY` (or
+     `--old-key-file` / `--new-key-file`), never as command-line arguments. Pass `--skip-already-resealed` when live
+     writes may already have created rows under the new key:
+
+     ```bash
+     OLD_SEALING_KEY=<old-hex> NEW_SEALING_KEY=<new-hex> \
+       node scripts/reseal-secrets.mjs --input sealed-export.json --skip-already-resealed > reseal.sql
+     ```
+
+     The script unseals each row with its authenticated data (`oidc-signing-key:<kid>` for `signing_keys`,
+     `totp:<id>` for `mfa_factors`), reseals with a fresh random IV, verifies round-trip decryption, and guards each
+     `UPDATE` with the old ciphertext plus `admin_assertions` so a stale export aborts instead of overwriting newer
+     rows.
+  4. Review `reseal.sql`, then apply it as one D1 transaction (if a row changed after export, re-export and rerun):
+
+     ```bash
+     wrangler d1 execute <database> --remote --config wrangler.local.jsonc --env production --file reseal.sql
+     ```
+
+  5. Remove the temporary `sealed-export.json` and `reseal.sql` files, confirm JWKS, sign-in and TOTP verification
+     succeed, then delete `SEALING_KEY_PREVIOUS`.
 
 ## Retention and the scheduled handler
 

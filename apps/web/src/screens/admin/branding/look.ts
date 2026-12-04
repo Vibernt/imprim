@@ -69,7 +69,7 @@ export async function openLookPreview(look: Look, onChange: (look: Look) => void
   };
   signal.addEventListener('abort', leave, { once: true });
   page.start();
-  root.addEventListener('fd:change', changed);
   tweaks.set(patch(look));
+  root.addEventListener('fd:change', changed);
   return tweaks;
 }

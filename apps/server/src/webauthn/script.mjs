@@ -19,7 +19,18 @@ async function assertWith(extra){
  const r=c.response;
  return post('/v1/auth/passkey/verify',{...extra,id:c.id,clientDataJSON:b64(r.clientDataJSON),authenticatorData:b64(r.authenticatorData),signature:b64(r.signature),userHandle:r.userHandle&&r.userHandle.byteLength?b64(r.userHandle):undefined});
 }
-function wire(id,run){const b=document.getElementById(id);if(!b)return;if(!window.PublicKeyCredential){b.hidden=true;return;}
+function hideOrphanedDividers(parent){
+ if(!parent?.children)return;
+ const kids=[...parent.children];
+ for(let i=0;i<kids.length;i++){
+  if(kids[i].getAttribute?.('role')!=='separator')continue;
+  let before=false,after=false;
+  for(let j=i-1;j>=0&&kids[j].getAttribute?.('role')!=='separator';j--)if(!kids[j].hidden){before=true;break;}
+  for(let j=i+1;j<kids.length&&kids[j].getAttribute?.('role')!=='separator';j++)if(!kids[j].hidden){after=true;break;}
+  if(!before||!after)kids[i].hidden=true;
+ }
+}
+function wire(id,run){const b=document.getElementById(id);if(!b)return;if(!window.PublicKeyCredential){b.hidden=true;b.setAttribute?.('data-passkey-unavailable','1');hideOrphanedDividers(b.parentElement);return;}
  b.addEventListener('click',async e=>{e.preventDefault();b.disabled=true;try{await run(b);}catch(error){
   const cancelled=['NotAllowedError','AbortError'].includes(error.name);
   tell(cancelled?passkeyCancelled:error instanceof PageProblem?error.problem:passkeyFailed,{neutral:cancelled});

@@ -38,12 +38,12 @@ function requireLiveLink(row, browserBound) {
 
 export async function claimMagicLink(request, env) {
     const { body, hash, browserHash, realm, now } = await proof(request, env);
-    const browserResponse = body.browser_response, adminConsole = body.admin_console === true;
+    const browserResponse = body.browser_response, adminConsole = body.admin_console === true, next = body.next;
     if (!anyBrowserLinks(env)) {
         const row = await env.DB.prepare(`DELETE FROM magic_links WHERE ${liveLink} AND browser_hash=?
             AND (?=0 OR request_id IS NULL) RETURNING *`).bind(hash, realm, now, browserHash, Number(adminConsole)).first();
         requireLiveLink(row && await safeEqual(row.browser_hash, browserHash), true);
-        return { row, browserResponse, moved: false };
+        return { row, browserResponse, moved: false, next };
     }
 
     // Only the unique move made by the update authorizes a foreign claim or invalidates outstanding OAuth states.
@@ -67,7 +67,7 @@ export async function claimMagicLink(request, env) {
     ]);
     const row = claimed.results[0];
     requireLiveLink(row, adminConsole);
-    return { row, browserResponse, moved: updated.meta.changes === 1 };
+    return { row, browserResponse, moved: updated.meta.changes === 1, next };
 }
 
 export async function inspectMagic(request, env) {

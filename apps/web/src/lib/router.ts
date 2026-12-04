@@ -74,11 +74,15 @@ const RESTORE_MS = 2000;
 const STOP_ON = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 type Mode = 'first' | 'push' | 'pop' | 'replace' | 'retry';
 
+/** `true` lets the visitor leave the current screen; `false` keeps them on it. May be async. */
+export type LeaveGuard = () => boolean | Promise<boolean>;
+
 let viewer: Session;
 let table: { route: Route; parts: string[] }[] = [];
 let base = '';
 let outlet: Outlet;
 let format = (title: string) => title;
+let leaveGuard: LeaveGuard | null = null;
 let token = 0;
 let key = '';
 let renderedAddress = '';
@@ -120,13 +124,21 @@ export function match(path: string, wildcard = true): { route: Route; params: Pa
   return null;
 }
 
+/** Register a guard called before in-app navigation leaves the current screen. Returns an unregister callback. */
+export function onBeforeLeave(guard: LeaveGuard): () => void {
+  leaveGuard = guard;
+  return () => { if (leaveGuard === guard) leaveGuard = null; };
+}
+
 /** Go to a path of this app (`/admin/clients/example`). `replace` replaces the current history entry. */
-export function navigate(path: string, { replace = false } = {}): Promise<void> {
-  if (replace) history.replaceState({ key }, '', href(path));
+export async function navigate(path: string, { replace = false } = {}): Promise<void> {
+  const next = href(path);
+  if (next !== location.pathname + location.search && leaveGuard && !(await leaveGuard())) return;
+  if (replace) history.replaceState({ key }, '', next);
   else {
     scrolls.set(key, scrollY);
     key = newKey();
-    history.pushState({ key }, '', href(path));
+    history.pushState({ key }, '', next);
   }
   return resolve(replace ? 'replace' : 'push');
 }

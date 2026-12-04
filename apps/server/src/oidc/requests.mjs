@@ -36,7 +36,7 @@ export async function pendingRequest(env, request, id) {
     }
     invariant(bound && row.expires_at > Date.now(), 'browser_binding', 'Sign-in must finish in the browser that started it.', 403, undefined, env.SIGN_IN_EXPIRED ? 'expired' : !browser ? 'cookies' : 'other_browser');
     const client = await getClient(env, row.client_id);
-    env.SIGN_IN = { app: client.id, id: row.id, client };
+    env.SIGN_IN = { app: client.id, id: row.id, client, agent: Boolean(row.agent_client_id) };
     useLocale(env, { client, uiLocales: row.ui_locales });
     if (row.agent_client_id) await validateAgentRequest(env, row);
     else registeredUri(client, row.redirect_uri);

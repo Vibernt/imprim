@@ -18,6 +18,7 @@ import { hostedStatusSmoke } from './smoke-hosted-status.mjs';
 import { workspaceConsentSmoke } from './smoke-workspace-consent.mjs';
 import { emailLinksSmoke } from './smoke-email-links.mjs';
 import { signInSurfacesSmoke } from './smoke-sign-in-surfaces.mjs';
+import { i18nSmoke } from './smoke-i18n.mjs';
 
 import { forgetRealms } from '../../server/src/realms/realm.mjs';
 
@@ -119,6 +120,7 @@ securityActionsSmoke(open);
 heldSmoke(open);
 accountDirectorySmoke(open);
 accountWorkspacesSmoke(open);
+i18nSmoke(open);
 workspaceConsentSmoke(browser);
 hostedStatusSmoke(browser);
 providerSignupSmoke(browser);

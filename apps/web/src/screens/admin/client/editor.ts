@@ -5,7 +5,7 @@ import { href, navigate, type View } from '../../../lib/router';
 import { AdminScreen, corePage } from '../core-screen';
 import { formSection } from '../core-fields';
 import { clientPath, segment } from '../core-view';
-import { rotationConfirmation, secretPanel } from './editor-panels';
+import { draftDeleteConfirmation, rotationConfirmation, secretPanel } from './editor-panels';
 import { clientInput, initialControls, readControls, registrationInput, type Client, type ClientFields, type ClientControls, type Delivery } from './model';
 import { registrationSections } from './registration';
 import { clientSections } from './sections';
@@ -19,10 +19,11 @@ class ClientEditor extends AdminScreen<Editor> {
   protected readonly skeleton: readonly LoadingPreset[] = [{ name: 'form', options: { count: 5 } }];
   protected override inlineSaveErrors = true;
   static override properties = {
-    secret: { state: true }, rotating: { state: true }, formRevision: { state: true }, controls: { state: true },
+    secret: { state: true }, rotating: { state: true }, deletingDraft: { state: true }, formRevision: { state: true }, controls: { state: true },
   };
   declare private secret: string | undefined;
   declare private rotating: boolean;
+  declare private deletingDraft: boolean;
   declare private controls: ClientControls | undefined;
   private formRevision = 0;
 
@@ -36,6 +37,7 @@ class ClientEditor extends AdminScreen<Editor> {
       if (previous?.params.id !== this.view.params.id) {
         this.secret = undefined;
         this.rotating = false;
+        this.deletingDraft = false;
         this.controls = undefined;
       }
     }
@@ -67,6 +69,7 @@ class ClientEditor extends AdminScreen<Editor> {
         // Load the saved client before the form is rebuilt: Fire's pairs and tag editors read their value once, when
         // they start, so a form rebuilt from the old data would keep (and on the next save send) the old values.
         this.data = { ...data, ...client, draft: undefined };
+        this.deletingDraft = false;
         await this.reload();
         this.controls = undefined;
         this.formRevision++;
@@ -81,6 +84,22 @@ class ClientEditor extends AdminScreen<Editor> {
     this.rotating = open;
     const target = open ? '#confirm-client-rotation' : '#im-review-rotation';
     void this.updateComplete.then(() => this.querySelector<HTMLElement>(target)?.focus());
+  };
+
+  private reviewDeleteDraft = (open: boolean) => {
+    this.deletingDraft = open;
+    const target = open ? '#confirm-client-draft-delete' : '#im-delete-draft';
+    void this.updateComplete.then(() => this.querySelector<HTMLElement>(target)?.focus());
+  };
+
+  private deleteDraft = () => {
+    const data = this.data;
+    if (!data || 'defaults' in data || !data.draft) return;
+    void this.write<{ id: string; deleted: boolean }>(
+      clientsApi + '/' + segment(data.id) + '/delete-draft',
+      {}, 'Client draft deleted',
+      async () => { await navigate(back.path, { replace: true }); },
+    );
   };
 
   private rotate = (convert: boolean) => {
@@ -119,6 +138,13 @@ class ClientEditor extends AdminScreen<Editor> {
             this.rotating ? rotationConfirmation(data, this.pending, () => this.reviewRotation(false), this.rotate) : html`
               <div class="fd-row"><button class="fd-btn" type="button" data-variant="outline" id="im-review-rotation"
                 ?disabled=${this.pending} @click=${() => this.reviewRotation(true)}>Review secret rotation</button></div>`)}
+        </div>` : nothing}
+        ${!isNew && data.draft ? html`<div class="fd-form" data-size="full">
+          ${formSection('client-draft-delete', 'Delete draft',
+            'Removes this draft. It has never allowed sign-ins.',
+            this.deletingDraft ? draftDeleteConfirmation(data, this.pending, () => this.reviewDeleteDraft(false), this.deleteDraft) : html`
+              <div class="fd-row"><button class="fd-btn" type="button" data-variant="danger" id="im-delete-draft"
+                ?disabled=${this.pending} @click=${() => this.reviewDeleteDraft(true)}>Delete draft</button></div>`)}
         </div>` : nothing}
         ${this.saveErrorNotice()}
         <div class="fd-form-actions" data-variant=${isNew ? nothing : 'sticky'}>

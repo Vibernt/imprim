@@ -3,6 +3,41 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-04.2
+
+No migration. UI/UX polish, hosted-page edge cases, offline `SEALING_KEY` reseal CLI, Worker cleanups, and i18n polish.
+
+- **Branding & admin console polish.**
+  - Branding's live preview card now matches the real sign-in card layout (`.fd-brand` header above `.fd-corners`,
+    left-aligned stack, heading, email field, and primary button), warns before leaving with unsaved changes
+    (`beforeunload` + Fire dialog on SPA navigation), and positions inline save errors cleanly above the sticky Save
+    bar on phones.
+  - Admin **User Merge** no longer asks to type the source user's email twice: step 1 asks only for the surviving user
+    ID, keeping the typed email confirmation on the final Merge Review screen.
+  - Client drafts can now be deleted from the client editor (`POST /admin/api/clients/:id/delete-draft`, audited as
+    `admin_client_draft_delete`).
+- **Hosted sign-in, JS-off, and wide app logos.**
+  - Native JS-off `POST /login` now handles email-link, sign-up, and password submissions directly with full Origin,
+    browser-cookie, Turnstile, and rate-limit checks, re-rendering inline errors when needed.
+  - Hiding unavailable passkey buttons on browsers without WebAuthn also hides any orphaned `"or"` divider; dynamic
+    client-side validation errors match SSR `field()` and `callout()` markup.
+  - App-list 36px square tiles only use square `mark` assets (falling back to the app's dot-matrix/letter initial when
+    no `mark` is set instead of squeezing wide horizontal lockups).
+- **Offline `SEALING_KEY` rotation CLI & Worker cleanups.**
+  - Added zero-dependency [scripts/reseal-secrets.mjs](scripts/reseal-secrets.mjs) to unseal and re-encrypt D1
+    `signing_keys` and `mfa_factors` exports offline under a new `SEALING_KEY` (reading keys from env/files only, with
+    stale-row guarded SQL updates and `--skip-already-resealed`), documented in [Operations](docs/OPERATIONS.md).
+  - `ownIdToken()` now reads public JWKs via `publicJwks()` without unsealing private keys; `github-profile.mjs`
+    rejects oversized responses early; `claimMailbox` flushes back-channel outboxes immediately via `ctx.waitUntil`;
+    WebAuthn registration derives a deterministic 32-byte SHA-256 handle for imported `user.id` values over 64 bytes;
+    `/admin/login?next=` is validated and preserved across admin sign-in, email confirmation, and MFA.
+- **Localization polish & non-English browser tests.**
+  - Trimmed `/v1/i18n/<locale>.json` to the 256 SPA-used message IDs (~82% smaller JSON payloads) with an automated
+    zero-drift check (`apps/server/src/i18n/web-keys.mjs`, enforced by `npm run check`).
+  - Polished register and terminology consistency across `de`, `es`, `fr`, and `pt-BR`, and added non-English
+    Playwright smoke tests covering Account Security, Sessions, Agents, and Workspaces at 375px across all four
+    languages.
+
 ## 2026-12-04.1
 
 No additional migration beyond `2026-12-04` (`0036_code_snapshots.sql`, `0037_outbox_backoff.sql`, `0038_indexes.sql`,

@@ -44,6 +44,7 @@ and Configuration. Platform admins can also manage realms, rosters and signing k
 | POST `clients` | Create a live client (configuration below); returns `{client,client_secret}` once |
 | POST `clients/editor/drafts` | `{id,branding:{name},redirect_uris,sign_in_methods}`; reserves the ID and returns `{id}` |
 | POST `clients/:id/activate` | Complete the draft using `version:0` and a valid HTTPS `backchannel_uri`. Accepts other client settings and returns `{client,client_secret}` once |
+| POST `clients/:id/delete-draft` | Delete an inactive client draft in this realm; returns `{id,deleted:true}` and audits `admin_client_draft_delete` |
 | POST `clients/:id` | Partial update with the current `version`; the id cannot change; a stale version returns 409 |
 | POST `clients/:id/rotate-secret` | Optional `version` for conflict detection. Public clients need `make_confidential: true`. Returns `{id,client_secret}` once |
 | GET `users?q=email-or-id&before=id` | `{users,next,total}`; 50 rows a page. `total` counts all matches. Each row includes `display_name` and `last_sign_in` from the realm audit log (UTC milliseconds, or null) |
@@ -107,7 +108,8 @@ Example client body:
 ```
 
 Active clients are created as confidential clients. The console first saves a draft outside the live client table.
-A draft cannot sign in, exchange tokens or appear on the public directory. Its edit page asks for any remaining
+A draft cannot sign in, exchange tokens or appear on the public directory, and can be deleted before activation with
+`POST /admin/api/clients/:id/delete-draft`. Its edit page asks for any remaining
 configuration, including a back-channel URL. Activation validates the complete configuration, then claims the draft,
 creates the client and appends the audit event in one batch. The server generates a random secret and stores only its SHA-256 digest; neither the
 secret nor the digest appears in later reads or audit. Other settings are listed in

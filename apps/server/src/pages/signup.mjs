@@ -24,7 +24,7 @@ export function signupHeading(env, active) {
 }
 
 export function signupButtons(env, providers, active) {
-    const email = button(t(env, 'Email me a link'), { id: 'send-signup', type: active ? 'submit' : 'button', value: 'signup',
+    const email = button(t(env, 'Email me a link'), { name: 'action', id: 'send-signup', type: active ? 'submit' : 'button', value: 'signup',
         variant: 'primary', size: 'lg', block: true, icon: 'mail', hidden: !active, disabled: !active });
     if (!providers.length) return email;
     // Keep the email submitter first in the form so Enter chooses it.

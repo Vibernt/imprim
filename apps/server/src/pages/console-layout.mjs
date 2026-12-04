@@ -4,8 +4,16 @@ import { breakableText, dotLogo, dotMark, escapeHtml as e } from './ui.mjs';
 import { realmName } from '../branding/app-identity.mjs';
 import { htmlLang, localeOf, t } from '../i18n/index.mjs';
 
+export const safeAdminNext = value => typeof value === 'string' && !value.includes('//') && !/(?:^|\/)\.\.(?:\/|$|\?)/.test(value) &&
+    /^\/admin(\/[A-Za-z0-9/_.-]*)?(\?[A-Za-z0-9=&%_.-]*)?$/.test(value) ? value : '/admin';
+
+export const adminLoginHref = next => {
+    const dest = safeAdminNext(next);
+    return dest !== '/admin' ? `/admin/login?next=${encodeURIComponent(dest)}` : '/admin/login';
+};
+
 export const consoleDestination = ({ request_id, next }) =>
-    !request_id && typeof next === 'string' && /^\/admin(?:\/|\?|$)/.test(next);
+    !request_id && typeof next === 'string' && /^\/admin(?:\/|\?|$)/.test(next) && safeAdminNext(next) === next;
 
 // Which realm this console manages: its own mark, or its initial in dots, with its name and host. The page itself stays
 // in Imprim's look. A light logo would vanish on the dark page, so only a mark or the dark logo is used.

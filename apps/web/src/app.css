@@ -31,6 +31,16 @@ screen-load-error {
 .im-summary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .im-breakable { overflow-wrap: anywhere; }
 .im-connection-meta { white-space: normal; }
+.im-auth-title { font-size: var(--fd-text-h2); line-height: var(--fd-lh-h2); }
+.im-auth-copy { overflow-wrap: anywhere; }
+.im-save-error {
+  margin-block-end: var(--fd-space-2);
+  scroll-margin-block-end: calc(var(--fd-space-24) + var(--fd-space-16));
+}
+
+@media (max-width: 599px) {
+  .im-auth-title { font-size: var(--fd-text-h3); line-height: var(--fd-lh-h3); }
+}
 
 /* Fire's top-bar menu still serves the full navigation between the tab-bar and sidebar breakpoints. */
 @container fd-app (max-width: 639.98px) {

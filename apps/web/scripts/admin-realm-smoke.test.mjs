@@ -199,7 +199,17 @@ test('Branding lazy-loads Tweaks, restores the route look, uploads a logo and sh
     await panel.locator('[data-palette="forest"]').click();
     assert.equal(await page.locator('html').getAttribute('data-palette'), 'forest');
     await panel.getByRole('button', { name: 'Close tweaks' }).click();
+    await page.locator('.fd-form-actions-text').getByText('Unsaved changes', { exact: true }).waitFor();
     await nav.getByRole('link', { name: 'Configuration' }).click();
+    const leaveDialog = page.getByRole('dialog', { name: 'Discard unsaved branding?' });
+    await leaveDialog.waitFor();
+    await leaveDialog.getByRole('button', { name: 'Keep editing', exact: true }).click();
+    await leaveDialog.waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).pathname, '/admin/branding');
+    assert.equal(await page.locator('html').getAttribute('data-palette'), 'forest');
+    await nav.getByRole('link', { name: 'Configuration' }).click();
+    await leaveDialog.waitFor();
+    await leaveDialog.getByRole('button', { name: 'Discard and leave', exact: true }).click();
     await page.getByRole('heading', { name: 'Configuration', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('data-palette'), 'glacier');
     await nav.getByRole('link', { name: 'Branding' }).click();
@@ -213,6 +223,7 @@ test('Branding lazy-loads Tweaks, restores the route look, uploads a logo and sh
     await fits('Branding');
     const preview = page.locator('section.fd-card').filter({ has: page.getByRole('heading', { name: 'Sign-in preview' }) });
     assert.ok((await preview.boundingBox()).x > (await page.getByRole('heading', { name: 'Look', exact: true }).boundingBox()).x);
+    assert.equal(await preview.locator('.fd-corners .fd-card.im-sign-in-card header.fd-stack.im-auth-copy').count(), 1);
     assert.equal(await preview.locator('.fd-btn[data-variant="primary"]').isDisabled(), false);
     assert.equal(await preview.locator('.fd-screen').getAttribute('inert'), '');
     const saveBar = page.locator('.fd-form-actions[data-variant="sticky"]');
@@ -228,6 +239,7 @@ test('Branding lazy-loads Tweaks, restores the route look, uploads a logo and sh
     await page.getByLabel('Name', { exact: true }).fill('Temporary name');
     await page.getByRole('tab', { name: 'Words', exact: true }).click();
     await saveBar.getByRole('button', { name: 'Discard changes' }).click();
+    assert.equal(await page.locator('.fd-form-actions-text').count(), 0, 'Discard clears dirty state');
     await dismissToasts(page);
     await page.getByRole('tab', { name: 'Name and links', exact: true }).click();
     assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), '');
@@ -274,6 +286,24 @@ test('Branding lazy-loads Tweaks, restores the route look, uploads a logo and sh
     await logosTab.click();
     await fullLogoField(page).locator('.fd-dropzone-preview .fd-tile').waitFor();
     assert.equal(await fullLogoField(page).locator('.fd-dropzone-preview img').count(), 0);
+});
+
+test('Branding keeps inline save errors clear of the sticky save bar on a 375px phone', async t => {
+    const { page, go, fits, server } = await open(t, 375, 'light', { expectedConflict: /\/admin\/api\/branding$/ });
+    await go('/admin/branding');
+    await page.getByRole('tab', { name: 'Name and links', exact: true }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Phone Studio');
+    server.env.DB.db.exec("UPDATE realms SET version=version+1 WHERE id='default'");
+    const saveBar = page.locator('.fd-form-actions[data-variant="sticky"]');
+    await saveBar.getByRole('button', { name: 'Save branding', exact: true }).click();
+    const error = page.locator('.im-save-error .fd-callout[data-tone="danger"]');
+    await error.getByText('Branding changed; reload before editing.', { exact: true }).waitFor();
+    assert.equal(await page.locator('.fd-toaster .fd-toast[data-tone="danger"]').count(), 0);
+    await fits('Branding save error');
+    const errorBox = await error.boundingBox();
+    const barBox = await saveBar.boundingBox();
+    assert.ok(errorBox && barBox && errorBox.y + errorBox.height <= barBox.y,
+        `error notice (${JSON.stringify(errorBox)}) sits above sticky save bar (${JSON.stringify(barBox)})`);
 });
 
 test('platform screens rotate and revoke signing keys and create, update and administer a realm', async t => {

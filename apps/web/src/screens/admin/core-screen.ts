@@ -79,14 +79,16 @@ export abstract class AdminScreen<T> extends FireLight {
 
   protected mutationError = (error: unknown) => {
     if (redirecting(error)) return;
-    if (this.isConnected && this.inlineSaveErrors) this.saveError = describe(error);
-    else toast({ title: 'Change could not be saved', description: describe(error), tone: 'danger' });
+    if (this.isConnected && this.inlineSaveErrors) {
+      this.saveError = describe(error);
+      void this.updateComplete.then(() => this.querySelector<HTMLElement>('.im-save-error')?.scrollIntoView({ block: 'center' }));
+    } else toast({ title: 'Change could not be saved', description: describe(error), tone: 'danger' });
   };
 
   protected saveErrorNotice() {
     return this.saveError ? html`
-      <div class="fd-callout" data-tone="danger" role="alert"><i class="fd-callout-icon" data-icon="circle-alert" aria-hidden="true"></i><div class="fd-callout-content">
-        <p class="fd-callout-title">Change could not be saved</p><p class="fd-callout-body">${this.saveError}</p></div></div>` : nothing;
+      <div class="im-save-error"><div class="fd-callout" data-tone="danger" role="alert"><i class="fd-callout-icon" data-icon="circle-alert" aria-hidden="true"></i><div class="fd-callout-content">
+        <p class="fd-callout-title">Change could not be saved</p><p class="fd-callout-body">${this.saveError}</p></div></div></div>` : nothing;
   }
 
   protected content(render: (data: T) => TemplateResult) {

@@ -1,5 +1,6 @@
 import { brandingFor } from '../branding/tokens.mjs';
 import { t, tHtml } from '../i18n/index.mjs';
+import { adminLoginHref } from './console-layout.mjs';
 import { appSignIn, appList, listedApps, yourApps } from './app-list.mjs';
 import { page, withBrand } from './layout.mjs';
 import { signInAgainHref } from './next-steps.mjs';
@@ -34,7 +35,7 @@ export async function browserProblem(env, error, path, retryHref) {
     const reason = refusalReason(env, error, path);
     if (reason === 'service') return { reason, ...personMessage(env, reason), href: retryHref };
     const { copy, appEntry } = await refusalDetails(env, reason, error);
-    const href = env.CONSOLE_SIGN_IN ? '/admin/login' : ['other_browser', 'expired', 'workspace'].includes(reason)
+    const href = env.CONSOLE_SIGN_IN ? adminLoginHref(env.CONSOLE_NEXT) : ['other_browser', 'expired', 'workspace'].includes(reason)
         ? (appEntry ?? (env.SIGN_IN?.app && await appSignIn(env, env.SIGN_IN.app)))?.href || '/login'
         : retryHref;
     return { reason, ...copy, href };
@@ -61,4 +62,4 @@ export async function refusalPage(env, error, path, { session, personalApps, ret
         { status: error.status, cookies, client: env.SIGN_IN?.app ? { id: env.SIGN_IN.app } : null });
 }
 
-export const retryFor = env => env.CONSOLE_SIGN_IN ? '/admin/login' : env.SIGN_IN?.id ? signInAgainHref(env.SIGN_IN.id) : '/login';
+export const retryFor = env => env.CONSOLE_SIGN_IN ? adminLoginHref(env.CONSOLE_NEXT) : env.SIGN_IN?.id ? signInAgainHref(env.SIGN_IN.id) : '/login';

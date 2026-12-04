@@ -7,6 +7,7 @@ export const eventLabels: Record<string, string> = {
   admin_branding_update: 'Branding saved',
   admin_client_create: 'Client registered',
   admin_client_draft_create: 'Client draft created',
+  admin_client_draft_delete: 'Client draft deleted',
   admin_client_activate: 'Client activated',
   admin_client_update: 'Client saved',
   admin_client_secret_rotate: 'Client secret rotated',

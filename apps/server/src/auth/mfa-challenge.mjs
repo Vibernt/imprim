@@ -15,7 +15,7 @@ import { personMessage } from '../pages/person-messages.mjs';
 import { notify } from '../services/notify.mjs';
 import { t, useConsoleLocale } from '../i18n/index.mjs';
 // Where a finished second factor may send the person when there is no authorization request.
-export const safeNext = value => typeof value === 'string' && (
+export const safeNext = value => typeof value === 'string' && !value.includes('//') && !/(?:^|\/)\.\.(?:\/|$|\?)/.test(value) && (
     /^\/(admin|account)(\/[A-Za-z0-9/_.-]*)?(\?[A-Za-z0-9=&%_.-]*)?$/.test(value) ||
     /^\/machine-client\?request_id=[0-9a-f]{32}$/.test(value)) ? value : '/account';
 // The page wears the app's brand (client) when the step is part of an app's sign-in.

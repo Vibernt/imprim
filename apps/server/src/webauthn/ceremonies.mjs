@@ -50,6 +50,12 @@ async function claimChallenge(env, request, purpose, clientDataJSON, userId = nu
     return { challenge, row };
 }
 const amrFor = backupEligible => [backupEligible ? 'swk' : 'hwk', 'user'];
+// WebAuthn caps publicKey.user.id at 64 bytes; imported user IDs longer than 64 UTF-8 bytes use their 32-byte SHA-256 digest.
+async function userHandleFor(userId) {
+    const bytes = new TextEncoder().encode(userId);
+    if (bytes.byteLength <= 64) return b64url(bytes);
+    return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+}
 export const credentials = (env, userId) => env.DB.prepare('SELECT id,name,created,last_used,backup_eligible FROM webauthn_credentials WHERE user_id=? AND realm_id=? ORDER BY created').bind(userId, realmId(env)).all().then(r => r.results);
 // Registration: from a signed-in session, with the same freshness as adding any second factor.
 export async function registrationOptions(request, env) {
@@ -69,7 +75,7 @@ export async function beginPasskey(request, env, session) {
     await requirePasskeyFreshness(env, session);
     const challenge = await newChallenge(env, request, 'register', { userId: session.user_id }), party = rp(env);
     return { publicKey: { challenge, rp: { id: party.id, name: party.name },
-        user: { id: b64url(new TextEncoder().encode(session.user_id)), name: session.email, displayName: session.display_name || session.email },
+        user: { id: await userHandleFor(session.user_id), name: session.email, displayName: session.display_name || session.email },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -8 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, attestation: 'none', timeout: CHALLENGE_MS,
         excludeCredentials: (await credentials(env, session.user_id)).map(c => ({ type: 'public-key', id: c.id })) } };
@@ -140,7 +146,7 @@ async function useCredential(env, body, userId = null) {
     invariant(typeof body.id === 'string' && /^[A-Za-z0-9_-]{16,1400}$/.test(body.id), 'invalid_grant', 'Unknown passkey.', 400);
     const credential = await env.DB.prepare('SELECT * FROM webauthn_credentials WHERE id=? AND realm_id=?').bind(body.id, realmId(env)).first();
     invariant(credential && (!userId || credential.user_id === userId), 'invalid_grant', 'This passkey is not registered for this account.', 400);
-    if (body.userHandle) invariant(body.userHandle === b64url(new TextEncoder().encode(credential.user_id)), 'invalid_grant', 'Passkey user mismatch.', 400);
+    if (body.userHandle) invariant(body.userHandle === await userHandleFor(credential.user_id), 'invalid_grant', 'Passkey user mismatch.', 400);
     return credential;
 }
 async function updateCredentialUse(env, credential, counter) {

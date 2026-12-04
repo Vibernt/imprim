@@ -17,6 +17,7 @@ import { realmFor, realmEnv } from './realms/realm.mjs';
 import { describeDevice } from './lib/device.mjs';
 import { limitAddress } from './auth/rate-limit.mjs';
 import { requestMagic, verifyMagic } from './auth/magic.mjs';
+import { loginPost } from './auth/login-post.mjs';
 import { inspectMagic } from './auth/magic-link.mjs';
 import { passwordSignIn } from './auth/password.mjs';
 import { passwordPage } from './account/password.mjs';
@@ -145,9 +146,7 @@ async function route(request, env, ctx, url) {
         case 'GET /v1/auth/google/start': return googleStart(request, env);
         case 'GET /login/google/callback': return googleCallback(request, env);
         case 'GET /login': return loginPage(request, env, url);
-        case 'POST /login':
-            if (acceptsHtml(request)) throw new AppError(400, 'invalid_request', 'Sign-in failed.');
-            throw new AppError(404, 'not_found', 'Endpoint not found.');
+        case 'POST /login': return loginPost(request, env, ctx);
         case 'GET /check-email': return url.searchParams.has('request_id')
             ? checkEmailPage(request, env, url.searchParams.get('request_id')) : consoleCheckEmail(request, env);
         case 'GET /signup-pending': return pendingSignupPage(request, env, url.searchParams.get('request_id'));
@@ -173,7 +172,7 @@ const unlimited = new Set(['GET /.well-known/openid-configuration', 'GET /.well-
     'POST /introspect', 'POST /revoke', 'GET /v1/grants', 'POST /v1/grants/revoke', 'GET /v1/users']);
 export function limiterFor(method, path) {
     if (unlimited.has(`${method} ${path}`) || workspaceApiPath(method, path)) return null;
-    return (method === 'POST' && path === '/admin/login') || path.startsWith('/v1/auth/') || path.startsWith('/login/provider/') || ['/auth/github/callback', '/login/google/callback'].includes(path) ? 'AUTH_LIMITER' : 'API_LIMITER';
+    return (method === 'POST' && (path === '/admin/login' || path === '/login')) || path.startsWith('/v1/auth/') || path.startsWith('/login/provider/') || ['/auth/github/callback', '/login/google/callback'].includes(path) ? 'AUTH_LIMITER' : 'API_LIMITER';
 }
 const API_NAMESPACE = /^\/(?:v1(?:\/|$)|admin\/api(?:\/|$))/;
 function applySecurityHeaders(response) {

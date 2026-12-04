@@ -274,7 +274,9 @@ function usersAndAudit(open) {
         await chooseUser(source.email, 'Unblock user');
         await toast(page, 'User unblocked');
 
-        await confirmUser('Merge into another user', 'surviving_id');
+        await chooseUser(source.email, 'Merge into another user');
+        await page.waitForFunction(() => document.activeElement?.id === 'surviving_id');
+        assert.equal(await page.getByLabel('Type the user’s email').count(), 0);
         await page.getByLabel('Surviving user ID').fill(survivor.id);
         await button(page, 'Review merge').click();
         await heading(page, 'Merge ' + source.email + '?').waitFor();

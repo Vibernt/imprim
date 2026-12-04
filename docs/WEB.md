@@ -10,9 +10,10 @@ Status: built. This page is the specification for Fire 0.17.3 and the Lit accoun
   confirm, the second-factor challenge, workspace join, device-code entry and result, agent consent, workspace machine approval and result, logout confirm and result, the
   signed-out account page, every OIDC endpoint and every email. These handle credentials, carry a per-page
   `form-action`, take the brand per request and run mid-protocol. Consent, second-factor, workspace-join,
-  machine-approval and logout forms post natively without JavaScript; `/login` uses small external scripts
-  (`/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/passkey.js`) for email-link, password and passkey
-  submission.
+  machine-approval, logout, and `/login` email-link, sign-up and password forms post natively without JavaScript
+  (`POST /login` reuses the same Origin, browser-binding, Turnstile and rate-limit checks); small external scripts
+  (`/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/passkey.js`) progressively enhance email-link and
+  password submission in place and drive WebAuthn passkeys.
 - **Built with Lit and Vite:** the account area (`/account/*`) and the admin console (`/admin/*`). They form one
   single-page app with two areas, talking to JSON APIs.
 
@@ -69,9 +70,11 @@ tokens for the console, mobile verification widget and legal footer.
   `admin_ready` false) sees no admin pages either, only "Open admin console", a full page load that the server turns
   into the sign-in, second-factor or enrolment step it needs.
 - **Language.** The account area is translated; admin is English. The app's own strings are English message ids
-  through `t()` and `tPlural()`, the same ids and catalogues as the server. The Worker serves the person's catalogue at
-  `GET /v1/i18n/<locale>.json` (cached by catalogue hash), and `scripts/i18n.mjs` also scans `apps/web/src` for ids,
-  so a missing translation fails `npm run check`.
+  through `t()` and `tPlural()`, the same ids and catalogues as the server. The Worker serves only the SPA's own keys
+  at `GET /v1/i18n/<locale>.json` (filtered by `apps/server/src/i18n/web-keys.mjs` and cached by catalogue hash),
+  keeping server-only and email-only strings off the wire. `scripts/i18n.mjs` scans `apps/web/src` for ids and verifies
+  both the catalogues and `web-keys.mjs` (regenerate with `node scripts/i18n.mjs sync-web-keys`), so any missing or
+  drifted translation fails `npm run check`.
 - **Branding page** keeps Fire's Tweaks panel with every palette, type set and dial, loaded with that route only. The
   stored look maps to and from Fire's theme record with `expandTheme`.
 
@@ -84,12 +87,13 @@ tokens for the console, mobile verification widget and legal footer.
   Security and More, which contains Profile, Sessions and Sign out. See [the account API](PROTOCOL.md#account-workspaces).
 - Account: `/v1/account/*` JSON for every account screen (profile and email change, sessions and apps, agents and
   their labels and revocation, security: factors, passkeys, recovery codes, password set and change, deletion). Admin:
-  `/admin/api/*` extended to cover every console screen. Each handler reuses the service functions the HTML pages
+  `/admin/api/*` extended to cover every console screen, including client draft creation, activation and deletion
+  (`POST /admin/api/clients/:id/delete-draft`). Each handler reuses the service functions the HTML pages
   call today; no rule moves into the client.
 - `GET /v1/account/agents` includes nullable `label`, `approved_device` and `approved_location` for each grant.
   The device and location describe the browser used to approve. `POST /v1/account/agents/label` takes JSON
-  `{ grant_id, label }` to name a connection privately. An empty name clears it. Expired and revoked connections
-  can also be named. The same session, Origin and CSRF checks apply.
+  `{ grant_id, label }` to name a connection privately. An empty name clears it. The UI edits active connections only;
+  the API accepts expired and revoked connections too. The same session, Origin and CSRF checks apply.
 - `GET /v1/account/agents` also returns `machine_clients` for the accountable person. Session-protected POSTs to
   `/v1/account/machine-clients/renew` and `/v1/account/machine-clients/disable` take `{ client_id }`.
 - Session cookie as today. Every `POST`, `PUT`, `PATCH` and `DELETE` needs the CSRF header `x-csrf-token` equal to the

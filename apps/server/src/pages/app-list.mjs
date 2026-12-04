@@ -16,7 +16,7 @@ async function entry(env, client) {
     const name = await appName(env, { id: client.id, branding: brand });
     return { id: client.id, name, initial: appInitial(env, name),
         summary: brandCopy(env, { ...brand, locale: brand.locale || env.REALM.branding?.locale, copy: { summary: brand.summary } }, 'summary'),
-        mark: brand.mark || brand.logo_light || brand.logo_dark || (name === realmName(env) ? env.REALM.branding?.mark : null), href: client.initiate_login_uri };
+        mark: brand.mark || (name === realmName(env) ? env.REALM.branding?.mark : null), href: client.initiate_login_uri };
 }
 export async function yourApps(env, userId) {
     const { results } = await env.DB.prepare(`SELECT ${fields},a.last_signed_in FROM clients c

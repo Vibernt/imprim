@@ -6,7 +6,8 @@ import { listRealms, saveRealm, saveAdmin } from './realms.mjs';
 import { saveService, deleteService } from './services.mjs';
 import { realmBranding, saveRealmBranding, uploadAsset, preview } from './branding.mjs';
 import { activateClientDraft, saveClient, rotateSecret } from './clients.mjs';
-import { createClientDraft } from './client-drafts.mjs';
+import { createClientDraft, deleteClientDraft } from './client-drafts.mjs';
+import { adminLoginHref, safeAdminNext } from '../pages/console-layout.mjs';
 import { revokeSession } from './sessions.mjs';
 import { changeUser, resetMfa } from './users.mjs';
 import { rotateNow, keyList, revokeKeyNow } from '../oidc/keys.mjs';
@@ -41,13 +42,13 @@ export async function admin(request, env, ctx) {
 async function handle(request, env, ctx) {
     const url = new URL(request.url), api = url.pathname === '/admin/api' || url.pathname.startsWith('/admin/api/');
     if (!api && webRequest(request, url.pathname)) return serveWeb(request, env, url);
-    if (request.method === 'GET' && !api && !await getSession(request, env)) return redirect(env.ISSUER + '/admin/login');
+    if (request.method === 'GET' && !api && !await getSession(request, env)) return redirect(env.ISSUER + adminLoginHref(url.pathname + url.search));
     let session;
     try { session = await adminSession(request, env, api); }
     catch (error) {
         // The console sends an admin without a fresh second factor to enrol or verify, then back.
         if (request.method === 'GET' && !api && ['mfa_enrolment_required', 'mfa_required'].includes(error.code))
-            return redirect(`${env.ISSUER}${error.code === 'mfa_required' ? '/mfa' : '/account/mfa'}?next=${encodeURIComponent(url.pathname)}`);
+            return redirect(`${env.ISSUER}${error.code === 'mfa_required' ? '/mfa' : '/account/mfa'}?next=${encodeURIComponent(safeAdminNext(url.pathname + url.search))}`);
         throw error;
     }
     const [section = api ? undefined : 'clients', id, action] = adminParts(url.pathname, api);
@@ -92,6 +93,8 @@ async function handle(request, env, ctx) {
             result = await createClientDraft(writeEnv, session.user_id, body);
         } else if (api && section === 'clients' && id && action === 'activate') {
             result = await activateClientDraft(writeEnv, session.user_id, id, body);
+        } else if (api && section === 'clients' && id && action === 'delete-draft') {
+            result = await deleteClientDraft(writeEnv, session.user_id, id);
         } else if (section === 'clients' && !action) {
             result = await saveClient(writeEnv, session.user_id, id, api ? body : clientFromForm(body));
             ctx.waitUntil(dispatchDeliveries(env).catch(() => audit(env, 'admin_dispatch_failed', session.user_id, { pending: true })));

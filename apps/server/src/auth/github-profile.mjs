@@ -9,6 +9,11 @@ async function jsonFetch(url, init) {
         if (response.body) await response.body.cancel();
         invariant(false, 'github_unavailable', 'GitHub request failed.', 502);
     }
+    const declared = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_BYTES) {
+        await response.body.cancel();
+        invariant(false, 'github_unavailable', 'GitHub request failed.', 502);
+    }
     const reader = response.body.getReader(), chunks = [];
     let size = 0;
     try {

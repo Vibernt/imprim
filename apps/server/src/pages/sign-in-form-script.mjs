@@ -26,7 +26,17 @@ function showSignup(active){
    control.disabled=!active;
   }
  }
- for(const node of emailForm.parentElement.children)if(node!==emailForm)node.hidden=active;
+ for(const node of emailForm.parentElement.children)if(node!==emailForm)node.hidden=active||Boolean(node.hasAttribute?.('data-passkey-unavailable'));
+ if(!active&&emailForm.parentElement?.children){
+  const kids=[...emailForm.parentElement.children];
+  for(let i=0;i<kids.length;i++){
+   if(kids[i].getAttribute?.('role')!=='separator')continue;
+   let before=false,after=false;
+   for(let j=i-1;j>=0&&kids[j].getAttribute?.('role')!=='separator';j--)if(!kids[j].hidden){before=true;break;}
+   for(let j=i+1;j<kids.length&&kids[j].getAttribute?.('role')!=='separator';j++)if(!kids[j].hidden){after=true;break;}
+   if(!before||!after)kids[i].hidden=true;
+  }
+ }
  document.getElementById('sign-in-head').hidden=active;
  document.getElementById('signup-head').hidden=!active;
  const password=document.getElementById('password');

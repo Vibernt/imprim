@@ -1,6 +1,6 @@
 import { AppError } from '../lib/errors.mjs';
 import { acceptsHtml, json, readBody, tokenShape } from '../lib/http.mjs';
-import { consoleDestination } from './console-layout.mjs';
+import { consoleDestination, safeAdminNext } from './console-layout.mjs';
 import { consoleError, consoleLogin } from './console-sign-in.mjs';
 import { browserProblem, retryFor, servicePage } from './refusal-page.mjs';
 import { personMessage, refusalReason } from './person-messages.mjs';
@@ -32,6 +32,16 @@ export async function lookUpSignIn(env, request, url, form) {
         if (values && ['/mfa', '/account/mfa'].includes(url.pathname) && consoleDestination(values)) {
             env.CONSOLE_SIGN_IN = true;
             useConsoleLocale(env);
+        }
+        if (url.pathname === '/admin/login') {
+            const next = request.method === 'GET' ? url.searchParams.get('next') : values?.next;
+            if (typeof next === 'string' && next) env.CONSOLE_NEXT = safeAdminNext(next);
+        }
+        if (url.pathname === '/login' && values && !env.LOGIN_FORM) {
+            env.LOGIN_FORM = {
+                signup: values.action === 'signup',
+                email: typeof values.email === 'string' && values.email.length <= 254 ? values.email : ''
+            };
         }
         const id = request.method === 'GET' ? url.searchParams.get('request_id') : values?.request_id;
         if (typeof id === 'string' && id) await pendingRequest(env, request, id);
@@ -99,6 +109,24 @@ export async function respondToRefusal(request, env, url, error, form) {
         if (status < 500) retryHref = env.RETRY?.href || retryFor(env);
         if (path === '/account/password' && reason.startsWith('password_') && reason !== 'password_proof')
             retryHref = env.SIGN_IN?.id ? `/account/password?request_id=${encodeURIComponent(env.SIGN_IN.id)}` : '/account/password';
+        const inlineLoginReasons = new Set(['email', 'password_missing', 'password_wrong', 'workspace_name', 'human_required', 'human_failed', 'limited', 'limited_15']);
+        if (!response && html && path === '/login' && status < 500 && inlineLoginReasons.has(reason) && env.SIGN_IN?.client && env.SIGN_IN?.id) {
+            const liveSignup = await liveSignupEnabled(env, env.SIGN_IN.client);
+            const signup = !env.SIGN_IN.agent && liveSignup;
+            const signupView = signup && Boolean(env.LOGIN_FORM?.signup || reason === 'workspace_name');
+            const copy = personMessage(env, reason);
+            const emailError = reason === 'email' ? copy.text : undefined;
+            const passwordError = reason === 'password_missing' || reason === 'password_wrong' ? copy.text : undefined;
+            const fieldError = reason === 'workspace_name' ? copy.text : undefined;
+            const errorBanner = emailError || passwordError || fieldError ? null : {
+                title: ['limited', 'limited_15'].includes(reason) ? '' : copy.title,
+                text: copy.text
+            };
+            response = await signInPage(env, env.SIGN_IN.id, [], env.SIGN_IN.client, {
+                signup, signupView, status, fieldError, emailError, passwordError,
+                emailValue: env.LOGIN_FORM?.email, errorBanner
+            });
+        }
         if (!response && html && reason === 'workspace_name' && env.SIGN_IN?.client && env.SIGN_IN?.id && path.endsWith('/signup')) {
             response = await signInPage(env, env.SIGN_IN.id, [], env.SIGN_IN.client,
                 { signup: true, signupView: true, fieldError: personMessage(env, reason).text, status });
@@ -106,8 +134,8 @@ export async function respondToRefusal(request, env, url, error, form) {
         if (!response && html && consoleSurface && env.REALM) {
             const copy = personMessage(env, reason === 'link_dead' ? 'console_link_dead' : reason === 'provider_cancelled' ? 'denied' : reason);
             response = path === '/admin/login' && status < 500
-                ? consoleLogin(request, env, { message: copy, reason, status })
-                : consoleError(env, copy, status);
+                ? consoleLogin(request, env, { message: copy, reason, status, next: env.CONSOLE_NEXT })
+                : consoleError(env, copy, status, env.CONSOLE_NEXT);
         }
         if (!response && signedOut) response = await signedOutPage(env, { forRequest: requestStep });
         if (!response && html) {

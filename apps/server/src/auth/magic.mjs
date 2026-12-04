@@ -21,15 +21,22 @@ import { checkEmailCookie } from './check-email-state.mjs';
 import { canSignInForWorkspaceJoin } from '../workspaces/join-policy.mjs';
 import { reportSignInRefusal, signInRefusal } from './sign-in-refusals.mjs';
 import { platformAddressPage } from '../pages/sign-in-refusal.mjs';
+import { safeAdminNext } from '../pages/console-layout.mjs';
 
-export async function requestMagic(request, env, ctx, { consoleForm = false } = {}) {
+export async function requestMagic(request, env, ctx, { consoleForm = false, loginForm = false, input: preRead = null } = {}) {
     assertOrigin(request, env);
-    const input = await readBody(request, consoleForm ? 'form' : 'json');
-    const body = consoleForm ? { email: input.email, turnstile: input['cf-turnstile-response'] } : input;
+    const input = preRead ?? await readBody(request, consoleForm || loginForm ? 'form' : 'json');
+    const body = consoleForm
+        ? { email: input.email, turnstile: input['cf-turnstile-response'], next: input.next }
+        : loginForm
+        ? { email: input.email, request_id: input.request_id, purpose: input.purpose, workspace_name: input.workspace_name, turnstile: input['cf-turnstile-response'], browser_page: true }
+        : input;
+    if (consoleForm && typeof body.next === 'string' && body.next) env.CONSOLE_NEXT = safeAdminNext(body.next);
     const email = normalizeEmail(body.email);
     env.SIGN_IN_ATTEMPT.email = email;
     const browser = cookies(request)[BROWSER_COOKIE];
     invariant(tokenShape(browser), 'browser_binding', 'Open the sign-in page first.', 403, undefined, 'cookies');
+    if (loginForm) invariant(typeof body.request_id === 'string' && body.request_id, 'invalid_request', 'Authorization request required.', 400, undefined, 'expired');
     const pending = body.request_id ? await pendingRequest(env, request, body.request_id) : null;
     // 'password' links prove the mailbox before setting or resetting a password, for apps that offer passwords.
     const purpose = body.purpose === 'signup' || body.purpose === 'password' ? body.purpose : 'sign_in';
@@ -43,17 +50,22 @@ export async function requestMagic(request, env, ctx, { consoleForm = false } = 
         await audit(env, 'turnstile_degraded', null, { action: purpose === 'signup' ? 'signup' : 'sign_in' });
         invariant(await limitDegradedAddress(env, request), 'rate_limit', 'Too many requests.', 429);
     }
+    const adminNext = !pending ? safeAdminNext(body.next) : null;
     // Return before admission and delivery so eligible/ineligible addresses have the same public response path.
-    ctx.waitUntil(deliverMagic(env, request, email, browser, pending, challenge.mode, purpose, name).catch(async () => {
+    ctx.waitUntil(deliverMagic(env, request, email, browser, pending, challenge.mode, purpose, name, adminNext).catch(async () => {
         console.error(JSON.stringify({ type: 'magic_delivery_failed', code: 'delivery_failed' }));
         await reportSignInRefusal(env, 'link_skipped');
         await audit(env, 'magic_delivery_failed', null, { code: 'delivery_failed' });
     }));
-    if (consoleForm) return redirect('/admin/check-email', [checkEmailCookie('', body.email)]);
+    if (consoleForm) {
+        const dest = adminNext !== '/admin' ? `/admin/check-email?next=${encodeURIComponent(adminNext)}` : '/admin/check-email';
+        return redirect(dest, [checkEmailCookie('', body.email)]);
+    }
+    if (loginForm) return redirect(`/check-email?request_id=${encodeURIComponent(pending.row.id)}`, [checkEmailCookie(pending.row.id, body.email, purpose)]);
     return json({ accepted: true }, purpose === 'signup' ? 202 : 200, body.browser_page === true
         ? { 'set-cookie': checkEmailCookie(pending?.row.id || '', body.email, purpose) } : {});
 }
-async function deliverMagic(env, request, email, browser, pending, challengeMode, purpose, name) {
+async function deliverMagic(env, request, email, browser, pending, challengeMode, purpose, name, next = null) {
     if (!await limitEmail(env, email, request, challengeMode === 'degraded')) return reportSignInRefusal(env, 'rate_limited');
     env.SIGN_IN_ATTEMPT.audit = challengeMode !== 'degraded';
     if (!pending && !await isAdmin(env, email)) return reportSignInRefusal(env, 'link_skipped');
@@ -69,11 +81,11 @@ async function deliverMagic(env, request, email, browser, pending, challengeMode
         if (purpose !== 'signup' || challengeMode === 'degraded') return reportSignInRefusal(env, 'not_invited');
     }
     await deliverMagicLink(env, pending, await sha256(browser), {
-        email, purpose, workspace_name: purpose === 'signup' ? name : null
+        email, purpose, workspace_name: purpose === 'signup' ? name : null, next
     });
 }
 export async function verifyMagic(request, env, ctx) {
-    const { row, browserResponse, moved } = await claimMagicLink(request, env);
+    const { row, browserResponse, moved, next } = await claimMagicLink(request, env);
     const pending = row.request_id ? await pendingRequest(env, request, row.request_id) : null;
     if (pending) requireMethod(pending.client, row.purpose === 'password' ? 'password' : 'email');
     env.SIGN_IN_ATTEMPT.email = row.email;
@@ -98,7 +110,7 @@ export async function verifyMagic(request, env, ctx) {
             user = await completeOpenSignup(env, pending, row);
         }
     } else {
-        user = await verifiedUser(env, pending, row, existing);
+        user = await verifiedUser(env, ctx, pending, row, existing);
     }
     const previous = await readSessionCookie(request, env);
     const signed = await issueSession(env, user, 'email', null, !pending);
@@ -109,17 +121,17 @@ export async function verifyMagic(request, env, ctx) {
     const response = row.purpose === 'password'
         ? redirect(`${env.ISSUER}/account/password?request_id=${encodeURIComponent(row.request_id)}`, signed.cookies)
         : pending ? await completeAuthorization(env, request, row.request_id, signed.session, signed.cookies)
-        : redirect(`${env.ISSUER}/admin`, signed.cookies);
+        : redirect(`${env.ISSUER}${safeAdminNext(next)}`, signed.cookies);
     const result = browserResponse ? json({ redirect: response.headers.get('location') }) : response;
     if (browserResponse) for (const value of signed.cookies) result.headers.append('set-cookie', value);
     await continueSession(env, previous, signed.session);
     return result;
 }
 
-async function verifiedUser(env, pending, row, existing) {
+async function verifiedUser(env, ctx, pending, row, existing) {
     if (!await admitted(env, pending?.client, row.email) &&
         !(row.purpose === 'sign_in' && await canSignInForWorkspaceJoin(env, pending, { email: row.email })))
         throw signInRefusal('not_invited', row.email);
-    if (existing?.status === 'active' && !existing.merged_into) await claimMailbox(env, existing);
+    if (existing?.status === 'active' && !existing.merged_into) await claimMailbox(env, existing, ctx);
     return ensureUser(env, row.email);
 }

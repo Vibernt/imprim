@@ -16,9 +16,13 @@ import { canSignInForWorkspaceJoin } from '../workspaces/join-policy.mjs';
 import { reportSignInRefusal, signInRefusal } from './sign-in-refusals.mjs';
 import { platformAddressPage } from '../pages/sign-in-refusal.mjs';
 const WRONG = 'Email or password is incorrect.';
-export async function passwordSignIn(request, env) {
+export async function passwordSignIn(request, env, { loginForm = false, input: preRead = null } = {}) {
     assertOrigin(request, env);
-    const body = await readBody(request), email = normalizeEmail(body.email);
+    const raw = preRead ?? await readBody(request);
+    const body = loginForm
+        ? { email: raw.email, password: raw.password, request_id: raw.request_id, turnstile: raw['cf-turnstile-response'] }
+        : raw;
+    const email = normalizeEmail(body.email);
     env.SIGN_IN_ATTEMPT.email = email;
     invariant(typeof body.password === 'string' && body.password.length > 0 && body.password.length <= 1024, 'invalid_request', 'Enter your password.', 400, undefined, 'password_missing');
     invariant(tokenShape(cookies(request)[BROWSER_COOKIE]), 'browser_binding', 'Open the sign-in page first.', 403, undefined, 'cookies');
@@ -63,6 +67,10 @@ export async function passwordSignIn(request, env) {
     const signed = await issueSession(env, user, 'password');
     await audit(env, 'sign_in', user.id, { method: 'password' });
     const response = await completeAuthorization(env, request, pending.row.id, signed.session, signed.cookies);
+    if (loginForm) {
+        await continueSession(env, previous, signed.session);
+        return response;
+    }
     const result = json({ redirect: response.headers.get('location') });
     for (const value of response.headers.getSetCookie()) result.headers.append('set-cookie', value);
     await continueSession(env, previous, signed.session);

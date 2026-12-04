@@ -70,10 +70,11 @@ if(params.has('token')){
   button.addEventListener('click',async()=>{
    button.disabled=true;
    try{
-    const response=await post('verify',{browser_response:true,inspected:true});
+    const next=${console ? "new URLSearchParams(location.search).get('next')||undefined" : 'undefined'};
+    const response=await post('verify',{browser_response:true,inspected:true,...(next?{next}:{})});
     if(await showSignInRefusal(response))return;
     const {redirect}=await pageJson(response);
-    location.assign(${console ? "'/admin'" : 'redirect'});
+    ${console ? "const target=new URL(redirect,location.origin);location.assign(target.origin===location.origin&&(target.pathname==='/admin'||target.pathname.startsWith('/admin/'))?target.pathname+target.search:'/admin');" : 'location.assign(redirect);'}
    }catch(error){failed(error);}
   });
   button.disabled=false;button.focus();
