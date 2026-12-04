@@ -248,7 +248,7 @@ test('Branding lazy-loads Tweaks, restores the route look, uploads a logo and sh
     assert.match(savedLogo, /^[0-9a-f]{64}$/);
     assert.equal(await page.locator('html').getAttribute('data-palette'), 'forest');
     await page.locator('.fd-sidebar .fd-brand').getByRole('img', { name: 'Studio' }).waitFor();
-    assert.equal(await page.locator('.fd-topbar-title').textContent(), 'Vibernt');
+    assert.equal(await page.locator('.fd-topbar-title').textContent(), 'Studio');
     const popup = context.waitForEvent('page');
     await page.getByRole('link', { name: 'Open sample email' }).click();
     const email = await popup;

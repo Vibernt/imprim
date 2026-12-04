@@ -29,7 +29,7 @@ export function userFacts(user: UserRecord) {
     ${recordFacts([
       ['User ID', user.id, user.id], ['Name', user.display_name || '—'], ['Verified', user.email_verified ? 'Yes' : 'No'],
       ['Locale', user.locale ?? '—'], ['Sign-in methods', user.sign_in_methods.map(methodLabel).join(', ') || 'None'],
-      ['Two-step verification', user.verification_methods.map(method => verificationLabels[method] ?? method).join(', ') || 'Off'],
+      ['Second step', user.verification_methods.map(method => verificationLabels[method] ?? method).join(', ') || 'Off'],
       ['Agent grants', user.agent_grant_count],
     ])}
     ${advanced('Raw record', codeBlock('Raw record', user))}`;

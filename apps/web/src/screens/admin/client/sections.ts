@@ -47,7 +47,8 @@ export function clientSections(value: Client, controls: ClientControls, provider
         <code class="fd-copy-field-value"></code>
       </div>`,
       toggle({ id: 'f-listed', name: 'listed', label: 'Show to everyone', checked: value.listed, on: '1',
-        desc: "Lists this app on Imprim's pages for people who are signed out." }),
+        desc: "Lists this app on Imprim’s pages for people who are signed out (up to 6 listed apps per realm).",
+        warning: value.listed && !value.initiate_login_uri ? 'Add an App sign-in URL below so this app appears on signed-out pages.' : undefined }),
       text({ id: 'f-initiate_login_uri', label: 'App sign-in URL', name: 'initiate_login_uri', value: value.initiate_login_uri,
         mono: true, type: 'url', placeholder: 'https://notes.example.com/sign-in', hint: 'Use HTTPS on the same origin as a redirect URL.' }),
       clientBrandingFields(value.branding), workspaceFields(value, controls));
@@ -65,7 +66,7 @@ export function clientSections(value: Client, controls: ClientControls, provider
       choice({ id: 'f-signup_policy', label: 'Who can sign up', name: 'signup_policy', value: value.signup_policy, options: [['invited', 'Invited only'], ['open', 'Anyone']] }),
       list({ id: 'f-allowed_domains', label: 'Allowed email domains', name: 'allowed_domains', values: value.allowed_domains, pattern: HOST, placeholder: 'example.com', hint: 'People with these domains join without an invitation.' }),
       list({ id: 'f-google_hosted_domains', label: 'Google Workspace domains', name: 'google_hosted_domains', values: value.google_hosted_domains, pattern: HOST, placeholder: 'example.com', hint: 'Only these Workspace domains may sign in with Google. Leave empty to allow any Google account.' }),
-      choice({ id: 'f-mfa', label: 'Two-step verification', name: 'mfa', value: value.mfa, options: [['off', 'Off'], ['optional', 'Optional'], ['required', 'Required']] }),
+      choice({ id: 'f-mfa', label: 'Second step', name: 'mfa', value: value.mfa, options: [['off', 'Off'], ['optional', 'Optional'], ['required', 'Required']] }),
           amount({ id: 'f-mfa_trusted_device_days', label: 'Remember browsers for', name: 'mfa_trusted_device_days', value: value.mfa_trusted_device_days, unit: 'days', min: 0, max: 90, hint: '0 asks every time.' }),
       toggle({ id: 'f-classic_oidc', label: 'Classic OpenID Connect', desc: 'Lets this app leave out PKCE and the nonce, as OpenID Connect libraries written before OAuth 2.1 do. Keep it off unless the app’s library needs it.', name: 'classic_oidc', on: SWITCHES.classic_oidc[0], checked: on(value, 'classic_oidc'),
         warning: controls.classic && !value.draft && !value.confidential ? 'Classic OpenID Connect requires a confidential client.' : undefined }),

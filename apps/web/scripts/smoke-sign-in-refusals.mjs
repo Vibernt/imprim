@@ -48,7 +48,7 @@ export function signInRefusalsSmoke(browser) {
             assert.equal(await page.title(), 'Use another address · Notes');
             const retry = page.getByRole('link', { name: 'Use another address' });
             assert.equal(await retry.getAttribute('href'), signIn);
-            assert.equal(await retry.evaluate(link => document.activeElement === link), true);
+            assert.equal(await page.getByRole('heading', { level: 1 }).evaluate(heading => document.activeElement === heading), true);
             assert.equal(await page.locator('script[src^="/fire/"], [style], style').count(), 0);
             assert.ok(!(await context.cookies()).some(cookie => cookie.name === '__Host-vi_session'));
             await retry.click();

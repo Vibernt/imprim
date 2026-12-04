@@ -1,4 +1,4 @@
-import { focusQuiet } from 'fire-design';
+import { focusQuiet, overlays } from 'fire-design';
 import { ApiError, api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { AccountScreen, post, success } from './account-screen';
@@ -8,7 +8,7 @@ import { createPasskey, namePasskey, type AddedPasskey } from './security-passke
 import { SecurityChanges, type Recovery } from './security-changes';
 import type { LoadingPreset } from '../loading';
 
-type Step = { setup: Setup } | { recovery: string[]; regenerated: boolean } | { passkey: AddedPasskey } | 'password';
+type Step = { setup: Setup } | { recovery: string[]; regenerated: boolean; nextPasskey?: AddedPasskey } | { passkey: AddedPasskey } | 'password';
 
 class ScreenSecurity extends AccountScreen<Security> {
   protected readonly skeleton: readonly LoadingPreset[] = [{ name: 'list', options: { rows: 4 } }];
@@ -89,14 +89,18 @@ class ScreenSecurity extends AccountScreen<Security> {
           const result = await createPasskey(controller.signal).catch((error: unknown) => {
             if (error instanceof ApiError) throw error;
             if (error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name)) {
-              if (this.isConnected) success(t('No passkey was used. Try again or choose another way.'));
+              if (this.isConnected) overlays.toast({ title: t('No passkey was used. Try again or choose another way.'), tone: 'neutral' });
               return null;
             }
             throw new ApiError(400, 'passkey_failed', t('That passkey didn’t work. Try again or choose another way.'));
           });
           if (this.isConnected && result) {
             success(t('Passkey added'));
-            this.show({ passkey: result });
+            if (result.recovery_codes.length) {
+              this.show({ recovery: result.recovery_codes, regenerated: false, nextPasskey: result });
+            } else {
+              this.show({ passkey: result });
+            }
           }
         } finally {
           this.passkeyRequest = undefined;
@@ -111,7 +115,7 @@ class ScreenSecurity extends AccountScreen<Security> {
     const name = new FormData(event.currentTarget as HTMLFormElement).get('name');
     return this.mutate(async () => {
       await post('passkeys/rename', { id: passkey.id, name });
-      this.showCodes(passkey, false);
+      this.done();
     });
   }
 
@@ -123,10 +127,10 @@ class ScreenSecurity extends AccountScreen<Security> {
       if ('setup' in step) return this.page(t('Add an authenticator app'), t('Scan the code, then enter the 6-digit code your app shows.'),
         () => setupView(step.setup, this.pending, () => this.show(), this.confirm, event => { this.code = event.detail.value; }));
       if ('passkey' in step) return this.page(t('Name your passkey'), '',
-        () => namePasskey(step.passkey, this.pending, event => this.savePasskeyName(step.passkey, event), () => this.showCodes(step.passkey, false)));
+        () => namePasskey(step.passkey, this.pending, event => this.savePasskeyName(step.passkey, event), this.done));
       return this.page(step.regenerated ? t('New recovery codes') : t('Save these recovery codes now'),
         step.regenerated ? t('Your old codes stopped working. Save these before you leave.') : t('They are shown once. Each code signs you in one time.'),
-        () => recoveryView(step.recovery, this.done));
+        () => recoveryView(step.recovery, () => step.nextPasskey ? this.show({ passkey: step.nextPasskey }) : this.done()));
     }
     const status = this.data ? (hasSecondFactor(this.data) ? t('Second step is on.') : t('Second step is off.')) : '';
     return this.page(t('Security'), status, data => overview(data, this.pending, this.actions, this.changes));

@@ -213,10 +213,10 @@ function usersAndAudit(open) {
         const side = page.locator('.fd-split > .fd-panel');
         const facts = side.locator('.fd-kv-item');
         assert.deepEqual(await facts.locator('.fd-kv-key').allTextContents(), [
-            'User ID', 'Name', 'Verified', 'Locale', 'Sign-in methods', 'Two-step verification', 'Agent grants',
+            'User ID', 'Name', 'Verified', 'Locale', 'Sign-in methods', 'Second step', 'Agent grants',
         ]);
         assert.match(await page.locator('.fd-page-head-desc').textContent(), /^Created .* UTC$/);
-        await page.locator('.fd-page-head-text .fd-status[data-variant="pill"]').filter({ hasText: 'Two-step verification on' }).waitFor();
+        await page.locator('.fd-page-head-text .fd-status[data-variant="pill"]').filter({ hasText: 'Second step on' }).waitFor();
         await side.getByRole('button', { name: 'Copy user id' }).waitFor({ state: 'attached' });
         assert.ok((await side.boundingBox()).y >= (await main.boundingBox()).y + (await main.boundingBox()).height);
         await facts.getByText('Example Source', { exact: true }).waitFor();
@@ -252,17 +252,17 @@ function usersAndAudit(open) {
         assert.deepEqual(sessionPosts, [{ sid: session.sid }]);
         assert.equal(db.prepare('SELECT count(*) n FROM sessions WHERE sid=?').get(session.sid).n, 0);
         const resetPosts = postsTo(page, '/admin/api/users/' + source.id + '/reset-mfa');
-        await confirmUser('Reset two-step verification', 'reason');
+        await confirmUser('Reset second step', 'reason');
         await main.getByRole('button', { name: 'Cancel', exact: true }).click();
         assert.equal(resetPosts.length, 0);
         await page.waitForFunction(() => document.activeElement?.id === 'im-more-user-actions');
-        await confirmUser('Reset two-step verification', 'reason');
+        await confirmUser('Reset second step', 'reason');
         await page.getByLabel('Reason').fill('Identity verified by call');
-        await page.locator('form[data-fd-confirm-inline]').getByRole('button', { name: 'Reset two-step verification' }).click();
-        await toast(page, 'Two-step verification reset');
+        await page.locator('form[data-fd-confirm-inline]').getByRole('button', { name: 'Reset second step' }).click();
+        await toast(page, 'Second step reset');
         const access = button(page, 'More actions for ' + source.email);
         await access.click();
-        assert.equal(await page.getByRole('menuitem', { name: 'Reset two-step verification' }).count(), 0);
+        assert.equal(await page.getByRole('menuitem', { name: 'Reset second step' }).count(), 0);
         await page.keyboard.press('Escape');
         const blocks = postsTo(page, '/admin/api/users/' + source.id + '/block');
         await confirmUser('Block user');

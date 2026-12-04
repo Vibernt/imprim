@@ -6,6 +6,8 @@
 import { brandingFor } from '../branding/tokens.mjs';
 import { appInitial } from '../branding/app-identity.mjs';
 import { lookAttributes } from '../branding/look.mjs';
+import { themeCss } from '../branding/theme.mjs';
+import { sha256 } from '../lib/crypto.mjs';
 import { initialsOf } from '../auth/session.mjs';
 import { adminRole } from '../services/admission.mjs';
 import { escapeHtml, breakableText, dotLogo, dotMark, icon, result } from './ui.mjs';
@@ -24,7 +26,7 @@ export const BRAND = marker('brand'), HEADER = marker('header'), HEAD = marker('
 export const only = (who, html) => `${marker(`if:${who}`)}${html}${marker(`end:${who}`)}`;
 const POWERED_BY = marker('powered-by');
 const poweredBy = `<p class="fd-screen-note"><span>${POWERED_BY}</span>${dotLogo('sm')}</p>`;
-// Stopgaps for requests in docs/fire/REQUESTS.md use Imprim's im- prefix. No page links this empty stylesheet.
+// Stopgaps for requests in docs/fire/REQUESTS.md use Imprim's im- prefix; served with a content-hash cache buster.
 export const localCss = `
 .im-console { --fd-panel-w: var(--fd-size-2xl); --fd-texture: 1.6; }
 .im-console-mark { flex: none; display: grid; inline-size: var(--fd-space-12); block-size: var(--fd-space-12); }
@@ -116,7 +118,9 @@ export async function withBrand(response, env, { localOnly = false } = {}) {
     const legal = [...notes, ...links].join('');
     const footer = legal ? `<footer class="fd-band" data-pad="sm"><div class="fd-row fd-small fd-muted" data-justify="center" data-wrap data-gap="4">${notes.length ? `<div class="fd-row im-legal-name" data-justify="center" data-wrap data-gap="2">${notes.join('')}</div>` : ''}${links.length ? `<nav class="fd-row im-legal-links" data-gap="3">${links.join('')}</nav>` : ''}</div></footer>` : '';
     const shellFooter = `<footer class="fd-band" data-pad="sm"><div class="fd-row fd-small fd-muted" data-justify="between" data-wrap data-gap="4"><div class="fd-row" data-wrap data-gap="4">${legal}</div>${poweredBy}</div></footer>`;
-    const head = `<link rel="stylesheet" href="/assets/theme.css${client ? `?client=${encodeURIComponent(client.id)}` : ''}">${b.mark ? `<link rel="icon" href="${asset(b.mark)}">` : ''}`;
+    const themeVersion = (await sha256(themeCss(b))).slice(0, 16);
+    const themeQuery = client ? `?client=${encodeURIComponent(client.id)}&v=${themeVersion}` : `?v=${themeVersion}`;
+    const head = `<link rel="stylesheet" href="/assets/theme.css${themeQuery}">${b.mark ? `<link rel="icon" href="${asset(b.mark)}">` : ''}`;
     const email = env.SEEN?.email || '', viewer = escapeHtml(email), initials = escapeHtml(initialsOf(email));
     // The role is looked up only for a page that has administrator-only parts.
     const role = html.includes('<!--identity:if:') && email ? env.SEEN.role ?? await adminRole(env, email) : null;

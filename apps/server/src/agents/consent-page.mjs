@@ -15,7 +15,7 @@ function replacementOptions(env, grants, choosing) {
         const date = formatDate(env, grant.created, { month: 'short', day: 'numeric', year: 'numeric' });
         const description = [grant.workspace_name, place && t(env, 'Approved on {device}', { device: place }),
             t(env, 'Connected {date}', { date }), grant.scope].filter(Boolean).join(' · ');
-        return radio('replace', grant.label || grant.client_name, { value: grant.id, description, checked: !choosing && index === 0 });
+        return radio('replace', t(env, 'Replace {name}', { name: grant.label || grant.client_name }), { value: grant.id, description, checked: !choosing && index === 0 });
     });
     options.push(radio('replace', t(env, 'Keep it and add a new connection'), { value: '', checked: choosing }));
     return section(title, '', `<div class="fd-stack" data-gap="2" role="radiogroup" aria-label="${e(title)}">${options.join('')}</div>`);

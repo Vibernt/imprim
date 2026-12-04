@@ -81,7 +81,7 @@ test('admins upload a logo and set realm branding; pages show it with a sandboxe
     const page = await (await w.call('/signed-out')).text();
     assert.match(page, new RegExp(`<img class="fd-brand-logo" src="/assets/brand/${id}" alt="Vibernt">`));
     assert.match(page, /<html lang="en" data-fd-surface="app" data-palette="forest">/);
-    assert.match(page, /<link rel="stylesheet" href="\/assets\/theme.css">/);
+    assert.match(page, /<link rel="stylesheet" href="\/assets\/theme\.css\?v=[a-f0-9]{16}">/);
     assert.match(page, /<a class="fd-link" href="https:\/\/vibernt.example\/privacy">Privacy<\/a><a class="fd-link" href="https:\/\/vibernt.example\/terms">Terms<\/a>/);
     assert.match(page, /See you soon\./); assert.match(page, /© Vibernt Ltd/);
     assert.match(await (await w.call('/assets/theme.css')).text(), /--fd-radius-scale:1.5/);
@@ -95,7 +95,7 @@ test('an app overrides the realm: name, copy and theme on its sign-in page and i
     const html = await (await w.authorize()).text();
     assert.match(html, /<h1 class="fd-h1 im-auth-title">Welcome to Acme<\/h1><p class="fd-muted">Use your work email\.<\/p>/);
     assert.match(html, /<html lang="en" data-fd-surface="app" data-palette="iris">/);
-    assert.match(html, /<link rel="stylesheet" href="\/assets\/theme.css\?client=app">/);
+    assert.match(html, /<link rel="stylesheet" href="\/assets\/theme\.css\?client=app&v=[a-f0-9]{16}">/);
     assert.match(html, /<span class="fd-brand-name">Acme<\/span>/);
     assert.match(await (await w.call('/assets/theme.css?client=app')).text(), /--fd-radius-scale:0.5/);
     assert.equal(await (await w.call('/assets/theme.css?client=other')).text(), '');

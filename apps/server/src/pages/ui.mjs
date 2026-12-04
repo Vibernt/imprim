@@ -30,7 +30,7 @@ export const linkButton = (label, href, { variant, size, block, icon: name } = {
 export function field({ id, label, hint, error, size, labelAction, ...input }) {
     const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
     const control = input.multiline
-        ? `<textarea class="fd-textarea"${attrs({ id, 'data-mono': input.mono, rows: input.rows ?? 6, name: input.name, required: input.required, spellcheck: input.mono ? 'false' : undefined, 'aria-describedby': describedBy })}>${e(input.value ?? '')}</textarea>`
+        ? `<textarea class="fd-textarea"${attrs({ id, 'data-mono': input.mono, rows: input.rows ?? 6, name: input.name, placeholder: input.placeholder, maxlength: input.maxlength, minlength: input.minlength, required: input.required, disabled: input.disabled, readonly: input.readonly, autofocus: input.autofocus || Boolean(error), spellcheck: input.mono ? 'false' : input.spellcheck, 'aria-invalid': error ? 'true' : undefined, 'aria-describedby': describedBy })}>${e(input.value ?? '')}</textarea>`
         : `<input class="fd-input"${attrs({ id, 'data-size': size, 'aria-invalid': error ? 'true' : undefined, 'aria-describedby': describedBy, type: input.type, name: input.name, value: input.value,
             placeholder: input.placeholder, autocomplete: input.autocomplete, autocapitalize: input.autocapitalize, inputmode: input.inputmode, maxlength: input.maxlength, minlength: input.minlength, pattern: input.pattern,
             required: input.required, disabled: input.disabled, autofocus: input.autofocus || Boolean(error), readonly: input.readonly, spellcheck: input.spellcheck })}>`;

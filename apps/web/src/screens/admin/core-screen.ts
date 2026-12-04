@@ -78,8 +78,8 @@ export abstract class AdminScreen<T> extends FireLight {
   }
 
   protected mutationError = (error: unknown) => {
-    if (!this.isConnected || redirecting(error)) return;
-    if (this.inlineSaveErrors) this.saveError = describe(error);
+    if (redirecting(error)) return;
+    if (this.isConnected && this.inlineSaveErrors) this.saveError = describe(error);
     else toast({ title: 'Change could not be saved', description: describe(error), tone: 'danger' });
   };
 

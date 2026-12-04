@@ -189,11 +189,12 @@ test('imprim-client validates redirectUri and timeoutMs up front, enforces timeo
         assert.throws(() => createClient({ issuer: ISSUER, clientId: 'app', timeoutMs: bad, fetch: async () => new Response() }),
             error => error instanceof IdentityError && error.code === 'configuration', String(bad));
 
-    // Timeout enforcement via AbortSignal.timeout
+    // Timeout enforcement via AbortSignal.timeout (keep a ref'd timer so Node 22's event loop stays alive until abort)
     const slowClient = createClient({
         issuer: ISSUER, clientId: 'app', clientSecret: 'secret', timeoutMs: 25,
         fetch: (_url, init) => new Promise((_resolve, reject) => {
-            init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+            const keep = setTimeout(() => reject(new Error('timeout did not fire')), 5000);
+            init.signal.addEventListener('abort', () => { clearTimeout(keep); reject(init.signal.reason); }, { once: true });
         })
     });
     await assert.rejects(slowClient.user('sub'), error => error instanceof IdentityError && error.code === 'network');

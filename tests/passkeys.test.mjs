@@ -189,7 +189,8 @@ test('the account page lists passkeys with escaped names; the second-factor step
     assert.equal(location.pathname, '/mfa');
     const html = await (await w.call(location.pathname + location.search, { headers: { cookie: jar } })).text();
     assertFireMarkup(html);
-    assert.ok(html.includes(`<button class="fd-btn" type="button" data-variant="outline" data-size="lg" data-block id="passkey-mfa" data-request-id="${location.searchParams.get('request_id')}" data-next="">`));
+    assert.ok(html.includes(`<button class="fd-btn" type="button" data-variant="primary" data-size="lg" data-block id="passkey-mfa" data-request-id="${location.searchParams.get('request_id')}" data-next="">`));
+    assert.ok(html.includes('Confirm with a passkey') && !html.includes('Open your authenticator app'));
     assert.ok(html.includes('<script src="/assets/passkey.js?v=2" defer></script>'));
     // Script failures appear in a danger notice that stays hidden until there is one.
     assert.match(html, /<div class="fd-callout" id="message-box" tabindex="-1" hidden data-tone="danger" role="alert">.*?<p class="fd-callout-body" id="message"><\/p><\/div><\/div>/);

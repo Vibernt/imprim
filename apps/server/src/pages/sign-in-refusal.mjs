@@ -1,3 +1,4 @@
+import { realmName } from '../branding/app-identity.mjs';
 import { brandingFor } from '../branding/tokens.mjs';
 import { t } from '../i18n/index.mjs';
 import { page } from './layout.mjs';
@@ -15,7 +16,7 @@ function refusalPage(env, { client, row }, reason, vars, cookies) {
 }
 
 export function platformAddressPage(env, pending, email, cookies = []) {
-    return refusalPage(env, pending, 'admin_address', { realm: env.REALM.display_name, email }, cookies);
+    return refusalPage(env, pending, 'admin_address', { realm: realmName(env), email }, cookies);
 }
 
 export async function notInvitedPage(env, pending, email, cookies) {
@@ -32,6 +33,7 @@ export const showSignInRefusal = `async function showSignInRefusal(response) {
  document.querySelector('main').replaceWith(content);
  document.title=page.title;
  document.documentElement.lang=page.documentElement.lang;
- content.querySelector('a.fd-btn').focus();
+ const h=content.querySelector('h1');
+ if(h){h.tabIndex=-1;h.focus();}else content.querySelector('a.fd-btn')?.focus();
  return true;
 }`;

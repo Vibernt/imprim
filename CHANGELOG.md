@@ -3,6 +3,32 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-04.1
+
+No additional migration beyond `2026-12-04` (`0036_code_snapshots.sql`, `0037_outbox_backoff.sql`, `0038_indexes.sql`,
+and MCP probe `0002_workspace_events_and_dpop.sql`).
+
+- **Fire `v0.17.3`.** Upgrades `fire-design` from `v0.17.2` to `v0.17.3` (commit `0c780d9`), picking up the slim-build
+  tree-shaking fix that drops unused `fd-workbench`/`fd-trace` CSS from slim bundles that do not use them. Rebuilds
+  the Fire static and slim web assets.
+- **UI, UX, and accessibility fixes (Section D audit).**
+  - Deferred held-action (Undo) errors now always show a danger toast even if the user navigated to another SPA route.
+  - Brand name (`realmName`) is now used consistently in `/v1/me`, `/logout`, and sign-in refusals; RP-initiated
+    `/logout?client_id=...` retains the app's branding; SSR `/assets/theme.css` includes a content-hash `?v=` query
+    param so branding updates apply immediately.
+  - Passkey-only users on `/mfa` now see **Confirm with a passkey** as the primary step instead of an authenticator-app
+    code prompt; first-passkey setup in Account Security shows one-time recovery codes before naming the passkey;
+    cancelling passkey registration shows a neutral toast instead of a green success toast.
+  - Standardized remaining admin `"Two-step verification"` labels to `"Second step"`, hid user action menus on
+    already-deleted users, kept Profile's **Save language** button visible while editing Name, warned in Client Editor
+    when **Show to everyone** is enabled without an App sign-in URL, changed empty `/login` heading to **Sign in from
+    your app**, labeled consent replacement radios as **Replace {name}**, focused refusal headings safely on
+    `showSignInRefusal`, and passed full validation attributes onto multiline `<textarea>` fields.
+- **CI test reliability & doc fix.** Keeps a ref'd timer in the synthetic `AbortSignal.timeout` mock test so Node 22's
+  event loop stays alive until abort fires; dismisses the `"Cancelled"` toast before reopening the phone row menu in
+  the account smoke test; corrects the documented `imprim-client` default `timeoutMs` (`10 s`) in
+  [Clients](docs/CLIENTS.md).
+
 ## 2026-12-04
 
 Migrations `0036_code_snapshots.sql`, `0037_outbox_backoff.sql`, `0038_indexes.sql`. All three are additive or

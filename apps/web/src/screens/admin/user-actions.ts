@@ -9,7 +9,7 @@ export type UserAction = Exclude<Review, 'merge'> | 'unblock';
 
 export const labels = {
   block: 'Block user', unblock: 'Unblock user', delete: 'Delete user',
-  'reset-mfa': 'Reset two-step verification', merge: 'Merge into another user',
+  'reset-mfa': 'Reset second step', merge: 'Merge into another user',
 };
 
 const consequences: Record<Review, string> = {

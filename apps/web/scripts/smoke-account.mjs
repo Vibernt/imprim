@@ -169,6 +169,8 @@ export function accountSmoke(open) {
         const forget = () => openAction(browser, 'More actions for Test browser', 'Forget Test browser');
         const devices = postsTo(page, '/v1/account/devices');
         await undoHold(page, browser, await forget(), devices);
+        // Dismiss the "Cancelled" toast before opening the row menu again on a 375px viewport.
+        await dismissToasts(page);
         await forget();
         await finishHold(page);
         await page.getByText('Browser forgotten', { exact: true }).waitFor();

@@ -7,7 +7,7 @@ import { cardNote, escapeHtml as e, heading } from './ui.mjs';
 export async function realmEntry(env, { notFound = false, cookies = [] } = {}) {
     const apps = await listedApps(env);
     const missing = personMessage(env, 'missing');
-    const title = notFound ? missing.title : t(env, 'Choose an app');
+    const title = notFound ? missing.title : apps.length ? t(env, 'Choose an app') : t(env, 'Sign in from your app');
     const description = notFound && apps.length ? missing.text
         : apps.length ? '' : t(env, 'Open the app you use and sign in from there.');
     return page(title, heading(title, description) + appList(env, apps) +

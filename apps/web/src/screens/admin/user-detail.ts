@@ -12,7 +12,7 @@ import { labels, reviewField, userActionsId, userConfirmation, type Review, type
 import { linkedIdentities, sessionMenuId, userFacts, userSessions, type UserRecord } from './user-record';
 
 const success: Record<UserAction, string> = {
-  block: 'User blocked', unblock: 'User unblocked', delete: 'User deleted', 'reset-mfa': 'Two-step verification reset',
+  block: 'User blocked', unblock: 'User unblocked', delete: 'User deleted', 'reset-mfa': 'Second step reset',
 };
 const apiPath = (id: string) => '/admin/api/users/' + segment(id);
 const back = { path: '/admin/users', label: 'Users' };
@@ -57,7 +57,7 @@ class UserDetail extends AdminScreen<UserRecord> {
       title: 'Revoking session',
       description: 'Started ' + when(session.auth_time * 1000),
       run: send => api<{ delivery?: { message?: string } }>(apiPath(user.id) + '/revoke-session', { method: 'POST', body: { sid: session.sid }, ...send }),
-      failed: error => { if (current()) this.mutationError(error); },
+      failed: error => { this.mutationError(error); },
       done: async result => {
         if (!current()) return;
         overlays.toast({ title: 'Session revoked', description: result.delivery?.message, tone: 'success' });
@@ -67,6 +67,7 @@ class UserDetail extends AdminScreen<UserRecord> {
   }
 
   private actions(user: UserRecord) {
+    if (user.status === 'deleted') return nothing;
     const blocked = user.status === 'blocked';
     return rowMenu(userActionsId, 'More actions for ' + user.email, [
       blocked ? { label: labels.unblock, run: () => this.act(user, 'unblock') }
@@ -88,7 +89,7 @@ class UserDetail extends AdminScreen<UserRecord> {
       `, userFacts(record))), {
         back, busy: this.pending || (!user && !this.failure), actions: user ? this.actions(user) : undefined, pad: user ? 'none' : undefined,
         meta: user ? html`${status(user.status, undefined, 'pill')}
-          ${user.verification_methods.length ? status('Two-step verification on', 'success', 'pill') : nothing}` : undefined,
+          ${user.verification_methods.length ? status('Second step on', 'success', 'pill') : nothing}` : undefined,
       });
   }
 }

@@ -70,7 +70,7 @@ test('Profile writes through the Worker, uses its catalogue, and confirms email 
     const name = page.locator('#display_name');
     await name.fill('  Ada Lovelace  ');
     await page.locator('#locale').selectOption('fr');
-    assert.equal(await page.getByRole('button', { name: 'Save language' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Save language' }).count(), 1);
     assert.equal(await page.getByRole('button', { name: 'Save name' }).getAttribute('data-variant'), 'outline');
     assert.equal(await page.locator('main button[data-variant="primary"]').count(), 0);
     await name.press('Tab');

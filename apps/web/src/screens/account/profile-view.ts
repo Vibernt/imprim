@@ -18,8 +18,7 @@ interface Editor { drafts: Drafts; change: (field: keyof Drafts, value: string) 
 
 export function profileFields(profile: Profile, pending: Action | null, submit: Submit, editor: Editor) {
   const disabled = pending !== null;
-  const save = (field: keyof Drafts, label: string) => html`${editor.drafts[field] === undefined ||
-    (field === 'language' && editor.drafts.profile !== undefined) ? nothing :
+  const save = (field: keyof Drafts, label: string) => html`${editor.drafts[field] === undefined ? nothing :
     html`<button class="fd-btn" type="submit" data-variant="outline" ?disabled=${disabled}>${label}</button>`}`;
   return html`
     ${setting(t('Email'), html`<span class="fd-mono im-breakable">${profile.email}</span>

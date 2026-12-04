@@ -53,7 +53,7 @@ export abstract class AccountScreen<T> extends FireLight {
   }
 
   protected mutationError = (error: unknown) => {
-    if (this.isConnected && !(error instanceof ApiError && error.redirecting)) {
+    if (!(error instanceof ApiError && error.redirecting)) {
       overlays.toast({ title: t('The request could not be completed.'), description: describe(error), tone: 'danger' });
     }
   };

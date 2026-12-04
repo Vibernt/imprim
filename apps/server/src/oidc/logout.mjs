@@ -7,6 +7,7 @@ import { page } from '../pages/layout.mjs';
 import { accountLine, result, hidden, button, linkButton } from '../pages/ui.mjs';
 import { audit } from '../services/audit.mjs';
 import { logoutHint } from './logout-hint.mjs';
+import { realmName } from '../branding/app-identity.mjs';
 import { t, useLocale } from '../i18n/index.mjs';
 async function parameters(env, values, session) {
     if (values.id_token_hint) {
@@ -20,14 +21,14 @@ async function parameters(env, values, session) {
     if (!values.client_id) {
         invariant(!values.post_logout_redirect_uri, 'invalid_request', 'A return address needs the app’s client_id.');
         delete values.state;
-        return values;
+        return { values, client: null };
     }
     const client = await getClient(env, values.client_id);
     // RP-Initiated Logout's ui_locales, like the authorization request's.
     useLocale(env, { client, uiLocales: values.ui_locales });
     if (values.post_logout_redirect_uri) registeredUri(client, values.post_logout_redirect_uri, 'post_logout_uris');
     invariant(!values.state || values.state.length <= 512, 'invalid_request', 'State too long.');
-    return values;
+    return { values, client };
 }
 function destination(env, values) {
     if (!values.post_logout_redirect_uri) return env.ISSUER + '/signed-out';
@@ -37,14 +38,14 @@ function destination(env, values) {
 }
 export async function logout(request, env, ctx) {
     const session = await getSession(request, env);
-    const values = await parameters(env, request.method === 'GET' ? uniqueParams(new URL(request.url).searchParams) : await readBody(request, 'form'), session);
+    const { values, client } = await parameters(env, request.method === 'GET' ? uniqueParams(new URL(request.url).searchParams) : await readBody(request, 'form'), session);
     if (request.method === 'GET') {
         if (!session) return redirect(destination(env, values));
         const fields = { client_id: values.client_id || '', post_logout_redirect_uri: values.post_logout_redirect_uri || '', state: values.state || '', id_token_hint: values.id_token_hint || '', csrf: cookies(request)[CSRF_COOKIE] || '' };
-        return page(t(env, 'Sign out'), result('log-out', 'neutral', t(env, 'Sign out?'), t(env, 'You’ll sign out of {name} in this browser.', { name: env.REALM.display_name })) + accountLine(env, session.email) +
+        return page(t(env, 'Sign out'), result('log-out', 'neutral', t(env, 'Sign out?'), t(env, 'You’ll sign out of {name} in this browser.', { name: realmName(env) })) + accountLine(env, session.email) +
             `<form method="post" action="/logout">${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}${button(t(env, 'Sign out'), { variant: 'primary', size: 'lg', block: true })}</form>` +
             (values.client_id ? '' : linkButton(t(env, 'Stay signed in'), '/account', { variant: 'ghost', size: 'lg', block: true })),
-            { formTargets: values.post_logout_redirect_uri ? [values.post_logout_redirect_uri] : [] });
+            { client, formTargets: values.post_logout_redirect_uri ? [values.post_logout_redirect_uri] : [] });
     }
     // A stale browser form can only reach the local signed-out screen. It performs no logout or RP redirect.
     if (!session && acceptsHtml(request)) {

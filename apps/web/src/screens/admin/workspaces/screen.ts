@@ -137,7 +137,7 @@ class WorkspacesScreen extends AdminRealmScreen<WorkspacePage> {
         notice(action === 'products' ? 'Product removed' : titles[action]);
         await this.load(false);
       },
-      failed: error => { if (current()) failed(error); },
+      failed: error => { failed(error); },
     }, () => { if (current()) this.focusAfterUpdate(trigger); });
   };
 
