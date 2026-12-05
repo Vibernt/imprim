@@ -1,5 +1,6 @@
 import 'fire-design/css';
 import './fire-theme.css';
+import 'fire-design/app-shell/css';
 import './app.css';
 import './shell/app-shell';
 

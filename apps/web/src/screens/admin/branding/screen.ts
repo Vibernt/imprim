@@ -93,8 +93,8 @@ class BrandingScreen extends AdminRealmScreen<BrandResponse> {
     }
   }
 
-  protected override updated() {
-    super.updated();
+  protected override updated(changed: PropertyValues) {
+    super.updated(changed);
     if (this.data && !this.baseline) {
       const form = this.querySelector<HTMLFormElement>('form.fd-form');
       if (form) this.baseline = stableJson(collect(new FormData(form), this.assetDraft, this.look));

@@ -1,6 +1,6 @@
 # Fire: every class
 
-Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.18.0). Do not edit: change the CSS or the
+Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.19.1). Do not edit: change the CSS or the
 catalogue and run the build. `VOCABULARY.md` beside this file explains the parts in prose; this file is the complete list.
 
 For each component: its root class, its part classes, the attributes it reads with their values (on the root, then per
@@ -160,6 +160,12 @@ one-line markup of the required structure.
 - On `fd-commit-lock`: `data-icon="*"`
 - State, set by Fire: `data-state="committed|held|near|over"`
 - Events: `fd:commit`, `fd:hold`, `fd:undo`
+
+### Score (`score`, component)
+
+- Root: `fd-score`, shown at `docs/content.html#score`
+- Parts: `fd-score-bar`, `fd-score-note`, `fd-score-val`
+- On the root: `data-size="sm"`, `data-tone="accent|danger|high|info|low|medium|neutral|success|violet|warning"`
 
 ### Scroller (`scroller`, component)
 
@@ -450,6 +456,20 @@ one-line markup of the required structure.
 - Parts: `fd-topbar-actions`, `fd-topbar-brand`, `fd-topbar-dot`, `fd-topbar-title`
 - On the root: `data-fd-mobile-nav`, `data-fd-search-trigger`
 
+### Workbench Grid (`workbench-grid`, pattern)
+
+- Root: `fd-workbench-grid`, shown at `docs/shell.html#workbench-grid`
+- Parts: `fd-workbench-grid-item`, `fd-workbench-grid-rail`, `fd-workbench-grid-scroll`, `fd-workbench-grid-stage`
+- On the root: `data-rail="start"`
+- On `fd-workbench-grid-item`: `data-active="true"`
+
+### Workspace Switcher (`workspace-switcher`, pattern)
+
+- Root: `fd-workspace-switcher`, shown at `docs/shell.html#workspace-switcher`
+- Parts: `fd-workspace-check`, `fd-workspace-dot`, `fd-workspace-empty`, `fd-workspace-foot`, `fd-workspace-item`, `fd-workspace-item-name`, `fd-workspace-item-status`, `fd-workspace-item-sub`, `fd-workspace-item-text`, `fd-workspace-list`, `fd-workspace-meta`, `fd-workspace-name`, `fd-workspace-popover`, `fd-workspace-search`, `fd-workspace-sub`, `fd-workspace-trigger`
+- On `fd-workspace-dot`: `data-tone="accent|danger|info|success|warning"`
+- Events: `fd:change`, `fd:close`, `fd:open`, `fd:select`
+
 ## Navigation
 
 ### Back (`back`, component)
@@ -467,6 +487,12 @@ one-line markup of the required structure.
 - On `fd-chip`: `data-text`
 - State, set by Fire: `data-overflow="both|end|start"`
 - Events: `fd:change`
+
+### Option Picker (`option-picker`, component)
+
+- Root: `fd-option-picker`, shown at `docs/navigation.html#option-picker`
+- Parts: `fd-option-picker-group`, `fd-option-picker-label`, `fd-option-picker-pill`, `fd-option-picker-pills`
+- On the root: `data-layout="inline"`
 
 ### Pagination (`pagination`, component)
 
@@ -561,6 +587,19 @@ one-line markup of the required structure.
 - On the root: `data-compact`, `data-tone="accent|danger|info|muted|neutral|success|violet|warning"`, `data-type="progress"`
 - State, set by Fire: `data-active`, `data-enter="pending|run"`, `data-s="1|2|3|4|5|6"`
 
+### Graph (`graph`, component)
+
+- Root: `fd-graph`, shown at `docs/charts.html#graph`
+- Parts: `fd-graph-banner`, `fd-graph-banner-text`, `fd-graph-bucket`, `fd-graph-controls`, `fd-graph-ctrl`, `fd-graph-edge`, `fd-graph-edge-label`, `fd-graph-edges`, `fd-graph-empty`, `fd-graph-foot`, `fd-graph-legend`, `fd-graph-legend-item`, `fd-graph-legend-swatch`, `fd-graph-node`, `fd-graph-node-head`, `fd-graph-node-kind`, `fd-graph-node-meta`, `fd-graph-node-tag`, `fd-graph-node-title`, `fd-graph-nodes`, `fd-graph-stage`, `fd-graph-summary`, `fd-graph-viewport`
+- On the root: `data-layout="dag|ego"`, `data-size="lg|sm"`, `data-state="capped|empty|loading|ready"`
+- On `fd-graph-bucket`: `data-set="a|b|both"`
+- On `fd-graph-edge`: `data-active="true"`, `data-dashed="true"`, `data-muted="true"`, `data-set="a|b|both"`
+- On `fd-graph-edge-label`: `data-active="true"`, `data-muted="true"`
+- On `fd-graph-legend-swatch`: `data-tone="accent|danger|info|violet|warning"`
+- On `fd-graph-node`: `data-muted="true"`, `data-set="a|b|both"`, `data-state="affected|changed|focus|muted|overlap"`
+- On `fd-graph-stage`: `data-panning`
+- Events: `fd:select`
+
 ### Heatgrid (`heatgrid`, component)
 
 - Root: `fd-heatgrid`, shown at `docs/charts.html#heatgrid`
@@ -577,6 +616,13 @@ one-line markup of the required structure.
 - On `fd-legend-swatch`: `data-shape="dash|soft|square"`
 - State, set by Fire: `data-s="1|2|3|4|5|6"`
 
+### Proportion Bar (`proportion-bar`, component)
+
+- Root: `fd-proportion-bar`, shown at `docs/charts.html#proportion-bar`
+- Parts: `fd-proportion-bar-dot`, `fd-proportion-bar-item`, `fd-proportion-bar-legend`, `fd-proportion-bar-seg`, `fd-proportion-bar-track`
+- On `fd-proportion-bar-dot`: `data-tone="accent|danger|info|success|violet|warning"`
+- On `fd-proportion-bar-seg`: `data-tone="accent|danger|empty|info|success|violet|warning"`
+
 ### Sparkline (`sparkline`, component)
 
 - Root: `fd-sparkline`, shown at `docs/charts.html#sparkline`
@@ -584,6 +630,12 @@ one-line markup of the required structure.
 - On the root: `data-fluid`, `data-tone="accent|danger|info|muted|neutral|success|violet|warning"`, `data-trend="bad|flat|good"`, `data-type="bars"`
 - On `fd-sparkline-bar`: `data-last`
 - State, set by Fire: `data-s="1|2|3|4|5|6"`
+
+### Tick Strip (`tick-strip`, component)
+
+- Root: `fd-tick-strip`, shown at `docs/charts.html#tick-strip`
+- Parts: `fd-tick-strip-bar`
+- On `fd-tick-strip-bar`: `data-level="active|danger|idle|peak"`
 
 ## Buttons
 
@@ -976,10 +1028,11 @@ one-line markup of the required structure.
 ### Code block (`codeblock`, component)
 
 - Root: `fd-codeblock`, shown at `docs/code.html#codeblock`
-- Parts: `fd-codeblock-actions`, `fd-codeblock-body` (child of `fd-codeblock`), `fd-codeblock-btn`, `fd-codeblock-copy`, `fd-codeblock-expand`, `fd-codeblock-file`, `fd-codeblock-head` (child of `fd-codeblock`), `fd-codeblock-lang`, `fd-codeblock-line`, `fd-codeblock-more`, `fd-codeblock-tab`, `fd-codeblock-tabs`, `fd-copied-label`, `fd-copy-next`, `fd-syntax-comment`, `fd-syntax-fn`, `fd-syntax-key`, `fd-syntax-keyword`, `fd-syntax-number`, `fd-syntax-plain`, `fd-syntax-punct`, `fd-syntax-string`
+- Parts: `fd-codeblock-actions`, `fd-codeblock-annotation`, `fd-codeblock-annotation-rule`, `fd-codeblock-annotation-text`, `fd-codeblock-body` (child of `fd-codeblock`), `fd-codeblock-btn`, `fd-codeblock-copy`, `fd-codeblock-expand`, `fd-codeblock-file`, `fd-codeblock-head` (child of `fd-codeblock`), `fd-codeblock-lang`, `fd-codeblock-line`, `fd-codeblock-lines` (child of `fd-codeblock`), `fd-codeblock-ln`, `fd-codeblock-more`, `fd-codeblock-tab`, `fd-codeblock-tabs`, `fd-copied-label`, `fd-copy-next`, `fd-syntax-comment`, `fd-syntax-fn`, `fd-syntax-key`, `fd-syntax-keyword`, `fd-syntax-number`, `fd-syntax-plain`, `fd-syntax-punct`, `fd-syntax-string`
 - On the root: `data-collapse="*"`, `data-copy-next="*"`, `data-expanded`, `data-lines`, `data-variant="framed"`, `data-wrap`
+- On `fd-codeblock-annotation`: `data-tone="accent|danger|info|warning"`
 - On `fd-codeblock-btn`: `data-action="wrap"`
-- On `fd-codeblock-line`: `data-hl`
+- On `fd-codeblock-line`: `data-highlight`, `data-hl`, `data-tone="danger|info|warning"`
 - On `fd-codeblock-tab`: `data-tone="danger|success|warning" (or bare)`
 - On `fd-codeblock-tabs`: `data-variant="segmented"`
 - State, set by Fire: `data-state="copied|shown"`
@@ -1126,6 +1179,12 @@ one-line markup of the required structure.
 - Parts: `fd-meter-figure`, `fd-meter-fill`, `fd-meter-foot`, `fd-meter-head`, `fd-meter-label`, `fd-meter-legend`, `fd-meter-legend-value`, `fd-meter-seg`, `fd-meter-track` (child of `fd-meter`)
 - On the root: `data-level="danger|warning"`, `data-series="1|2|3|4|5|6"`, `data-size="lg|sm"`, `data-tone="accent|danger|neutral|success|warning"`, `data-value-text="*"`, `data-variant="inline|segmented"`
 
+### Microbar (`microbar`, component)
+
+- Root: `fd-microbar`, shown at `docs/data.html#microbar`
+- Parts: `fd-microbar-cell`, `fd-microbar-fill`, `fd-microbar-track`, `fd-microbar-val`
+- On `fd-microbar-fill`: `data-tone="accent|danger|info|success|violet|warning"`
+
 ### Pipeline (`pipeline`, component)
 
 - Root: `fd-pipeline`, shown at `docs/data.html#pipeline`
@@ -1161,11 +1220,13 @@ one-line markup of the required structure.
 ### Table (`table`, component)
 
 - Root: `fd-table` (on `<table>`, child of `fd-table-scroll` or `fd-table-wrap`), shown at `docs/data.html#activity`
-- Parts: `fd-table-bulk` (inside `fd-table-wrap`), `fd-table-bulk-actions`, `fd-table-bulk-count`, `fd-table-cell`, `fd-table-check`, `fd-table-detail` (inside `fd-table`), `fd-table-empty`, `fd-table-empty-icon`, `fd-table-empty-text`, `fd-table-empty-title`, `fd-table-expand`, `fd-table-foot`, `fd-table-foot-actions`, `fd-table-foot-info`, `fd-table-group` (inside `fd-table`), `fd-table-group-count`, `fd-table-group-head` (child of `fd-table-group`), `fd-table-group-title`, `fd-table-group-toggle`, `fd-table-lead`, `fd-table-link`, `fd-table-rows`, `fd-table-scroll` (child of `fd-table-wrap`), `fd-table-skeleton`, `fd-table-state`, `fd-table-sub`, `fd-table-title`, `fd-table-trunc`, `fd-table-two`, `fd-table-wrap`, `fd-th-sort`
+- Parts: `fd-table-bulk` (inside `fd-table-wrap`), `fd-table-bulk-actions`, `fd-table-bulk-count`, `fd-table-cell`, `fd-table-check`, `fd-table-detail` (inside `fd-table`), `fd-table-empty`, `fd-table-empty-icon`, `fd-table-empty-text`, `fd-table-empty-title`, `fd-table-expand`, `fd-table-foot`, `fd-table-foot-actions`, `fd-table-foot-info`, `fd-table-ghost-bar`, `fd-table-ghost-row`, `fd-table-group` (inside `fd-table`), `fd-table-group-count`, `fd-table-group-head` (child of `fd-table-group`), `fd-table-group-title`, `fd-table-group-toggle`, `fd-table-lead`, `fd-table-link`, `fd-table-rows`, `fd-table-scroll` (child of `fd-table-wrap`), `fd-table-skeleton`, `fd-table-state`, `fd-table-sub`, `fd-table-title`, `fd-table-trunc`, `fd-table-two`, `fd-table-wrap`, `fd-th-sort`
 - Write: `<div class="fd-table-wrap"><div class="fd-table-scroll"><table class="fd-table" aria-label="…">…</table></div></div>`
 - On the root: `data-actions`, `data-col="fill|fit|lg|md|sm"`, `data-collapsible`, `data-expand`, `data-expanded`, `data-href`, `data-mono`, `data-muted`, `data-num`, `data-primary`, `data-select`, `data-skeleton`, `data-stack="hide" (or bare)`, `data-stack-only`, `data-stack-title`, `data-sticky`, `data-wrap`
 - On `fd-table-check`: `data-select-all`, `data-select-group`, `data-select-row`
 - On `fd-table-empty`: `data-tone="danger"`
+- On `fd-table-ghost-bar`: `data-size="lg|md|sm|xs"`
+- On `fd-table-ghost-row`: `data-fade="1|2"`
 - On `fd-table-group`: `data-state="closed"`
 - On `fd-table-group-count`: `data-auto`
 - On `fd-table-group-head`: `data-expand`, `data-select`
@@ -1497,4 +1558,4 @@ Parts with no class of their own: functions a page calls.
 - `theme-record`: Theme record, shown at `docs/tweaks.html#records`
 - `transitions`: Page transitions, shown at `docs/transitions.html#demo`
 
-196 components, patterns, layouts and sections; 1763 classes.
+204 components, patterns, layouts and sections; 1838 classes.

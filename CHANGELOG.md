@@ -6,8 +6,20 @@ describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 ## 2026-12-05.1
 
 No migration for Imprim itself (apps adopting `imprim-worker` apply `D1_SCHEMA_SQL` / `DO_SCHEMA_SQL` or
-`buildSchemaSql()` to their own database). Adds the zero-dependency `imprim-worker` (`0.1.0`) Cloudflare Worker adapter.
+`buildSchemaSql()` to their own database). Adds the zero-dependency `imprim-worker` (`0.1.0`) Cloudflare Worker adapter,
+upgrades Fire to `v0.19.1`, and adopts `fire-design/app-shell` helpers in `apps/web`.
 
+- **Fire `v0.19.1` and `fire-design/app-shell` adoption.**
+  - Upgrades `fire-design` from `v0.18.0` (`f3dcdc1`) to `v0.19.1` (`79c36cd`) across the root and `apps/web` packages,
+    picking up `0.18.1` `.fd-select > select::picker-icon` / narrow subnav focus-ring / `palettes.format()` precision
+    fixes, `0.19.0` primitives, and `0.19.1` `fire-design/app-shell` + standalone `themeToCss()` + `data-fd-preload`.
+    Refreshed `docs/fire/` reference docs and rebuilt Fire static and slim web assets.
+  - Adopts `createFireLight` (`fire-design/app-shell`) in `apps/web/src/lib/fire-light.ts`, `fire-design/app-shell/css`
+    in `apps/web/src/main.ts` (replacing the 26-tag manual `display: contents` list in `apps/web/src/app.css`), and
+    `fire-design/app-shell/testing` (`checkScreenContracts` + `checkRestPathParity`) in
+    `apps/web/scripts/contracts.test.mjs`. Keeps Imprim's custom `router.ts`, `api.ts`, `AccountScreen`/`AdminScreen`,
+    and classic `boot.js`/`head.js` pre-paint guards for 5-locale i18n, OAuth/MFA redirects, `keepalive` held actions,
+    and JS-off auth continuations.
 - **`packages/imprim-worker` (`0.1.0`).** Reusable Cloudflare Worker adapter built on `imprim-client` (`0.13.0`+),
   with deterministic single-file vendoring via [scripts/build-worker.mjs](scripts/build-worker.mjs) (`npm run build:worker`,
   writing SHA-256-pinned `dist/imprim-worker.mjs`), full TypeScript declarations ([index.d.ts](packages/imprim-worker/index.d.ts)),

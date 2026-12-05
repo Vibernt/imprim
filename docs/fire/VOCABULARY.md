@@ -113,5 +113,25 @@ The image ground, `data-ground="image"`: a picture behind the text, in `fd-site-
 
 `fd-viewswitch`, the same data in two views: `fd-viewswitch-item` buttons whose `data-value` names the panel with that `data-view`, inside `data-target` or the nearest `data-fd-views`; `data-size="md"`; `fd:change`.
 
+`fd-score`, an inline tabular-nums confidence or relevance pill (`data-tone="high|medium|low|neutral|accent|success|warning|danger|info|violet"`, `data-size="sm"`, `data-fd-vars="--_c-score: 0.98"`): parts `fd-score-bar` (holding `<i>`), `fd-score-val`, `fd-score-note`.
+
+`fd-workspace-switcher`, a sidebar project/workspace switcher with status dot and searchable popover: parts `fd-workspace-trigger`, `fd-workspace-meta`, `fd-workspace-name`, `fd-workspace-sub`, `fd-workspace-dot` (`data-tone`), `fd-workspace-popover`, `fd-workspace-search`, `fd-workspace-list`, `fd-workspace-item` (`role="option"`, `data-value`, `data-sub`, `data-tone`), `fd-workspace-item-text`, `fd-workspace-item-name`, `fd-workspace-item-sub`, `fd-workspace-item-status`, `fd-workspace-check`, `fd-workspace-empty`, `fd-workspace-foot` (`[data-workspace-add]`). `shell.selectWorkspace(switcher, value)`; `fd:change` `{ value, item, name, sub, tone }`, `fd:select` `{ action: "add", value: "add" }`.
+
+`fd-graph`, an interactive node-edge dependency, blast-radius and dual-cone overlap canvas (`data-layout="dag|ego"`, `data-size="sm|lg"`, `data-state="ready|loading|empty|capped"`): parts `fd-graph-summary`, `fd-graph-bucket` (`data-set="a|b|both"`), `fd-graph-banner`, `fd-graph-banner-text`, `fd-graph-stage`, `fd-graph-controls`, `fd-graph-ctrl`, `fd-graph-viewport`, `fd-graph-edges`, `fd-graph-edge`, `fd-graph-edge-label`, `fd-graph-nodes`, `fd-graph-node` (`data-state="focus|affected|changed|overlap|muted"`, `data-set="a|b|both"`), `fd-graph-node-head`, `fd-graph-node-kind`, `fd-graph-node-tag`, `fd-graph-node-title`, `fd-graph-node-meta`, `fd-graph-foot`, `fd-graph-legend`, `fd-graph-legend-item`, `fd-graph-legend-swatch`, `fd-graph-empty`. Functions `graph.renderGraph`, `selectNode`, `fitGraph`, `zoomGraph` in `fire/js/graph.js`; `fd:select` `{ id, node }`.
+
+`fd-codeblock` structured line highlights & inline diagnostic annotations: `fd-codeblock-lines`, `fd-codeblock-ln`, `data-start`, `data-highlight` + `data-tone="accent|warning|danger|info"`, `fd-codeblock-annotation` (`data-tone="danger|warning|info|accent"`), `fd-codeblock-annotation-rule`, `fd-codeblock-annotation-text`.
+
+`fd-workbench-grid`, an asymmetric two-column (1.62fr / 1fr) in-band stage + sticky inspector rail (`data-rail="start"`): parts `fd-workbench-grid-stage`, `fd-workbench-grid-rail`, `fd-workbench-grid-item` (`data-active="true"`), `fd-workbench-grid-scroll`.
+
+`fd-proportion-bar`, a declarative strict-CSP SVG stacked proportion bar + legend: parts `fd-proportion-bar-track`, `fd-proportion-bar-seg` (`data-tone="success|accent|warning|danger|info|violet|empty"`), `fd-proportion-bar-legend`, `fd-proportion-bar-item`, `fd-proportion-bar-dot`.
+
+`fd-tick-strip`, a declarative strict-CSP SVG bucketed activity cadence strip: part `fd-tick-strip-bar` (`data-level="idle|active|peak|danger"`).
+
+`fd-microbar`, an inline strict-CSP SVG relative-share micro-bar for table cells: parts `fd-microbar-cell`, `fd-microbar-track`, `fd-microbar-fill` (`data-tone`), `fd-microbar-val`.
+
+`fd-table` ghost-row empty preview: `fd-table-ghost-row` (`aria-hidden="true"`, `data-fade="1|2"`), `fd-table-ghost-bar` (`data-size="xs|sm|md|lg"`).
+
+`fd-option-picker`, a categorized multi-row option-pill selector (`data-layout="inline"`): parts `fd-option-picker-group`, `fd-option-picker-label`, `fd-option-picker-pills`, `fd-option-picker-pill` (`aria-checked|aria-pressed|aria-selected`). `nav.selectOption(pill)`; `fd:change` `{ value, item }`.
+
 Custom elements (not a family: each one is the root of a component above, and the catalogue maps it there): `fd-icon` (`icon`, `size`), `fd-chart` (`type`, `.data`), `fd-code` (`language`, `.code`), `fd-texture` (`pattern`, `marks`, …). Each element is its component's root and carries the root class (`fd-icon`, `fd-chart`, `fd-codeblock`, `fd-ascii`); use them in framework code, and the markup form on plain or server-rendered pages. The full list of attributes, properties and events is `contract/custom-elements.json`.
 - **Looks** (not classes): a look is a named, complete theme record (`steady`, `operator`, `folio`, `hearth`, `instrument`, `marquee`, `gentle`, `clear`; `contract/looks/named`, `LOOKS` in `fire/js/looks.js`). `?look=<name>` applies one before first paint and sets `data-fd-look` on `<html>`; Tweaks' Looks row applies one whole.

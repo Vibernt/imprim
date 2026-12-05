@@ -11,7 +11,7 @@ const steps = [
     [process.execPath, 'scripts/budgets.mjs'],
     ['npm', 'run', 'lint:markup', '--', 'src', 'index.html'],
     ['npm', 'run', 'lint:css'],
-    [process.execPath, '--test', 'scripts/smoke.test.mjs', 'scripts/admin-realm-smoke.test.mjs'],
+    [process.execPath, '--test', 'scripts/contracts.test.mjs', 'scripts/smoke.test.mjs', 'scripts/admin-realm-smoke.test.mjs'],
     [process.execPath, '--test', 'scripts/fire-review.test.mjs'],
 ];
 for (const [command, ...args] of steps) {

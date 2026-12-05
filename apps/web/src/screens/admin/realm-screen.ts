@@ -49,8 +49,8 @@ export abstract class AdminRealmScreen<T> extends FireLight {
     }
   };
 
-  protected override updated() {
-    super.updated();
+  protected override updated(changed: PropertyValues) {
+    super.updated(changed);
     if (this.isConnected) document.title = `${this.heading} · ${this.view.session.realm.display_name}`;
   }
 
