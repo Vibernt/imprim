@@ -5,11 +5,11 @@ A realm admin registers each app, in the console (`<issuer>/admin` → Clients),
 back-channel URLs. There is no self-service app registration; dynamic registration is for agents only. If the app
 is moving existing users to Imprim, import them first so they keep their ids as `sub`
 ([Operations](OPERATIONS.md#importing-existing-users)). The zero-dependency `imprim-client` package implements the relying-party flow. For Cloudflare Workers, the
-zero-dependency [imprim-worker](../packages/imprim-worker/README.md) adapter builds on `imprim-client` with ready-made
+zero-dependency [imprim-worker](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/README.md) adapter builds on `imprim-client` with ready-made
 OIDC login/callback/logout handlers, 7-day HttpOnly session and CSRF middleware (D1 and SQLite Durable Object storage),
 back-channel webhook handling, protected-resource MCP middleware (Bearer + DPoP + role ∩ scope), and shared-workspace
 sync (`node scripts/build-worker.mjs` writes the SHA-256-pinned `dist/imprim-worker.mjs` and sibling `dist/imprim-worker.d.mts`; see
-[MIGRATION.md](../packages/imprim-worker/MIGRATION.md)).
+[MIGRATION.md](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/MIGRATION.md)).
 
 ## Registration
 
@@ -57,13 +57,13 @@ For offline seeding, save a JSON object outside Git, for example:
 Generate the SQL:
 
 ```bash
-node scripts/seed-client.mjs client.json > client.sql
+node scripts/seed-client.mjs client.json --realm default > client.sql
 ```
 
 The script requires explicit methods, validates domain, callback, branding and agent settings, and generates SQL
-only. It accepts a 64-character lowercase SHA-256 hash (or explicit `null` for a public client); replace the
-placeholder. The row lands in the `default` realm (the column default) unless you add a `realm_id` to the SQL, and
-an existing client id fails rather than being overwritten. Review the SQL, then apply it with `wrangler d1
+only (including an `operator-cli` audit row). It accepts a 64-character lowercase SHA-256 hash (or explicit `null` for
+a public client); replace the placeholder. Pass `--realm <id>` (defaults to `default`) and optional `--issuer <url>`
+for validation; an existing client id fails rather than being overwritten. Review the SQL, then apply it with `wrangler d1
 execute`. The second-factor, DPoP, token exchange and user event settings are set in the console
 ([Configuration](CONFIGURATION.md#app-client-settings-clients)). Set up a provider's credentials
 ([Operations](OPERATIONS.md#provider-apps-per-realm)) before an app enables it; missing provider configuration
@@ -344,9 +344,6 @@ What each version changed:
 
 | Version | Change |
 |---|---|
-| 0.3.0 | Wire change: agent revocation events are `secevent+jwt`. `iss` is required on the authorization response. Error text handling, JWKS refresh after 10 minutes, a failed discovery is not cached. Details below. |
-| 0.4.0 | Step-up: `startLogin({ acrValues, maxAge })`; ID tokens carry `acr`. |
-| 0.5.0 | `verifyAccessToken` checks a DPoP proof for a bound token (`dpop`, `requireDpop`) and returns `dpop_jti`. |
 | 0.13.0 | Adds `timeoutMs` (default 10 s) on outbound fetches, `verifyWorkspaceEventToken` and `handleWorkspaceEvent`, `'passkey'` and custom provider slugs in `startLogin({ provider })`, and `dpopSigningAlgs` on `verifyAccessToken`. Refuses private JWK keys in DPoP proofs, refuses a DPoP proof sent with an unbound access token, validates `redirectUri` as a URL, deduplicates concurrent JWKS refreshes, cancels unread response bodies, and fixes TypeScript return types for `handleCallback`, `setWorkspaceProducts`, `createWorkspace`, and `machineClients`. |
 | 0.12.0 | `verifyAccessToken` returns a string `workspace_id` when present. `listGrants` accepts a `workspace_id` filter, and `registerWorkspaceResource` accepts `{ name }`. Workspace machine clients add `requestMachineClient`, `machineClientRequest`, `machineClients` and `disableMachineClient`. Access-token verification returns `accountable_sub` when present. |
 | 0.11.0 | `startLogin({ profile: true })` adds the `profile` scope, so the ID token carries `name`. `closeWorkspace(id, { releaseOwnHold: true })` releases the app's own hold only if the close succeeds. |
@@ -359,6 +356,9 @@ What each version changed:
 | 0.8.0 | Shared and personal workspace methods for confidential clients. `verifyBackchannel` accepts `workspace_token` and returns `kind: 'workspace'`. |
 | 0.7.0 | `listGrants` (paged, `sub` filter), `revokeGrant` and `introspect` for confidential clients. |
 | 0.6.0 | User lifecycle events: `event_token`, `verifyUserEventToken`, `handleUserEvent`, and `kind: 'user'` from `verifyBackchannel`. The package is named `imprim-client`. |
+| 0.5.0 | `verifyAccessToken` checks a DPoP proof for a bound token (`dpop`, `requireDpop`) and returns `dpop_jti`. |
+| 0.4.0 | Step-up: `startLogin({ acrValues, maxAge })`; ID tokens carry `acr`. |
+| 0.3.0 | Wire change: agent revocation events are `secevent+jwt`. `iss` is required on the authorization response. Error text handling, JWKS refresh after 10 minutes, a failed discovery is not cached. Details below. |
 
 Nothing new is on until an app's client turns it on: second factor, passwords, passkeys, DPoP, token exchange and
 user events all default to off. Shared workspaces require opt-in on the realm and the app.

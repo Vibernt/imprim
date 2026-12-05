@@ -1,13 +1,13 @@
 # Architecture
 
-Imprim is a Cloudflare Worker with D1 state, an email binding, rate-limit bindings, a Queue, an every-minute trigger and static assets for the Fire design system. The client package runs in app Workers or Node. Apps keep authorization, API tokens and their own sessions. Apps own workspace membership by default and can opt in to share membership and base roles through Imprim. See [Shared workspaces](WORKSPACES.md), [Protocol](PROTOCOL.md), [Deploying](DEPLOY.md) and [Operations](OPERATIONS.md).
+Imprim is a Cloudflare Worker with D1 state, an email binding, rate-limit bindings, a Queue, an every-minute trigger and static assets for the Fire design system. `packages/imprim-client` (`0.13.0`) runs in app Workers or Node, and `packages/imprim-worker` (`0.2.0`) adds ready-made Cloudflare Worker OIDC, session/CSRF, back-channel, MCP/DPoP, and workspace-sync glue on top of it. Apps keep authorization, API tokens and their own sessions. Apps own workspace membership by default and can opt in to share membership and base roles through Imprim. See [Shared workspaces](WORKSPACES.md), [Protocol](PROTOCOL.md), [Deploying](DEPLOY.md) and [Operations](OPERATIONS.md).
 
 ## Components
 
 | Component | Work |
 |---|---|
 | Worker routes | OIDC and agent OAuth endpoints, sign-in pages, account and admin APIs, machine endpoints. |
-| Account and admin app | `apps/web/`: a Lit app served as static assets with realm branding, language and Fire labels injected per request. It uses `GET /v1/me`, `GET /v1/i18n/<locale>.json`, `/v1/account/*` and `/admin/api/*` JSON APIs with the session cookie and CSRF and Origin checks. Account workspace routes require live workspace membership and reuse the guarded workspace writes. Admin APIs also enforce second-factor and freshness rules. |
+| Account and admin app | `apps/web/`: a Lit app built on `fire-design/app-shell` (`createFireLight<T>`, `iconMode: 'svg'`, `readCookie`) and served as static assets with realm branding, custom favicon, language and Fire labels injected per request. It uses `GET /v1/me`, the trimmed 256-key SPA catalogue at `GET /v1/i18n/<locale>.json` (`i18n/web-keys.mjs`), `/v1/account/*` and `/admin/api/*` JSON APIs with the session cookie and CSRF and Origin checks. Account workspace routes require live workspace membership and reuse the guarded workspace writes. Admin APIs also enforce second-factor and freshness rules. |
 | Pages | Server-rendered HTML built from [Fire](fire/README.md) components (`pages/ui.mjs`, `pages/layout.mjs`, `pages/console-layout.mjs`, `pages/shell.mjs`). Every text is escaped; sign-in and consent screens load no Fire JavaScript. |
 | Languages | `i18n/`: the request's language, chosen once per request from `ui_locales`, the person's saved language, `Accept-Language` and the brand, and the catalogues that translate English message ids ([Languages](TRANSLATING.md)). The admin console is English. |
 | Email | `services/email/`: every message as data, rendered as plain text and a branded HTML part in the recipient's language, with an inline logo; sent through the email binding. |
@@ -36,7 +36,7 @@ Migrations `0001` through `0038` create or extend these tables. Workspace child 
 | `magic_links` | Hashed email link, original browser binding, request reference and optional pending sign-up identity. |
 | `oauth_states` | Hashed upstream state, PKCE verifier, provider, nonce and sign-in or sign-up purpose. |
 | `sessions` | Hashed identity session and CSRF, `sid`, method, `amr`, second-factor time, admin scope, device, place and Google `hd`. |
-| `codes` | Single-use human OIDC code, redirect, challenge and session. |
+| `codes` | Single-use human OIDC code, redirect, challenge, session and authorization-time claim snapshot (`auth_time`, `amr`, `mfa_at`, `method`, `google_hd`, `sid`, migration `0036`). |
 | `access_tokens` | Hashed opaque UserInfo bearer token. |
 | `consumed_codes`, `agent_consumed_codes` | Human and agent code replay tombstones. |
 | `signing_keys` | Public JWK and sealed private JWK by realm, algorithm (ES256 or RS256) and generation. |
@@ -102,15 +102,15 @@ realm's and the app's branding: the name, the look's `<html>` attributes, the `/
 logo or mark (the brand's initial in a dot matrix until one is uploaded), the footer and `<html lang>` for the request's
 language. Every page ends with "Powered by Imprim". The account area (`/account/*`) and the admin console (`/admin/*`)
 run as the Lit single-page app in `apps/web/`, built into `apps/server/public/ui/` and served by the Worker through
-`web/serve.mjs` (which uses `HTMLRewriter` to inject `lang`, the look's `<html>` attributes, `/assets/theme.css`,
-`data-fd-brand` and `data-fd-labels` per request). Server-rendered mid-flow account pages (`/account/password`,
+`web/serve.mjs` (which uses `HTMLRewriter` to inject `lang`, the look's `<html>` attributes, `/assets/theme.css?v=…`,
+the realm's custom favicon, `data-fd-brand` and `data-fd-labels` per request). Server-rendered mid-flow account pages (`/account/password`,
 `/account/mfa`, `/account/email/confirm`) and legacy admin form responses still use `pages/shell.mjs`. Everything
 inserted is escaped or an asset id. Fire's own files come from static assets, and Fire classes are never restyled
 ([Branding](BRANDING.md), [Account and admin interface](WEB.md), [Fire](fire/README.md)).
 
 ## Keys and maintenance
 
-Private ES256 and RS256 JWKs are AES-256-GCM sealed with `SEALING_KEY` and `kid` as authenticated data. A successor is published one hour before its 90-day activation; old keys are retained for 24 hours after retirement. On an AES-GCM decryption failure (`OperationError`), if no other unretired key opens, Imprim fails closed (`503 key_unavailable`) without retiring any keys; if another key opens (a single damaged row) or on structural row corruption, only that corrupt row is retired and `oidc_key_unreadable` is audited. The optional `SEALING_KEY_PREVIOUS` secret provides a read fallback during offline key rotation. The client refetches JWKS after 10 minutes, refreshes once on an unknown `kid`, and falls back to keys up to 24 hours old only while the issuer is unreachable. Replacing `SEALING_KEY` requires an offline reseal of every sealed value. The every-minute trigger also removes expired short-lived rows, retains expired device rows for one day, deletes unused dynamic registrations after 30 days, and re-queues due pending outbox rows with exponential backoff ([Operations](OPERATIONS.md#retention-and-the-scheduled-handler)).
+Private ES256 and RS256 JWKs are AES-256-GCM sealed with `SEALING_KEY` and `kid` as authenticated data. A successor is published one hour before its 90-day activation; old keys are retained for 24 hours after retirement. On an AES-GCM decryption failure (`OperationError`), if no other unretired key opens, Imprim fails closed (`503 key_unavailable`) without retiring any keys; if another key opens (a single damaged row) or on structural row corruption, only that corrupt row is retired and `oidc_key_unreadable` is audited. The optional `SEALING_KEY_PREVIOUS` secret provides a read fallback during offline key rotation. The client refetches JWKS after 10 minutes, refreshes once on an unknown `kid`, and falls back to keys up to 24 hours old only while the issuer is unreachable. Replacing `SEALING_KEY` requires an offline reseal of every sealed value using `scripts/reseal-secrets.mjs` (see [Operations](OPERATIONS.md#keys-and-rotation)). The every-minute trigger also removes expired short-lived rows, retains expired device rows for one day, deletes unused dynamic registrations after 30 days, and re-queues due pending outbox rows with exponential backoff ([Operations](OPERATIONS.md#retention-and-the-scheduled-handler)).
 
 ## Limits, challenge and records
 

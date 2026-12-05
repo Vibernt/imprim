@@ -1,6 +1,9 @@
-# imprim-client 0.12.0
+# imprim-client 0.13.0
 
-Zero-dependency OIDC relying-party and resource-server client for any app of any realm. Versions up to 0.2.0 were
+Zero-dependency OIDC relying-party and resource-server client for any app of any realm. For Cloudflare Workers apps that
+also want ready-made login/callback/logout routes, 7-day `HttpOnly` session and CSRF cookies (D1 or SQLite Durable
+Object), back-channel handling, MCP/DPoP middleware, and workspace sync, see
+[`imprim-worker` `0.2.0`](../imprim-worker/README.md). Versions up to 0.2.0 were
 named `@vibernt/identity-client`. To move an app from that version, follow
 [Upgrading from identity-client 0.2.0](../../docs/CLIENTS.md#upgrading-from-identity-client-020); what each version
 changed is listed there.
@@ -9,12 +12,14 @@ Native ESM for Workers and Node 20+. `index.mjs` and `index.d.ts` are the packag
 entry points. Apps retain authorization, memberships, their own sessions and CSRF, and single-use browser-bound
 login transactions. See [client integration](../../docs/CLIENTS.md#worker-app-using-the-client).
 
-Use one long-lived `createClient({ issuer, clientId, redirectUri, resourcePrefixes, fetch })` instance per app
-configuration to share discovery and 24-hour JWKS caching. `redirectUri` is required for `startLogin` and
-`handleCallback`; verification-only clients can omit it. `resourcePrefixes`, when supplied, is an array of canonical
-HTTPS resource prefixes; an empty array denies every revocation resource. Matching requires the same origin and
-an exact path or path-segment prefix (not a string prefix such as `/w` matching `/wrong`). Configuration is copied
-at creation. Network/key failures throw `IdentityError`; no alternate issuer or stale-key fallback is used.
+Use one long-lived `createClient({ issuer, clientId, redirectUri, resourcePrefixes, timeoutMs, fetch })` instance per
+app configuration to share discovery and 24-hour JWKS caching (concurrent JWKS refreshes are deduplicated, and outbound
+fetches default to a 10-second `timeoutMs`). `redirectUri` is validated as a URL and required for `startLogin` and
+`handleCallback`; verification-only clients can omit it. `startLogin({ provider })` accepts `'email'`, `'password'`,
+`'passkey'`, `'github'`, `'google'`, or any configured realm provider slug. `resourcePrefixes`, when supplied, is an
+array of canonical HTTPS resource prefixes; an empty array denies every revocation resource. Matching requires the same
+origin and an exact path or path-segment prefix (not a string prefix such as `/w` matching `/wrong`). Configuration is
+copied at creation. Network/key failures throw `IdentityError`; no alternate issuer or stale-key fallback is used.
 
 Pass `{ idToken: true }` as the third argument to `handleCallback` to receive `{ claims, idToken }` after verification.
 Store the ID token with the app's server-side session, send it only to Imprim as `actor_token`, and never send it to a browser or write it to a log.
@@ -22,7 +27,7 @@ Store the ID token with the app's server-side session, send it only to Imprim as
 ## Back-channel events
 
 Apps must expire a session minted from identity sign-in within 30 days of that sign-in; shorter is better (seven days is a good default).
-The issuer retains each app-session association for 30 days after creation. Block, delete, logout and merge
+The issuer retains each app-session association for 30 days after the last token exchange. Block, delete, logout and merge
 send human logout events only to clients with an unexpired association. A local session renewal does not extend
 the association; use a new identity sign-in before creating a session beyond this limit.
 
@@ -46,17 +51,22 @@ No kind accepts `nonce`, and no verifier accepts another kind's token.
   `mfa-reset`, nonempty `sub` and `jti`, and an integer `toe` (when the change happened). Returns
   `{ sub, jti, event, data, toe, iat, exp }`; `data` is `{ fields }` for `user-updated` (which of `name` and `email`
   changed, never the value) and `{ into }` for `user-merged`. Apply the event with the latest `toe` for each person.
+- `client.verifyWorkspaceEventToken(token, { clockSkewSeconds? })` (0.13.0) verifies `typ: secevent+jwt` and an
+  issuer-relative workspace event (`workspace-member-added`, `workspace-member-removed`, `workspace-role-changed`,
+  `workspace-updated`, `workspace-products-changed`, `workspace-closed`). Returns
+  `{ event, workspaceId, sub, version, payload, jti, toe, iat, exp }`.
 - `client.verifyBackchannel(form, options?)` accepts `URLSearchParams` or `FormData` with exactly one string
   token field. It returns `{ kind, claims }`, with `kind` set to `'logout'`, `'revocation'`, `'user'` or
-  `'workspace'`. For `workspace_token`, it verifies `typ: secevent+jwt` and an issuer-relative workspace event.
-  Its claims are `{ event, workspaceId, sub, version, payload, jti }`, with `sub` set on member events.
+  `'workspace'`. For `workspace_token`, it delegates to `verifyWorkspaceEventToken`.
   Deduplicate `jti`, apply higher versions and catch up through `workspaceMembers`.
 
-`verifyBackchannel`, `verifyLogoutToken` and `verifyRevocationToken` are also named exports taking client configuration plus optional `clockSkewSeconds` as their second
-argument, for example `verifyRevocationToken(token, { issuer, clientId, resourcePrefixes, fetch })`. These one-shot
-calls create a new client; use the instance methods for shared caches. `handleBackchannelLogout(request)`,
-`handleAgentRevocation(request)` and `handleUserEvent(request)` take a form-encoded POST and accept only their own
-kind. They return `{ sub, sid, jti }`, `{ sub, grant_id, resource, jti }` and `{ sub, event, data, toe, jti }`.
+`verifyBackchannel`, `verifyLogoutToken`, `verifyRevocationToken`, `verifyUserEventToken` and
+`verifyWorkspaceEventToken` are also named exports taking client configuration plus optional `clockSkewSeconds` as
+their second argument, for example `verifyRevocationToken(token, { issuer, clientId, resourcePrefixes, fetch })`. These
+one-shot calls create a new client; use the instance methods for shared caches. `handleBackchannelLogout(request)`,
+`handleAgentRevocation(request)`, `handleUserEvent(request)` and `handleWorkspaceEvent(request)` (0.13.0) take a
+form-encoded POST and accept only their own kind. They return `{ sub, sid, jti }`, `{ sub, grant_id, resource, jti }`,
+`{ sub, event, data, toe, jti }` and `{ event, workspaceId, sub, version, payload, jti }`.
 
 A single receiver URI can handle all four kinds.
 
@@ -210,8 +220,10 @@ const claims = await identity.verifyAccessToken(token, { audience: resource,
 // claims.dpop_jti is set for a bound token: refuse (claims.cnf.jkt, claims.dpop_jti) seen in the last five minutes.
 ```
 
-A bound token verified without `dpop` fails with `invalid_dpop_proof`; a bearer token still verifies as before.
-`requireDpop: true` refuses bearer tokens, for an app whose client sets `agent_dpop: required`.
+A bound token verified without `dpop` fails with `invalid_dpop_proof`; sending a DPoP proof with an unbound access token
+or using a private JWK in a DPoP proof is also refused (`0.13.0`). A bearer token still verifies as before.
+`requireDpop: true` refuses bearer tokens, for an app whose client sets `agent_dpop: required`, and `dpopSigningAlgs`
+(`0.13.0`) restricts accepted DPoP proof signing algorithms.
 
 **Profile scope (0.11.0).** `startLogin({ profile: true })` asks for `openid email profile`; the ID token then carries `name` whenever the person has set one, so an absent `name` means none.
 

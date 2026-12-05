@@ -35,7 +35,7 @@ apps can opt in to membership and base roles managed by Imprim. Users imported w
 | `GET`/`POST /workspace-join` | [Hosted workspace choice](WORKSPACES.md#adding-a-product-to-an-existing-workspace) for a pending interactive app authorization. Requires its browser and signed-in account. The form posts `request_id`, `workspace_id`, `action` and CSRF from the issuer's Origin. |
 | `GET`/`POST /workspace-access` | Explains a refused shared-app sign-in when the signed-in member has a team that does not use the product and there was no hosted join offer. Requires the browser currently bound to the request and the account. POST takes `request_id` and session CSRF from the issuer's Origin, consumes the request once and returns `access_denied`, `state` and `iss` to the registered callback. |
 | `POST /switch-account` | Takes `request_id` and session CSRF from the issuer's Origin. Checks the current browser binding, signs out the identity session with back-channel logout, and returns to `/login?request_id=…` with the authorization request still open. |
-| `GET /login` | App email fragment confirmation or realm entry. The browser bound to a live `request_id` can reopen the app's sign-in form. `view=signup` opens sign-up when the request qualifies. In `any_browser`, confirmation may show the app's brand and language for an eligible live request in another browser. With no app in view, the page links to the short public app list ([next steps](#next-steps-on-pages-that-stop)). |
+| `GET /login`, `POST /login` | App email fragment confirmation, sign-in form or realm entry. The browser bound to a live `request_id` can reopen the app's sign-in form; `view=signup` opens sign-up when the request qualifies. `POST /login` handles native JS-off email-link, sign-up and password submissions with Origin, browser-cookie, Turnstile and rate-limit checks. In `any_browser`, confirmation may show the app's brand and language for an eligible live request in another browser. With no app in view, `GET /login` links to the short public app list ([next steps](#next-steps-on-pages-that-stop)). |
 | `GET /admin/login`, `POST /admin/login`, `GET /admin/check-email` | Built-in Imprim console sign-in, link confirmation and check-email screens. The same-origin form uses the administrator roster and the original browser. |
 | `GET /check-email`, `/signup-pending`, `/signed-in`, `/signed-out`, `/error` | Hosted confirmation and [next steps](#next-steps-on-pages-that-stop). `/signed-in` requires a current identity session. |
 | `GET /device`, `GET`/`POST /agent/consent` | The code entry, account check and approval pages for agents. A valid device code starts a browser-bound app request. A signed-in person can continue to consent or switch accounts. |
@@ -46,8 +46,9 @@ apps can opt in to membership and base roles managed by Imprim. Users imported w
 | `GET /v1/account/sessions` | Current sessions, remembered browsers and app sessions. Each identity session includes `expires_at` in Unix milliseconds. Each app session includes a nullable `href` for its registered sign-in address. |
 | `POST /v1/account/apps` | JSON `{client_id}` signs the person out of that app, without clearing its last-sign-in time. |
 | `POST /v1/account/passkeys/rename` | JSON `{id,name}` names a passkey owned by this person in this realm, with recent MFA. Returns `{}`. |
+| `GET /v1/i18n/<locale>.json` | Trimmed 256-key SPA translation catalogue (`apps/server/src/i18n/web-keys.mjs`), cached by catalogue hash; server-only and email-only strings stay off the wire. |
 | `GET /assets/local.css`, `/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/console-sign-in.js`, `/assets/passkey.js` | Imprim's stopgap CSS (empty unless Fire lacks something; pages link it only when it has rules, with a hash of its content as `?v=`) and hosted page scripts; one-hour cache. |
-| `GET /assets/theme.css[?client=id]` | The brand's Fire look as `<html>`-level custom properties for the realm, or an app in it; five-minute cache ([Branding](BRANDING.md)). |
+| `GET /assets/theme.css[?client=id&v=<hash>]` | The brand's Fire look as `<html>`-level custom properties for the realm, or an app in it; five-minute cache with `?v=` cache-busting on branding saves ([Branding](BRANDING.md)). |
 | `GET /assets/brand/<sha256>` | An uploaded logo or mark of this realm, sandboxed (`CSP: default-src 'none'; style-src 'unsafe-inline'; sandbox`, `nosniff`); 404 otherwise. |
 | `GET /fire/*`, `/imprim/*` | Static assets (Fire, and the console's branding editor module), served before the Worker with `nosniff` and `Cross-Origin-Resource-Policy: same-origin`. |
 
@@ -139,7 +140,9 @@ Public clients have a NULL secret hash and send `client_id` without Authorizatio
 Public clients cannot register invitations. Every client sends a PKCE S256 verifier of 43–128 characters, except a
 classic OpenID Connect app whose request had no challenge, which must send none.
 
-Codes are random 256-bit opaque values stored only by SHA-256. Lifetime: 60 seconds. The atomic claim uses
+Codes are random 256-bit opaque values stored only by SHA-256. Lifetime: 60 seconds. Each code snapshots its
+authorization-time claims (`auth_time`, `amr`, `mfa_at`, `method`, `google_hd`, `sid`, migration `0036`) when issued,
+so a later session continuation cannot rewrite an in-flight ID token. The atomic claim uses
 `DELETE … RETURNING` bound to client, exact redirect, PKCE digest (empty for a classic request without one) and expiry. A consumed-code tombstone is written
 in the same D1 batch; a known replay is refused and audited. Wrong credentials or verifier do not consume a code.
 Only a currently active user with an unexpired identity session, admitted to this client, can exchange a code.
@@ -188,16 +191,17 @@ must equal the issuer. Credentials are discoverable and need user verification (
 - **Signature counter:** it must move forward atomically, so a cloned hardware key is refused. Synced passkeys
   report zero, so they get no clone detection. Replay is stopped by the single-use challenge.
 - **Strict parsing:** attestation must be `none` with an empty statement, and extensions must parse. No trailing
-  bytes are allowed, backup state without eligibility is refused, and EC and Ed25519 keys must be 32 bytes. Sign-in
-  needs `userHandle`.
-- **Recovery codes:** the first factor of any kind comes with them; removing the last factor voids them.
+  bytes are allowed, backup state without eligibility is refused, duplicate credential IDs and unsupported COSE
+  algorithms are rejected, and EC and Ed25519 keys must be 32 bytes. Sign-in needs `userHandle`; imported `user.id`
+  values longer than 64 bytes use a deterministic 32-byte SHA-256 WebAuthn handle.
+- **Recovery codes:** the first factor of any kind comes with them (shown before naming the passkey); removing the last factor voids them.
 - **Sign-in:** a passkey sign-in counts as multi-factor: `amr` is `hwk` (or `swk` for a synced passkey), `user` and
   `mfa`, and `acr` is MFA. The administrator console requires email-link sign-in and accepts passkeys as the second factor.
-- **Second factor:** at `/mfa`, a passkey sits beside authenticator apps.
+- **Second factor:** at `/mfa`, a passkey sits beside authenticator apps; passkey-only accounts see **Confirm with a passkey** as the primary step.
 - **Adding and removing:** adding one follows the rule for any factor (a fresh sign-in, or a fresh second factor when
   one exists). Removing one needs a fresh second factor. Each change is audited and emailed.
 
-**Account pages** (`/account`, `/account/security`, `/account/sessions`, `/account/agents`). A signed-out visit to `/account…` or `/mfa` gets a 401 page explaining that
+**Account pages** (`/account`, `/account/apps`, `/account/workspaces`, `/account/workspaces/{id}`, `/account/security`, `/account/sessions`, `/account/agents`). A signed-out visit to `/account…` or `/mfa` gets a 401 page explaining that
 the account opens from an app's sign-in, with that sign-in's [next step](#next-steps-on-pages-that-stop) (administrators can use `/admin/login`). API POSTs without a live session answer JSON `login_required`. A signed-in person manages:
 - **Profile:** a display name, sent as `name` with the `profile` scope.
 - **Email:** changing it needs proof at both ends. That is an email-link sign-in within ten minutes for the current
@@ -212,7 +216,8 @@ the account opens from an app's sign-in, with that sign-in's [next step](#next-s
 - **Apps:** sign out of one app (back-channel logout).
 - **Connected agents:** name or revoke a connection.
 - **Deletion:** needs the typed email, a sign-in within ten minutes and, with a factor, a second factor within ten
-  minutes. Self-deletion is blocked (`409 last_owner`) while the person is the sole owner of an active team workspace.
+  minutes. Self-deletion (and admin deletion) is blocked (`409 last_owner`) while the person is the sole owner of an
+  active team workspace, and blocked (`409 workspace_held`) while the person's personal workspace has an active hold.
   It ends identity and app sessions, revokes agent grants with revocation events, and removes every sign-in method.
 
 **Security notices** go to the account's address for:
@@ -721,10 +726,11 @@ See [Control plane](CONTROL_PLANE.md) for all `/admin` and `/admin/api/*` routes
 CSRF and Origin enforcement, reauthentication, transactional audit, block, merge and delete behaviour, and key
 rotation.
 
-The console registers inactive client drafts at `POST /admin/api/clients/editor/drafts`. Activation at
-`POST /admin/api/clients/:id/activate` requires a valid HTTPS back-channel URI. It creates the live client and
-returns its generated secret once. Use `GET /admin/api/clients?include_drafts=1` to list drafts alongside live
-clients. The full configuration still creates a live client at `POST /admin/api/clients`.
+The console registers inactive client drafts at `POST /admin/api/clients/editor/drafts`, deletes an unactivated draft
+at `POST /admin/api/clients/:id/delete-draft`, and activates it at `POST /admin/api/clients/:id/activate` (which
+requires a valid HTTPS back-channel URI, creates the live client and returns its generated secret once). Use
+`GET /admin/api/clients?include_drafts=1` to list drafts alongside live clients. The full configuration still creates
+a live client at `POST /admin/api/clients`.
 
 `GET /admin/api/users` includes `display_name`, `last_sign_in` (UTC milliseconds or null) and `total` across the
 current search. User detail includes sign-in methods, verification methods and the total agent grant count.

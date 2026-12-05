@@ -23,11 +23,12 @@ npm run check
 
 The suite runs the Worker's request handler against real in-memory SQLite behind a D1-shaped harness, with fake
 email, rate-limit, queue and provider responses (including locally signed Google ID tokens and fake JWKS
-endpoints). It opens no listener and sends no email. `check` validates ESM syntax, zero runtime dependencies or
-imports, translation catalogues (`scripts/i18n.mjs`), and—when `apps/web/node_modules` is installed—the `imprim-web`
-typecheck and Fire markup lint. Passing both does not prove native browser cookie behaviour, real mail delivery,
-Cloudflare rate limits, Worker egress, Queue delivery or OpenID conformance: those are
-[release gates](#release-gates).
+endpoints), alongside the `imprim-client`, `imprim-worker` (including real `workerd`) and `examples/mcp-probe`
+suites. It opens no listener and sends no email. `check` validates ESM syntax, zero runtime dependencies or
+imports, translation catalogues and the 256-key SPA bundle (`scripts/i18n.mjs`, `apps/server/src/i18n/web-keys.mjs`),
+and—when `apps/web/node_modules` is installed—the `imprim-web` typecheck and Fire markup/copy lint (`--copy`). Passing
+both does not prove native browser cookie behaviour, real mail delivery, Cloudflare rate limits, Worker egress, Queue
+delivery or OpenID conformance: those are [release gates](#release-gates).
 
 ## Admin console
 
@@ -328,7 +329,7 @@ Keep the app's old authentication tables until the switch has run cleanly for at
 
 Before a release reaches people, on staging:
 
-- `npm run check` and `npm run test:quiet` pass on the release commit.
+- `npm run check`, `npm run test:quiet`, and `npm --prefix apps/web run check` (slim build, size budgets, `fire lint --copy`, screen/REST contracts, Playwright smoke tests in all five languages, and the 116-screen `fire review` gate) pass on the release commit.
 - Each sign-in method an app enables works end to end in Chrome and Safari, including Turnstile and the CSP.
 - Real email reaches Gmail, Outlook and iCloud inboxes.
 - An agent connects by code flow and by device code; a revocation reaches the app's back-channel URI; an admin

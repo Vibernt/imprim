@@ -27,9 +27,10 @@ workspace.
 
 The person chooses one of their active workspaces that uses the product, including in the device flow. A redirect
 flow can replace a connection for the workspace they choose. The resource stays the token's audience and
-`workspace_id` identifies the chosen workspace. Use client 0.12.0 to read that claim and check the person's current
-role in the workspace on every call. To connect a second workspace, the person approves another grant.
-See [shared workspaces](WORKSPACES.md#agents) and the [client example](../packages/imprim-client/README.md#one-resource-for-every-workspace).
+`workspace_id` identifies the chosen workspace. Use `imprim-client` `0.13.0` (or `imprim-worker` `0.2.0` on Cloudflare
+Workers) to read that claim and check the person's current role in the workspace on every call. To connect a second
+workspace, the person approves another grant.
+See [shared workspaces](WORKSPACES.md#agents) and the [client example](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md#one-resource-for-every-workspace).
 
 For an unattended worker that acts for one workspace under an owner or admin's accountability, see
 [Machine clients](WORKSPACES.md#machine-clients).
@@ -77,8 +78,11 @@ Client ID metadata fetches accept HTTPS JSON only. The document's `client_id` mu
 
 Agent redirects are exact HTTPS URLs or HTTP loopback on `localhost`, `127.0.0.1` or `[::1]`. Only the loopback port can vary at authorization; exchange uses the exact requested URI. Resources are canonical HTTPS URLs with no query, fragment or encoded slash, backslash or dot. A request with duplicate `resource` parameters or multiple owners fails. Agent codes are single-use and live 60 seconds. Dynamic registrations unused for 30 days are rejected and swept. No failed metadata fetch switches to dynamic registration.
 
-Client 0.2.0 requires `grant_id` in access JWTs, so apps can deny exactly `(sub, aud, grant_id)` after a verified
-revocation. See the [back-channel handler and adoption steps](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md).
+`imprim-client` requires `grant_id` in access JWTs (since `0.2.0`), so apps can deny exactly `(sub, aud, grant_id)`
+after a verified revocation. On Cloudflare Workers, `imprim-worker` (`0.2.0`) wires metadata, Bearer/DPoP
+verification, DPoP `jti` replay protection, revocation checks, and `role ∩ scope` intersection together. See the
+[`imprim-client`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md) and
+[`imprim-worker`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/README.md) READMEs.
 
 Access JWTs also carry `grant_issued_at`: when the person approved the grant, in seconds. Unlike `iat`, it never
 changes when the agent refreshes, so a resource can demand a fresh approval for a dangerous action (for example a

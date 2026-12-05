@@ -15,7 +15,7 @@ A small MCP server that accepts agents through Imprim. It does two jobs:
 | `GET /.well-known/oauth-protected-resource/w/<workspace>/mcp` | Protected Resource Metadata (RFC 9728) naming the issuer. |
 | `POST /mcp` | Product-wide MCP resource. The person picks a workspace at consent. Requires `PRODUCT_RESOURCE=on`. |
 | `GET /.well-known/oauth-protected-resource/mcp` | Metadata for the product resource. Requires `PRODUCT_RESOURCE=on`. |
-| `POST /backchannel` | Verifies `logout_token`, `revocation_token` and `event_token`, records each once by `jti`. |
+| `POST /backchannel` | Verifies `logout_token`, `revocation_token`, `event_token` and `workspace_token`, records each once by `jti`. |
 | `GET /agent/client.json` | A client ID metadata document for the scripted agent below (declares the device grant). |
 
 Workspace routes use `WORKSPACES` (`team-one,team-two`). `whoami` returns the subject (`sub`), the client

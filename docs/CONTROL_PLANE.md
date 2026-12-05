@@ -113,7 +113,7 @@ A draft cannot sign in, exchange tokens or appear on the public directory, and c
 configuration, including a back-channel URL. Activation validates the complete configuration, then claims the draft,
 creates the client and appends the audit event in one batch. The server generates a random secret and stores only its SHA-256 digest; neither the
 secret nor the digest appears in later reads or audit. Other settings are listed in
-[Configuration](CONFIGURATION.md#app-client-settings-clients). The [Lit client editor](../apps/web/src/screens/admin/client/editor.ts)
+[Configuration](CONFIGURATION.md#app-client-settings-clients). The [Lit client editor](https://github.com/Vibernt/imprim/blob/main/apps/web/src/screens/admin/client/editor.ts)
 uses Fire controls for URL lists, scope pairs, choices and switches. Branding overrides use a JSON code field. The
 editor submits JSON to the admin API and shows the outcome in a toast. Existing form POST URLs still accept
 their original fields. When the Worker rejects a legacy form submitted by an authenticated admin asking for HTML,
@@ -176,8 +176,10 @@ events use `event_token`, and workspace events use `workspace_token` ([Protocol]
 `verifyLogoutToken`, `verifyRevocationToken`, `verifyUserEventToken`, `verifyWorkspaceEventToken`,
 `handleBackchannelLogout`, `handleAgentRevocation`, `handleUserEvent`, `handleWorkspaceEvent`, and
 `verifyBackchannel(form)`, which accepts all four event types at one URI. They
-verify only; durable deduplication and the effect stay with the app. See the [package
-README](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md).
+verify only; durable deduplication and the effect stay with the app (on Cloudflare Workers, `imprim-worker` `0.2.0`'s
+`handleBackchannel` provides atomic `jti` deduplication, logout fences, grant denials, and workspace sync out of the
+box). See the [`imprim-client`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md) and
+[`imprim-worker`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/README.md) READMEs.
 
 The action response confirms local revocation and labels delivery as asynchronous. Configuration shows pending counts,
 the oldest pending event and clients missing a destination. A missing URI or failed dependency never counts as

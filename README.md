@@ -86,7 +86,7 @@ Agent ─── code / device ─────┼──> Imprim (Worker) ──�
 App ───── OIDC / OAuth ──────┤        │                ├── Email: sign-in links and security notices
 Service ── private_key_jwt ──┘        │                ├── GitHub, Google, Microsoft, Apple, OIDC, Turnstile
                                       │                └── Static assets: the Fire design system
-App MCP server <── signed access tokens ── verified with imprim-client, intersected with the person's role
+App MCP server <── signed access tokens ── verified with imprim-client / imprim-worker, intersected with the person's role
 ```
 
 Standards: OIDC Core with PKCE S256 and `iss` in responses (RFC 9207); OAuth 2.0 Authorization Server Metadata
@@ -100,7 +100,7 @@ Logout; Security Event Tokens (RFC 8417); Token Introspection (RFC 7662) and Rev
 | I want to | Read | Or tell my coding agent |
 |---|---|---|
 | Run Imprim | [Deploying](docs/DEPLOY.md) | *"Deploy Imprim to my Cloudflare account as staging, following docs/DEPLOY.md. Show me every command and SQL file first and ask me for each secret."* |
-| Add sign-in to my app | [Integrating](docs/INTEGRATE.md) | *"Add sign-in with Imprim (issuer https://id.example.com, client my-app) to this app using imprim-client. Keep our sessions and roles, key users on (iss, sub), and add negative tests."* |
+| Add sign-in to my app | [Integrating](docs/INTEGRATE.md) | *"Add sign-in with Imprim (issuer https://id.example.com, client my-app) to this app using imprim-client (or imprim-worker on Cloudflare Workers). Keep our sessions and roles, key users on (iss, sub), and add negative tests."* |
 | Let agents use my app | [Integrating §4](docs/INTEGRATE.md#4-accept-agents-on-your-mcp-server) | *"Protect our MCP endpoint with Imprim: serve resource metadata, return the challenge, verify each token's exact audience, and check the person's role on every call."* |
 | Connect my agent | Nothing to set up | *"Connect to the MCP server at https://app.example.com/w/team-one/mcp."* |
 
@@ -128,9 +128,10 @@ npm run check
 | `apps/server/public/` | Static assets: generated Fire assets (`fire/`), the built app (`ui/`) and `_headers` |
 | `apps/web/` | The Lit account and admin app |
 | `apps/server/migrations/` | D1 schema, `0001` to `0038` |
-| `packages/imprim-client/` | Zero-dependency client for apps and MCP servers |
+| `packages/imprim-client/` | Zero-dependency client (`0.13.0`) for apps and MCP servers (`dist/imprim-client.mjs`) |
+| `packages/imprim-worker/` | Zero-dependency Cloudflare Workers adapter (`0.2.0`) on top of `imprim-client` (`dist/imprim-worker.mjs` + `.d.mts`) |
 | `examples/mcp-probe/` | A complete MCP server that accepts agents through Imprim, and a scripted agent that tests it |
-| `scripts/` | Offline SQL generators for realms, clients and user imports; checks (including translations); email preview; client build |
+| `scripts/` | Offline SQL generators for realms, clients, user/workspace imports, and `SEALING_KEY` resealing; checks (including i18n); email preview; `imprim-client` and `imprim-worker` builds |
 | `tests/` | `node:test` suites on a real SQLite harness, including negative tests at every trust boundary |
 | `docs/` | Guides, protocol, security and operations ([index](docs/README.md)) |
 | `docs/fire/` | Fire's guide, writing rules and class vocabulary, and how Imprim uses Fire |

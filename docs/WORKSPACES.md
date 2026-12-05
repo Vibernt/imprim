@@ -1,6 +1,6 @@
 # Shared workspaces
 
-Status: built (migrations `0024`, `0027`, `0029`, `0030` and `0031`, client `0.12.0`). This page is the specification; the code matches it.
+Status: built (migrations `0024`, `0027`, `0029`, `0030`, `0031`, `0037` and `0038`; `imprim-client` `0.13.0`, `imprim-worker` `0.2.0`). This page is the specification; the code matches it.
 
 By default each app keeps its own workspaces, memberships and roles, and Imprim only admits people per app. A realm
 can instead hold **shared workspaces** for a family of products. Imprim then keeps each workspace's members, base
@@ -69,6 +69,7 @@ CREATE TABLE workspace_event_outbox (
     'workspace-updated','workspace-products-changed','workspace-closed')),
   payload TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(payload)), version INTEGER NOT NULL, uri TEXT, created INTEGER NOT NULL,
   queued_at INTEGER, delivered_at INTEGER, delivery_state TEXT NOT NULL DEFAULT 'pending', last_error TEXT
+  -- migration 0037 adds attempts, next_attempt_at and last_attempt_at for exponential retry backoff
 );
 -- the same three indexes user_event_outbox has: pending, retention, expiry
 ALTER TABLE clients ADD COLUMN product TEXT CHECK(product IS NULL OR (length(product) BETWEEN 2 AND 40));
@@ -283,13 +284,19 @@ tokens last 60 seconds. The accountable person can renew a live client for the a
 `agent_max_grant_days` or disable it from Account › Agents. The realm admin console can also disable it.
 [Machine tokens](PROTOCOL.md#machines-introspection-revocation-and-the-app-grant-api).
 
-## Client `0.12.0`
+## Client `0.13.0` and `imprim-worker` `0.2.0`
 
 Client `0.8.0` added these calls; `0.8.1` lets `handleCallback(url, values, { idToken: true })` return
 `{ claims, idToken }` for `actor_token`. Client `0.8.2` refuses redirects so the client works inside Cloudflare Workers.
 Client `0.8.3` types `created_via`. Client `0.9.0` adds `joinableWorkspaces`; `0.9.1` sends an omitted `add` or `remove` as an empty list; `0.10.0` adds
 `user(sub)`. Client `0.11.0` adds `closeWorkspace(id, { releaseOwnHold: true })`. Client `0.12.0` reads the
 workspace claim in access tokens and supports `registerWorkspaceResource(id, resource, { name })` and [machine clients](#machine-clients).
+Client `0.13.0` adds `verifyWorkspaceEventToken`, `handleWorkspaceEvent`, and configurable `timeoutMs` (default 10 s).
+
+On Cloudflare Workers, [`imprim-worker` `0.2.0`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/README.md)
+adds pluggable D1 and SQLite Durable Object workspace sync on top of `imprim-client`: full-snapshot version-gap recovery,
+mid-pagination version-conflict rejection, product-removal closure/reopen, permanent `workspace-closed` tombstones (even
+for unsynced workspaces whose upstream snapshot returns `404`), login reconciliation, and periodic sweeps.
 
 `memberships(sub)`, `joinableWorkspaces({ actorToken })`, `workspace(id)`, `workspaceMembers(id, { limit, cursor })`,
 `createWorkspace`, `renameWorkspace`, `setWorkspaceProducts`, `inviteToWorkspace`, `workspaceInvitations`,

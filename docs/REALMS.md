@@ -5,7 +5,7 @@ A realm is one brand on a shared Imprim deployment. Each realm has:
 | Per realm | Where it lives |
 |---|---|
 | Issuer and host, for example `https://id.example.com` | `realms.issuer`, plus a custom domain route on the Worker |
-| Signing keys and JWKS | `signing_keys.realm_id` (one ring, one rotation schedule, one emergency revocation per realm) |
+| Signing keys and JWKS | `signing_keys.realm_id` (ES256 and RS256 rings, shared rotation schedule and emergency revocation per realm) |
 | Users, provider identities, sessions, admissions | `users.realm_id`, `user_identities.realm_id` |
 | Provider credentials, Turnstile, email sender, email-link policy, branding | `realms.config`, with secrets named as Worker secrets |
 | Admins | `admins(realm_id, email, role)` |
@@ -103,7 +103,7 @@ role comes from the D1 roster, never from a committed variable.
 
 | Role | Can |
 |---|---|
-| `realm` | Clients, users, sessions, service clients, branding and audit of that realm |
+| `realm` | Clients, users, sessions, service clients, workspaces, sign-up requests, branding and audit of that realm |
 | `platform` | Everything a realm admin can, plus create and edit realms, manage any realm's admin roster, and rotate or revoke the signing keys of the realm they signed in to |
 
 A `realm` administrator uses the realm's apps and self-serve sign-up under the same admission rules as anyone

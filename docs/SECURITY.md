@@ -7,7 +7,8 @@ Identity crosses browser, app, provider, email and agent boundaries. A valid ide
 | Threat | Implemented control |
 |---|---|
 | Redirect or client substitution | App callbacks and logout returns must match registered strings exactly. HTTPS is required except exact development loopback. Agent redirects permit HTTPS or HTTP loopback; only the loopback port can vary at authorization. |
-| Intercepted authorization code | S256 PKCE is mandatory, except for a confidential app an operator switches to classic OpenID Connect, which then relies on its client secret, `state` and, if it sends one, the nonce, as OpenID Connect Core does. Such an app cannot drop half of PKCE: a code issued with a challenge needs the verifier, and one issued without refuses it. Public clients and agents always use PKCE. App and agent codes live 60 seconds and are atomically single-use. Known human code replay is audited. |
+| Intercepted authorization code | S256 PKCE is mandatory, except for a confidential app an operator switches to classic OpenID Connect, which then relies on its client secret, `state` and, if it sends one, the nonce, as OpenID Connect Core does. Such an app cannot drop half of PKCE: a code issued with a challenge needs the verifier, and one issued without refuses it. Public clients and agents always use PKCE. App and agent codes live 60 seconds, snapshot authorization-time claims (`0036`), and are atomically single-use. Known human code replay is audited. |
+| Second-factor & passkey abuse | TOTP codes reject replay within their 30-second step window; recovery-code attempts share the MFA rate limit; trusted-browser records are scoped per `(device, client_id)` (`0036`) and ignored under `max_age`, MFA `acr_values`, or `agent_consent_mfa`; passkeys require `uv=1`, check sign-counter regression, and reject duplicate credential IDs and unsupported COSE algorithms; realm admins performing app-delegated workspace mutations require a live second factor (`403 mfa_required`). |
 | Login response injection | App login uses browser-bound state and nonce; authorization responses carry `iss`. The client verifies issuer, signature, audience, `azp`, nonce and time. |
 | Upstream provider confusion | Upstream state is hashed, provider-scoped, single-use and browser-bound, with PKCE. Google requires a signed RS256 ID token, exact audience, nonce, verified email and, when configured, signed `hd`. Registry providers (Microsoft, Apple, any OIDC issuer) require RS256 or ES256 from the provider's JWKS, the configured issuer (Microsoft: the token's tenant, which a pinned tenant must match), exact audience and nonce. |
 | Stolen identity cookie or CSRF | Secure host-only `__Host-` cookies, HttpOnly session, SameSite=Lax, 30-day expiry. Session mutations require exact Origin and matching cookie/submitted CSRF token. Session and CSRF values are hash-stored. A successful fresh sign-in that continues the same person's session invalidates both old values and retains the `sid` for app logout. The fresh sign-in supplies its own authentication and administrator scope. |
@@ -27,7 +28,7 @@ Identity crosses browser, app, provider, email and agent boundaries. A valid ide
 
 Requests and response bodies are bounded, and duplicate query/form parameters are rejected. Missing rate bindings, malformed secrets and failed metadata dependencies fail explicitly. No alternate provider or registration path is selected on failure. A configured Turnstile siteverify outage has one explicit degraded mode: audited email links for existing active users only, under tighter limits. Invalid challenges and rejected secrets still fail. With both keys absent, email sign-in has no Turnstile check; production rollout must configure and test it.
 
-No network call occurs inside a D1 transaction. Revocation, audit and any outbox record are one batch, so queue failure cannot restore a revoked grant. Queue delivery is at least once; the app must verify the signed event and persist `jti` before acknowledging it. The client package's `handleBackchannelLogout` verifies human OIDC logout tokens and `handleAgentRevocation` verifies agent revocation events (`typ=secevent+jwt` from client 0.3.0).
+No network call occurs inside a D1 transaction. Revocation, audit and any outbox record are one batch, so queue failure cannot restore a revoked grant. Queue delivery is at least once with exponential backoff (`0037`); the app must verify the signed event and persist `jti` before acknowledging it. `imprim-client` (`0.13.0`) provides `verifyBackchannel` plus per-kind handlers (`handleBackchannelLogout`, `handleAgentRevocation`, `handleUserEvent`, `handleWorkspaceEvent`); on Cloudflare Workers, `imprim-worker` (`0.2.0`) wraps these with atomic `jti` deduplication and rejects duplicate auth cookies by default (`400 duplicate_cookie`).
 
 Content Security Policy allows Turnstile's origin only on the sign-in page that renders the widget. Every other
 server-rendered page has `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:` and `frame-src 'none'`. Pages
@@ -65,70 +66,42 @@ Report a suspected vulnerability privately through GitHub's private vulnerabilit
 ## Not yet verified live
 
 This repository does not record which commit a deployment runs or which clients are registered there; check the
-Worker's deployments in Cloudflare before relying on a behaviour described here. Vibernt's deployment, the
-reference for these notes, was checked as follows:
+Worker's deployments in Cloudflare before relying on a behaviour described here. On the reference deployment:
 
-- **Production** applied and deployed migration `0024` on 2026-11-18, with workspaces switched off and no app opted in.
-  On staging, one product's two apps run on shared workspaces end to end: import, resource registration and event delivery.
-  On 2026-11-17 a person connected Claude Code to a Vibernt app's
-  MCP server through production: Claude Code registered with its client ID metadata document, the person signed in
-  and approved a `read-only` grant, the app's read tools answered, the token refreshed after its 60 seconds, and when
-  the person revoked the grant from the account page, the signed revocation event reached the app's back-channel
-  7 seconds later and the agent lost access. Migration `0023` (agents at scale) and the `AGENT_LIMITER` binding
-  were applied and deployed on 2026-11-17 after a backup; an agent token request then got an OAuth error rather than a
-  missing-binding failure, and the sign-in page and JWKS were unchanged. Migrations `0020`–`0022` (classic OpenID Connect, languages
-  and HTML email, RS256) were applied and deployed on 2026-11-17, after a backup and after the same release passed the
-  OpenID conformance suite on staging. That day discovery listed ES256 and RS256, JWKS kept the existing ES256 key
-  beside the new RS256 one, every app's sign-in page rendered, and an app without the classic switch was still
-  refused a request without PKCE. Migrations `0010`–`0019` and the Fire interface were applied
-  and deployed on 2026-11-15, after a backup and a rehearsal of the migrations on a copy of it, and after the same
-  release ran on staging. That day: discovery answered with DPoP and the new grant types; JWKS still listed the
-  existing key, so tokens issued before the upgrade keep verifying; users, clients, agent grants and refresh tokens
-  kept their counts; the Fire files and Imprim's modules are served as static assets; the sign-in page rendered for
-  each registered app; and a scheduled run finished without an exception. Not tried there by a person yet: the
-  console (its administrators must first add a second factor). Apps on it need client 0.3.0 or later for revocation events.
-- **Staging** also runs migrations `0010`–`0018` (passwords, two-factor, account page, passkeys, providers,
-  machines, DPoP and exchange, user events, branding), applied on 2026-11-15. There, discovery (client credentials,
-  token exchange, introspection, revocation, DPoP and `acr` values), JWKS, the theme and page assets, the branded
-  sign-in page, and a logo's byte-for-byte round trip through D1 with its sandbox headers were checked.
-- **The Fire interface** (every page rebuilt with Fire, static assets and `_headers`, branding as a Fire look, the
-  console's Tweaks panel and logo upload) and migration `0019` were deployed to staging later on 2026-11-15. There,
-  the Fire files, fonts and editor module are served as static assets with `nosniff`, same-origin resource policy and
-  a sandbox policy on SVG; Worker routes are not shadowed; the sign-in, check-email, signed-out and signed-out account
-  pages render in Fire with the page policy unchanged; and discovery lists only the `query` response mode. Signing in,
-  the account and two-factor pages, and the console's Branding page with Tweaks and logo upload have not been tried
-  there by a person yet.
-
-The [MCP probe](https://github.com/Vibernt/imprim/tree/main/examples/mcp-probe), a test MCP server and a scripted
-agent, runs beside Vibernt's staging since 2026-11-26. That day a person approved its agent in a real browser: the
-device flow passed all 24 checks (single-use code, 60-second audience-bound tokens, the workspace boundary, refresh, a
-retry after a lost response, reuse detection revoking the grant, and the revocation event reaching the app 7 seconds
-later), and the loopback sign-in returned to a one-time listener on `127.0.0.1` with its state, and redeemed the code
-once for the exact redirect URI. After release 2026.11.26.2 the same day, again with a person approving: the
-product-wide `/mcp` resource with the workspace chosen at consent passed 31 checks (the token carries the chosen
-workspace and is refused at a per-workspace resource, plus refresh, reuse detection, revocation in 7 seconds and a
-refused code replay); a resource registered with a readable name passed 8; and a workspace machine client, approved
-by a workspace owner on `/machine-client`, got `private_key_jwt` tokens naming the workspace and the accountable
-person, was refused a token for another resource, and introspected active (14 checks).
-
+- **Migrations and static assets (`0001`–`0038`, Fire `v0.19.3`).** All migrations through `0038_indexes.sql`
+  (including realms, MFA/passkeys, Fire looks, languages/HTML email, shared workspaces, self-serve sign-up, client
+  drafts, `any_browser` email links, code claim snapshots, per-app `trusted_devices`, outbox exponential backoff, and
+  D1 indexes) have been applied cleanly on staging and production, with static Fire assets and the Lit account/admin
+  shell served under strict CSP, `nosniff`, and `Cross-Origin-Resource-Policy: same-origin`.
+- **OpenID conformance (`2026-11-17`).** Basic OP, Config OP, RP-Initiated Logout OP, and Back-Channel Logout OP
+  passed on staging with zero failures ([OpenID certification](CERTIFICATION.md)); formal self-certification submission
+  remains.
+- **Agents, workspaces and machine clients (`2026-11-17` & `2026-11-26`).** Claude Code connected to a live MCP
+  server in production through consent, 60-second refresh, and back-channel revocation (7 seconds). On staging, the
+  [MCP probe](https://github.com/Vibernt/imprim/tree/main/examples/mcp-probe) passed end-to-end live browser checks for
+  device flow (24 checks), RFC 8252 loopback sign-in, product-wide `/mcp` workspace choice (31 checks), readable
+  resource names (8 checks), and workspace machine clients with `private_key_jwt` (14 checks).
 - **Inline email logos (`2026-11-30.2`).** A live send via Cloudflare Email Sending confirmed that inline PNG logos
   passed as raw bytes arrive as a valid base64 `Content-ID` part and render, whereas passing a base64 string caused
   broken images. Full cross-client inbox rendering across Gmail, Outlook and Apple Mail (light and dark mode) still
   needs manual review per release.
 
-Node tests use a real SQLite adapter and controlled provider, mail, rate and queue responses. They do not prove:
+Node tests (plus the `apps/web` Playwright suite and `imprim-worker` `workerd` tests) use real SQLite and controlled
+provider, mail, rate and queue responses. They do not prove:
 
-- native Safari, Chrome and Firefox cookie flows, or the Fire pages and Tweaks panel in real browsers;
+- native Safari, Chrome and Firefox signed-in cookie flows (including `any_browser` cross-browser email links, JS-off
+  `POST /login`, passkey-only `/mfa`, Branding Tweaks/glass/unsaved-guard, and multi-app sign-out after session
+  continuation);
 - real Gmail, Outlook and iCloud delivery, and how those clients show the HTML part, its inline logo and dark mode;
 - the Spanish, French, German and Portuguese translations, which await native review;
 - GitHub, Google, Microsoft and Apple credential acceptance with real apps and tenants;
-- Cloudflare rate-limit behaviour, deployed D1 migration and concurrency, or Workers Static Assets headers;
+- Cloudflare rate-limit behaviour, deployed D1 contention under high load, or Workers Static Assets edge caching;
 - Worker egress and the DNS-rebinding boundary for metadata and `jwks_uri` fetches;
 - Have I Been Pwned range calls from Workers egress;
 - passkey ceremonies with platform and roaming authenticators, and authenticator apps reading the built-in QR code;
-- DPoP proofs from real agents;
-- Queue receipt, retry and deduplication by a real app, for logout, revocation and user events, and block
-  propagation to app sessions;
-- `/token` regional latency, or OpenID conformance.
+- DPoP proofs from real third-party agents (such as Cursor and Codex);
+- Queue receipt, retry and deduplication by every real consuming app, and realm-admin `403 mfa_required` handling in
+  operator consoles;
+- `/token` regional latency and a re-run of the OpenID conformance suite against post-`0036` releases.
 
 See [Control plane](CONTROL_PLANE.md) for delivery and [Operations](OPERATIONS.md#release-gates) for release gates.

@@ -32,8 +32,10 @@ your realm and first admin with `scripts/realm.mjs`, and deploy with `wrangler d
 ## 2. Add sign-in to your app
 
 Register the app in your realm's console (`https://id.example.com/admin` → Clients). Then use the zero-dependency
-client in `packages/imprim-client` (`createClient`, `startLogin`, `handleCallback`, `verifyBackchannel`). See
-[Integrating](INTEGRATE.md#2-sign-people-in).
+client in `packages/imprim-client` (`0.13.0`: `createClient`, `startLogin`, `handleCallback`, `verifyBackchannel`), or
+on Cloudflare Workers drop in `packages/imprim-worker` (`0.2.0`) for ready-made OIDC login/callback/logout handlers,
+7-day `HttpOnly` session and CSRF cookies (D1 or SQLite Durable Object storage), back-channel handling, and workspace
+sync. See [Integrating](INTEGRATE.md#2-sign-people-in) and [Clients](CLIENTS.md).
 
 **Or ask your coding agent**, in your app's repository:
 
@@ -46,7 +48,8 @@ client in `packages/imprim-client` (`createClient`, `startLogin`, `handleCallbac
 ## 3. Let agents use your app
 
 Turn on agent access for the app (console → client → `agent_access: on`, resource prefixes and a scope catalogue).
-Then make your MCP server answer with the OAuth challenge and verify tokens on every call. See
+Then make your MCP server answer with the OAuth challenge and verify tokens on every call—using `imprim-client`
+directly or `imprim-worker`'s protected-resource MCP/DPoP middleware on Cloudflare Workers. See
 [Integrating](INTEGRATE.md#4-accept-agents-on-your-mcp-server).
 
 **Or ask your coding agent**, in your app's repository:

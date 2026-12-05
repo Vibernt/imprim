@@ -49,15 +49,18 @@ tokens for the console, mobile verification widget and legal footer.
 
 ## The app (`apps/web`)
 
-- Started from Fire's `starters/lit-vite`: Lit in light DOM (`FireLight`), the starter's router and route
-  table, its `AppShell`, `fire slim` in the build, size budgets and its `npm run check`. TypeScript.
+- Built on Lit in light DOM and `fire-design/app-shell` (`createFireLight<T>` from `fire-design/app-shell/screen`,
+  `fire-design/app-shell/css`, `iconMode: 'svg'` from `fire-design/app-shell/chrome`, `readCookie` from
+  `fire-design/app-shell/api`, and `fire-design/app-shell/testing` in `apps/web/scripts/contracts.test.mjs`), with
+  `fire slim` in the Vite build, size budgets and `npm --prefix apps/web run check`. TypeScript.
 - `vite build` with `base: '/'` and `build.assetsDir: 'ui'`, output in `apps/web/dist/`. `npm run build` copies
   `dist/ui/` to `apps/server/public/ui/` (hashed files, cached immutable) and `dist/index.html` to
   `apps/server/public/ui/index.html` (never cached). The router's base is `/`.
 - **Serving.** The Worker answers every `GET` for `/account` and `/account/*` and for `/admin` and `/admin/*` that asks
   for HTML, after its own JSON and protocol routes. It reads `index.html` through the static-assets binding (`ASSETS`)
   and, with `HTMLRewriter`, sets per request: `lang`, the brand's `<html>` attributes, the brand stylesheet link
-  (`/assets/theme.css?v=…`) in `<head>`, the brand name and logo (`data-fd-brand`), and the `data-fd-labels` JSON for
+  (`/assets/theme.css?v=…`) in `<head>`, the realm's custom favicon when configured, the brand name and logo
+  (`data-fd-brand`), and the `data-fd-labels` JSON for
   the person's language. It sends the shell's Content-Security-Policy as a header: `default-src 'self'; script-src
   'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none';
   base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Any signed-out request for `/account` or `/account/*`
@@ -75,8 +78,10 @@ tokens for the console, mobile verification widget and legal footer.
   keeping server-only and email-only strings off the wire. `scripts/i18n.mjs` scans `apps/web/src` for ids and verifies
   both the catalogues and `web-keys.mjs` (regenerate with `node scripts/i18n.mjs sync-web-keys`), so any missing or
   drifted translation fails `npm run check`.
-- **Branding page** keeps Fire's Tweaks panel with every palette, type set and dial, loaded with that route only. The
-  stored look maps to and from Fire's theme record with `expandTheme`.
+- **Branding page** keeps Fire's Tweaks panel with every palette, type set, preset look (including `frost`) and dial
+  (including `surfaces: "glass"`), loaded with that route only. Its live sign-in preview card matches the hosted sign-in
+  layout, and leaving with unsaved changes prompts (`beforeunload` + Fire dialog). The stored look maps to and from
+  Fire's theme record with `expandTheme`.
 
 ## APIs
 
@@ -106,8 +111,9 @@ tokens for the console, mobile verification widget and legal footer.
 
 ## Screens
 
-- Lit screens: account Profile, Sessions and apps, Agents; admin Clients list, Users list, User
-  detail, Audit, Signing keys, Realms, Settings, Services, Workspaces list, result and failure notices (as toasts).
+- Lit screens: account Profile, Apps, Workspaces (list and detail), Sessions, Agents; admin Clients list, Users list,
+  User detail, Sign-up requests, Audit, Signing keys, Realms, Settings, Services, Workspaces list, result and failure
+  notices (as toasts; held-action Undo failures show a global danger toast even after SPA navigation).
 - Built from Fire templates or parts: the client editor (`templates/form.html`); Branding (`templates/settings.html`,
   `fd-dropzone`, Tweaks); account Security (`fd-codes`, `fd-secret`), set and change password
   (`fd-secret data-mode="entry"`); workspace create, detail and close (`fd-confirm-inline`); user merge.
@@ -135,10 +141,11 @@ item's ID in the question. Reversible row actions use the five-second hold with 
 its own typed confirmation.
 
 Rules: a callout always has its `fd-callout-icon`; a code block is an `fd-codeblock` with its body; buttons keep their
-natural width; nothing scrolls sideways at 375px. `npx fire lint --surface app apps/web/src` and the review gate
-(`apps/web/scripts/fire-review.test.mjs`: every screen at 1440 and 375, light and dark, with Fire's structural and
-composition rules) must report no errors, and someone looks at every picture in `apps/web/.fire-review/index.html`
-before a release.
+natural width; nothing scrolls sideways at 375px. `apps/web/scripts/lint.mjs` (`fire lint --surface app --copy`),
+`apps/web/scripts/contracts.test.mjs` (`checkScreenContracts` + `checkRestPathParity`), and the review gate
+(`apps/web/scripts/fire-review.test.mjs`: 116 screens at 1440 and 375, light and dark, each mapped to its Fire
+reference template via `follows`) must report zero errors and zero warnings, and someone looks at every picture in
+`apps/web/.fire-review/index.html` before a release.
 
 ## Rules for the codebase
 
@@ -148,7 +155,8 @@ the pinned `fire-design` package and never edited.
 
 ## Checks
 
-- Server: `npm run test:quiet` and `npm run check` (unchanged commands; `check` also runs the app's typecheck and
-  `fire lint --surface app` on `apps/web/src`).
-- App: `npm --prefix apps/web run check` (the starter's build, budgets, lints and browser smoke checks).
+- Server: `npm run test:quiet` and `npm run check` (`check` also validates `web-keys.mjs` SPA key parity and runs the
+  app's typecheck and `fire lint --surface app --copy` on `apps/web/src`).
+- App: `npm --prefix apps/web run check` (Vite + `fire slim` build, size budgets, markup/copy/CSS lints, screen/REST
+  contracts, Playwright smoke checks across all five languages, and the 116-screen `fire review` gate).
 - Deploy: `npm ci`, `npm --prefix apps/web ci` and `npm run build`, then `wrangler deploy --config wrangler.local.jsonc --env …`.

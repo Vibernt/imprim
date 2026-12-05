@@ -11,7 +11,7 @@ pull requests.
   consent, device code, machine-client approval (`/machine-client`), workspace join and access, account switching, logout, and the account pages (Profile, Apps, Workspaces, Security, Sessions, Agents, two-factor).
 - The errors those pages and their scripts show: HTML error pages, and the `error_description` of the browser
   endpoints (`/v1/auth/*`, `/account/*`, `/mfa`, `/agent/consent`, `/device`, `/machine-client`, `/workspace-access`, `/switch-account`, `/logout`, `/login`, `/admin/login`). The scripts
-  `/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/console-sign-in.js` and `/assets/passkey.js` are served per language as `?lang=<tag>`, and the Lit account app loads its catalogue from `/v1/i18n/<locale>.json`.
+  `/assets/sign-in.js`, `/assets/sign-in-any-browser.js`, `/assets/console-sign-in.js` and `/assets/passkey.js` are served per language as `?lang=<tag>`, and the Lit account app loads its trimmed 256-key SPA catalogue from `/v1/i18n/<locale>.json` (`apps/server/src/i18n/web-keys.mjs`, ~82% smaller than the full catalogue and cached by hash).
 - Every Fire interface label (`pages/fire-labels.mjs` emits all 128 Fire labels from the catalogues via `data-fd-labels`; Fire is a pinned npm package and is never edited).
 - Every email: subject, text part and HTML part ([Branding](BRANDING.md#emails)).
 
@@ -21,8 +21,8 @@ Not translated:
   `/device_authorization`, `/introspect`, `/revoke`, `/userinfo`, `/v1/invitations`, `/v1/grants` and the admin API
   stays English. RFC 6749 limits it to ASCII, and it is written for developers.
 - **Logs and audit records.**
-- **Data.** Names of apps, agents, scopes, devices and brands are shown as they were given. A device description
-  ("Chrome on macOS") is translated where it is shown.
+- **Data.** Names of apps, agents, scopes, devices and brands are shown as they were given. Device and country/place
+  descriptions (`place.mjs`, e.g. `"Chrome on macOS"`) are translated where they are shown.
 
 ## How a language is chosen
 
@@ -96,8 +96,10 @@ A missing translation shows the English text, so a page never breaks. The check 
    ```
 
    `npm run check` fails on a missing or orphaned entry, a changed placeholder or tag, added markup, wrong plural forms,
+   a drifted `apps/server/src/i18n/web-keys.mjs` SPA key list (regenerate with `node scripts/i18n.mjs sync-web-keys`),
    or a message id written as a template literal. `tests/i18n-coverage.test.mjs` renders the pages and emails in a
-   test-only language that brackets every message, and fails on any visible word that skipped the catalogue.
+   test-only language that brackets every message, and fails on any visible word that skipped the catalogue;
+   `apps/web/scripts/smoke-i18n.mjs` verifies Account screens across `es`, `fr`, `de` and `pt-BR` at 375px in Playwright.
 5. Look at the emails: `node scripts/email-preview.mjs` writes every kind in every language to `email-preview/`.
 
 Changing English text changes its id: update every catalogue in the same change (the check lists them).

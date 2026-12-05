@@ -59,7 +59,7 @@ and never writes D1. JSON columns are shown decoded.
 | `workspaces` | `app` | `app` (app owns memberships) or `shared` (Imprim manages shared workspaces, memberships and workspace events; requires `product`). |
 | `product` | `null` | Product identifier (`2`–`40` lowercase letters, digits or dashes starting with a letter); required when `workspaces` is `shared`. |
 | `personal_workspaces` | `off` | `on` creates a personal workspace for each user signing in to this shared app. Requires `workspaces: shared`. |
-| `workspace_admin` | `off` | `on` lets a realm admin manage workspaces through this app's workspace API. Requires `workspaces: shared`. |
+| `workspace_admin` | `off` | `on` lets a realm admin manage workspaces through this app's workspace API (requires a live second factor on the realm admin's session; otherwise returns `403 mfa_required`). Requires `workspaces: shared`. |
 | `self_signup` | `off` | `on` enables hosted self-serve team workspace sign-up for this app. Requires `workspaces: shared`, a `product` and email sign-in. |
 | `join_workspaces` | `off` | Set to `on` to let team workspace owners add this app's product during hosted sign-in. Requires `workspaces: shared` and a `product`. |
 | `initiate_login_uri` | `null` | Exact HTTPS entry URL on a registered `redirect_uris` origin; used for approval emails, workspace invitations and next-step links on pages that stop. |

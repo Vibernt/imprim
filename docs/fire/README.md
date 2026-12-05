@@ -17,22 +17,21 @@ and the ISC notice for the Lucide icons.
 
 How Imprim uses it:
 
-- Pages are rendered on the server. `apps/server/src/pages/ui.mjs` renders Fire components (fields, buttons,
-  callouts, lists, tables, settings rows, icons) with every text escaped. Realm and app sign-in, consent and results
-  use the centred `auth-centered` layout (`pages/layout.mjs`). Administrator sign-in and its second-factor steps use
-  the fixed-dark split `auth` layout (`pages/console-layout.mjs`). Signed-in account and console pages use the app shell.
-- Sign-in and consent screens load no Fire JavaScript. Shell pages load `/imprim/shell.js`, which brings in Fire's
-  shell and texture modules for the sidebar, the phone menu and the hero texture. A screen with a 6-digit code, and a console page with a list, a name-and-value editor or a code field, loads
-  `/imprim/forms.js`, which brings in Fire's forms module; each control is an ordinary input or text area until then,
-  so the form works without it. Only the admin Branding page loads all of `fire.js`, for the Tweaks
-  panel.
-- Form controls are chosen by the kind of value (GUIDE.md section 5, "Forms") and rendered by
-  `apps/server/src/pages/forms.mjs`: a list, names with values, a choice, a switch, a number with a unit, raw JSON.
-  Nobody types JSON, `0` or `1`, or an option's name.
+- **Account and admin console (`apps/web/`):** built as one Lit single-page app on `fire-design/app-shell`
+  (`createFireLight<T>`, `fire-design/app-shell/css`, `iconMode: 'svg'`, `readCookie`) and bundled with `fire slim`
+  into `apps/server/public/ui/`. Only the admin Branding route loads Fire's Tweaks panel.
+- **Hosted sign-in, consent and continuation pages (`apps/server/src/pages/`):** rendered on the server with
+  `pages/ui.mjs` (every text escaped). Realm and app sign-in, consent and results use the centred `auth-centered`
+  layout (`pages/layout.mjs`). Administrator sign-in and its second-factor steps use the fixed-dark split `auth` layout
+  (`pages/console-layout.mjs`). Server-rendered mid-flow account pages (`/account/password`, `/account/mfa`,
+  `/account/email/confirm`) and legacy admin form responses use `pages/shell.mjs` (`/imprim/shell.js`).
+- Sign-in and consent screens load no Fire JavaScript. A screen with a 6-digit code loads `/imprim/forms.js` (Fire's
+  forms module); each control works as an ordinary input without JavaScript.
 - A brand's **look** is Fire's tweak state (palette, tone, type set, density, corners, lines, text size, contrast,
-  motion, texture, theme). `apps/server/src/branding/look.mjs` applies it as `<html>` attributes plus
-  `/assets/theme.css`, using Fire's palette engine (`fire-design/fire/js/palettes.js`), as the Tweaks panel
-  does in the browser.
+  motion, texture, surfaces including `glass`, elevation, controls, headings, imagery, signature and theme).
+  `apps/server/src/branding/look.mjs` applies it as `<html>` attributes plus `/assets/theme.css?v=…`, using Fire's
+  palette engine (`fire-design/fire/js/palettes.js`) and `expandTheme` (`fire-design/fire/js/theme.js`), matching the
+  Tweaks panel in the browser.
 - Pages declare `data-fd-surface="app"`. The page's catalogue supplies Fire's runtime labels in inert JSON in the
   document head. The Content Security Policy allows same-origin scripts and styles. Stopgap classes and tokens use
   the `im-` prefix. Request variants in [REQUESTS.md](REQUESTS.md).
@@ -44,8 +43,10 @@ How Imprim uses it:
 
 **Upgrading Fire.** Change the tag in the root and `apps/web` `package.json` and run `npm install` in both. Copy `GUIDE.md`, `WRITING.md`,
 and `AGENT-RULES.md` from the package and `CLASSES.md` and `VOCABULARY.md` from its `docs/_ref/`.
-Record the release here and in [WEB.md](../WEB.md). Run `npm run test:quiet` and `npm run check` to regenerate the assets
-and check the upgrade. Review the sign-in, account and console pages in light and dark at desktop and phone widths.
+Record the release here and in [WEB.md](../WEB.md). Run `npm run test:quiet`, `npm run check`, and
+`npm --prefix apps/web run check` (slim build, budgets, `fire lint --copy`, contracts, Playwright smoke tests, and the
+116-screen `fire review` gate) to regenerate assets and verify the upgrade. Review `apps/web/.fire-review/index.html`
+in light and dark at desktop and phone widths.
 
 | Fire | In Imprim since | What changed for Imprim |
 |---|---|---|

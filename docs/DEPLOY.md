@@ -51,7 +51,8 @@ Then return to `apps/server` for Wrangler commands.
    wrangler secret put SEALING_KEY --config wrangler.local.jsonc --env staging
    ```
 
-   Losing it makes every signing key unreadable. Changing it needs an offline reseal migration.
+   Losing it makes every signing key and TOTP secret unreadable. Rotating it without downtime uses `SEALING_KEY_PREVIOUS`
+   and `scripts/reseal-secrets.mjs` ([Operations](OPERATIONS.md#keys-and-rotation)).
 4. **Realm secrets.** Store each secret that a realm config names, for example `wrangler secret put TURNSTILE_SECRET --config wrangler.local.jsonc --env staging`.
 5. **Schema.**
 
@@ -220,8 +221,8 @@ no new binding or secret, and every new workspace or sign-up feature stays off u
 
 `0024` adds workspace tables, five per-app settings and an admission source column. It needs no new binding or secret.
 Nothing changes until a realm sets `"workspaces": "on"` and an app opts in with `workspaces='shared'` and a product.
-Use client `0.12.0`. See [Shared workspaces](WORKSPACES.md) and use
-[`scripts/import-workspaces.mjs`](../scripts/import-workspaces.mjs) to move an app's own workspaces in; run a dry run first.
+Use `imprim-client` `0.13.0` (or `imprim-worker` `0.2.0` on Cloudflare Workers). See [Shared workspaces](WORKSPACES.md) and use
+[`scripts/import-workspaces.mjs`](https://github.com/Vibernt/imprim/blob/main/scripts/import-workspaces.mjs) to move an app's own workspaces in; run a dry run first.
 
 ## Upgrading to migration 0023
 
@@ -266,5 +267,6 @@ look at it in light and dark mode before production.
 | `EMAIL` | Email sending | Sign-in links and security notices. |
 | `ASSETS` | Static assets | Fire at `/fire/*` and the built app at `/ui/*`. Configure `directory`, `binding`, `html_handling` and `run_worker_first` as above. Headers are in `public/_headers`. |
 | Cron `* * * * *` | Trigger | Outbox dispatch, expiry sweeps, key rotation per realm, retention. |
-| `SEALING_KEY` | Secret | AES-256-GCM key for every realm's signing keys. |
+| `SEALING_KEY` | Secret | AES-256-GCM key sealing every realm's signing keys and TOTP secrets. |
+| `SEALING_KEY_PREVIOUS` | Secret (optional) | Read-only fallback during zero-downtime `SEALING_KEY` rotation with `scripts/reseal-secrets.mjs`. |
 | Realm secrets | Secrets | Whatever each realm's config names. |
