@@ -3,6 +3,26 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-05.1
+
+No migration for Imprim itself (apps adopting `imprim-worker` apply `D1_SCHEMA_SQL` / `DO_SCHEMA_SQL` or
+`buildSchemaSql()` to their own database). Adds the zero-dependency `imprim-worker` (`0.1.0`) Cloudflare Worker adapter.
+
+- **`packages/imprim-worker` (`0.1.0`).** Reusable Cloudflare Worker adapter built on `imprim-client` (`0.13.0`+),
+  with deterministic single-file vendoring via [scripts/build-worker.mjs](scripts/build-worker.mjs) (`npm run build:worker`,
+  writing SHA-256-pinned `dist/imprim-worker.mjs`), full TypeScript declarations ([index.d.ts](packages/imprim-worker/index.d.ts)),
+  [README](packages/imprim-worker/README.md), [MIGRATION.md](packages/imprim-worker/MIGRATION.md), and reference in [Clients](docs/CLIENTS.md):
+  - OIDC Authorization Code + PKCE login/callback/logout handlers with strict `sub` + `email_verified` enforcement,
+    single-use login transactions, and safe same-origin return-path validation.
+  - 7-day HttpOnly session + CSRF cookie middleware (`__Host-` on HTTPS, `Origin` + `Sec-Fetch-Site` + double-submit
+    checks, optional AES-256-GCM sealed `id_token` storage) with Memory, Cloudflare D1, and SQLite Durable Object storage adapters.
+  - Back-channel webhook handler (`/auth/imprim/backchannel`) for `logout_token`, `revocation_token`, `user`, and
+    `workspace` events with atomic `jti` deduplication and `waitUntil` profile refresh.
+  - Protected-resource MCP middleware (RFC 9728 metadata, 60-second ES256 Bearer/DPoP verification, DPoP `jti` replay
+    prevention, grant-revocation checks, and live `role ∩ scope` enforcement) plus shared/personal workspace sync.
+  - Added four test suites (`tests/imprim-worker-oidc.test.mjs`, `tests/imprim-worker-backchannel-mcp.test.mjs`,
+    `tests/imprim-worker-workspaces-storage.test.mjs`, and `tests/imprim-worker-workerd.test.mjs` running inside real `workerd`).
+
 ## 2026-12-05
 
 No migration. Upgrades Fire to `v0.18.0`.

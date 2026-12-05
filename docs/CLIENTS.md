@@ -4,8 +4,12 @@ A realm admin registers each app, in the console (`<issuer>/admin` → Clients),
 [admin API](CONTROL_PLANE.md) or offline with `scripts/seed-client.mjs`, after reviewing its callback, logout and
 back-channel URLs. There is no self-service app registration; dynamic registration is for agents only. If the app
 is moving existing users to Imprim, import them first so they keep their ids as `sub`
-([Operations](OPERATIONS.md#importing-existing-users)). The zero-dependency `imprim-client` package implements the
-relying-party flow.
+([Operations](OPERATIONS.md#importing-existing-users)). The zero-dependency `imprim-client` package implements the relying-party flow. For Cloudflare Workers, the
+zero-dependency [imprim-worker](../packages/imprim-worker/README.md) adapter builds on `imprim-client` with ready-made
+OIDC login/callback/logout handlers, 7-day HttpOnly session and CSRF middleware (D1 and SQLite Durable Object storage),
+back-channel webhook handling, protected-resource MCP middleware (Bearer + DPoP + role ∩ scope), and shared-workspace
+sync (`node scripts/build-worker.mjs` writes the SHA-256-pinned `dist/imprim-worker.mjs`; see
+[MIGRATION.md](../packages/imprim-worker/MIGRATION.md)).
 
 ## Registration
 

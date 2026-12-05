@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 test('workspace and Worker configuration: neutral template, staging and production environments, no admins or secrets in vars', () => {
     const root = JSON.parse(read('package.json'));
-    assert.deepEqual(root.workspaces, ['apps/server', 'packages/imprim-client']);
-    for (const path of ['package.json','apps/server/package.json','packages/imprim-client/package.json']) {
+    assert.deepEqual(root.workspaces, ['apps/server', 'packages/imprim-client', 'packages/imprim-worker']);
+    for (const path of ['package.json','apps/server/package.json','packages/imprim-client/package.json','packages/imprim-worker/package.json']) {
         const pkg = JSON.parse(read(path));
         assert.equal(pkg.type, 'module'); assert.equal(Object.keys(pkg.dependencies || {}).length, 0);
         assert.ok(!/vibernt/i.test(pkg.name || ''), `${path} has a neutral name`);
