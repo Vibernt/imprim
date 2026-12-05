@@ -33,6 +33,9 @@ test('Fire 0.9 Tweaks settings save as partial looks and apply to server-rendere
     assert.equal(lookAttributes(look), ' data-palette="forest" data-surfaces="flat" data-elevation="none" data-controls="filled"' +
         ' data-headings="mono" data-imagery="wash" data-signature-field="contour" data-signature-mark="dots" data-signature-cell="14"' +
         ' data-signature-ramp="dense" data-signature-intensity="1.3"');
+    const glass = { palette: 'glacier', type: 'gallery', surfaces: 'glass', elevation: 'lifted', corners: 1.5 };
+    assert.deepEqual(validateLook(savedLook(resolveLook(glass))), glass);
+    assert.match(lookAttributes(resolveLook(glass)), /data-surfaces="glass"/);
     for (const bad of [{ surfaces: 'raised' }, { imagery: 'colour' }, { signature: [] }, { signature: { style: 'dots' } },
         { signature: { mark: 'triangles' } }, { signature: { cell: 14.5 } }, { signature: { intensity: 1.21 } },
         { signature: { intensity: 1.65 } }, { signature: { field: 'contour" onload="bad' } }])

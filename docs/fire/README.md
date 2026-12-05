@@ -1,7 +1,7 @@
 # Fire in Imprim
 
-Every Imprim page uses **Fire v0.17.3** (commit `0c780d9`), MIT, from the pinned package
-`"fire-design": "github:vidhatanand/firedesign#v0.17.3"` (root and `apps/web` `package.json`).
+Every Imprim page uses **Fire v0.18.0** (commit `f3dcdc1`), MIT, from the pinned package
+`"fire-design": "github:vidhatanand/firedesign#v0.18.0"` (root and `apps/web` `package.json`).
 `scripts/build-fire.mjs` copies its CSS, ES modules and other static assets into `apps/server/public/fire/`,
 the generated directory served by Workers Static Assets. The package includes SIL OFL notices for the fonts
 and the ISC notice for the Lucide icons.
@@ -49,6 +49,7 @@ and check the upgrade. Review the sign-in, account and console pages in light an
 
 | Fire | In Imprim since | What changed for Imprim |
 |---|---|---|
+| 0.18.0 | 2026-12-05 | Adds the frosted glass surface dial (`data-surfaces="glass"`), the `Glass` toggle in Tweaks, and the tenth named look (`frost`), plus mobile `.fd-workbench` and narrow docs-specimen fixes. Imprim's Branding look engine and Tweaks panel inherit `surfaces: "glass"` and `frost` automatically from `fire-design/fire/js/theme.js`. Drop-in minor release; rebuilt static and slim assets, zero markup changes in Imprim. |
 | 0.17.3 | 2026-12-04.1 | Slim-build tree-shaking fix in Fire's `agent.js` so apps using `chat`/`agent` without `fd-workbench`/`fd-trace` drop ~8.8 kB of unused CSS. Drop-in patch release; rebuilt slim assets, zero markup changes in Imprim. |
 | 0.17.2 | 2026-12-04 | Fire added AI-native and marketing-site primitives, `lint-markup --copy` anti-slop copy checks, side-by-side `follows` reference gallery comparisons, and new review checks (`heading-skip`, `focus-clipped`, `touch-target`, unlabeled/generic controls, hover-only actions). Imprim enables `--copy` in `apps/web/scripts/lint.mjs`, maps every reviewed route to its reference template via `follows` in `apps/web/scripts/fire-review.test.mjs`, and fixes the `heading-skip` warning on `/account/apps` plus icon, disabled-reason, checkbox, filter-chevron, skip-link, forced-theme logo and favicon conformance issues. |
 | 0.16.0 | 2026-12-02 | Fire added `fd-tree`, `fd-player`, `fd-source-time`, a static docs page and the decision's "changed" state. Imprim uses none yet; it translates their new labels (`decision.*`, `player.*`, `sources.play-from`). Nothing else to change. |

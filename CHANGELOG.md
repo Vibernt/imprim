@@ -3,6 +3,15 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-05
+
+No migration. Upgrades Fire to `v0.18.0`.
+
+- **Fire `v0.18.0`.** Upgrades `fire-design` from `v0.17.3` to `v0.18.0` (commit `f3dcdc1`), adding the frosted glass
+  surface dial (`data-surfaces="glass"`), the `Glass` option in Branding's Tweaks panel, and the tenth named look
+  (`frost`), plus Fire's mobile `.fd-workbench` and narrow docs-specimen fixes. Imprim's Branding look engine inherits
+  `surfaces: "glass"` automatically; refreshed `docs/fire/` reference docs and rebuilt Fire static and slim web assets.
+
 ## 2026-12-04.2
 
 No migration. UI/UX polish, hosted-page edge cases, offline `SEALING_KEY` reseal CLI, Worker cleanups, and i18n polish.
