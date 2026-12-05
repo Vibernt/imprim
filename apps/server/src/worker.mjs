@@ -210,4 +210,4 @@ export async function handleRequest(request, base, ctx) {
         return applySecurityHeaders(await respondToRefusal(request, env, url, error, form));
     }
 }
-export default { fetch: handleRequest, async scheduled(_event, env) { await scheduled(env); }, queue };
+export default { fetch: handleRequest, async scheduled(event, env) { await scheduled(env, event); }, queue };

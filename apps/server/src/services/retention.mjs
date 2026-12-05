@@ -20,14 +20,11 @@ export async function cleanRetentionHistory(env, now = Date.now()) {
     await env.DB.batch([
         env.DB.prepare(`DELETE FROM machine_client_requests WHERE id IN (
             SELECT id FROM machine_client_requests WHERE expires_at<=? ORDER BY expires_at,id LIMIT 500)`).bind(cutoff30),
-        env.DB.prepare(`DELETE FROM workspace_invitations WHERE id IN (
-            SELECT id FROM workspace_invitations WHERE expires_at<=?
-                OR (revoked_at IS NOT NULL AND revoked_at<=?)
-                OR (accepted_at IS NOT NULL AND accepted_at<=?)
-            ORDER BY id LIMIT 500)`).bind(cutoff30, cutoff30, cutoff30),
-        env.DB.prepare(`DELETE FROM signup_requests WHERE id IN (
-            SELECT id FROM signup_requests WHERE status!='pending' AND coalesce(decided_at,verified_at)<=?
-            ORDER BY id LIMIT 500)`).bind(cutoff90),
+        env.DB.prepare('DELETE FROM workspace_invitations WHERE id IN (SELECT id FROM workspace_invitations WHERE expires_at<=? LIMIT 500)').bind(cutoff30),
+        env.DB.prepare('DELETE FROM workspace_invitations WHERE id IN (SELECT id FROM workspace_invitations WHERE revoked_at IS NOT NULL AND revoked_at<=? LIMIT 500)').bind(cutoff30),
+        env.DB.prepare('DELETE FROM workspace_invitations WHERE id IN (SELECT id FROM workspace_invitations WHERE accepted_at IS NOT NULL AND accepted_at<=? LIMIT 500)').bind(cutoff30),
+        env.DB.prepare("DELETE FROM signup_requests WHERE id IN (SELECT id FROM signup_requests WHERE status!='pending' AND decided_at IS NOT NULL AND decided_at<=? LIMIT 500)").bind(cutoff90),
+        env.DB.prepare("DELETE FROM signup_requests WHERE id IN (SELECT id FROM signup_requests WHERE status!='pending' AND decided_at IS NULL AND verified_at<=? LIMIT 500)").bind(cutoff90),
         // Retain at least one row per active user so someone returning after 90+ days still receives new-device alerts.
         env.DB.prepare(`DELETE FROM seen_devices WHERE rowid IN (
             SELECT d.rowid FROM seen_devices d

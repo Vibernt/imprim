@@ -180,21 +180,35 @@ export async function keySweep(env, now = Date.now()) {
     return { rotated, deleted };
 }
 async function sweepRing(env, alg, now) {
-    const keys = await rows(env, alg);
+    let keys = await rows(env, alg);
     if (!keys.length) return { rotated: false, deleted: 0 };
     const newest = keys.filter(row => row.retired_at === null).at(-1);
     if (!newest) return { rotated: false, deleted: 0 };
     // Publish one hour before the 90-day activation boundary; delayed sweeps still wait a full hour.
     const rotated = now >= newest.activates_at + ROTATION_MS - PUBLISH_AHEAD_MS;
-    if (rotated) await createKey(env, alg, newest.generation + 1, now, now + PUBLISH_AHEAD_MS);
+    if (rotated) {
+        await createKey(env, alg, newest.generation + 1, now, now + PUBLISH_AHEAD_MS);
+        keys = await rows(env, alg);
+    }
+    const active = keys.filter(row => row.retired_at === null && row.activates_at <= now);
+    const oldActive = keys.filter(row => row.retired_at === null && row.activates_at <= now - RETIRED_KEEP_MS);
+    const oldActiveMaxGen = oldActive.length ? oldActive.at(-1).generation : -1;
+    const needsRetire = active.length > 1;
+    const needsDelete = oldActiveMaxGen > 0 && keys.some(row => row.generation < oldActiveMaxGen);
     const realm = realmId(env);
-    await env.DB.prepare(`UPDATE signing_keys SET retired_at=(SELECT MAX(activates_at) FROM signing_keys WHERE realm_id=?1 AND alg=?4 AND activates_at<=?2 AND retired_at IS NULL),
-        verification_until=(SELECT MAX(activates_at) FROM signing_keys WHERE realm_id=?1 AND alg=?4 AND activates_at<=?2 AND retired_at IS NULL)+?3
-        WHERE realm_id=?1 AND alg=?4 AND retired_at IS NULL AND generation<(SELECT MAX(generation) FROM signing_keys WHERE realm_id=?1 AND alg=?4 AND activates_at<=?2 AND retired_at IS NULL)`)
-        .bind(realm, now, RETIRED_KEEP_MS, alg).run();
-    const result = await env.DB.prepare('DELETE FROM signing_keys WHERE realm_id=?1 AND alg=?3 AND generation < (SELECT MAX(generation) FROM signing_keys WHERE realm_id=?1 AND alg=?3 AND activates_at<=?2 AND retired_at IS NULL)')
-        .bind(realm, now - RETIRED_KEEP_MS, alg).run();
-    return { rotated, deleted: result.meta.changes };
+    if (needsRetire) {
+        await env.DB.prepare(`UPDATE signing_keys SET retired_at=(SELECT MAX(activates_at) FROM signing_keys WHERE realm_id=?1 AND alg=?4 AND activates_at<=?2 AND retired_at IS NULL),
+            verification_until=(SELECT MAX(activates_at) FROM signing_keys WHERE realm_id=?1 AND alg=?4 AND activates_at<=?2 AND retired_at IS NULL)+?3
+            WHERE realm_id=?1 AND alg=?4 AND retired_at IS NULL AND generation<(SELECT MAX(generation) FROM signing_keys WHERE realm_id=?1 AND alg=?4 AND activates_at<=?2 AND retired_at IS NULL)`)
+            .bind(realm, now, RETIRED_KEEP_MS, alg).run();
+    }
+    let deleted = 0;
+    if (needsDelete) {
+        const result = await env.DB.prepare('DELETE FROM signing_keys WHERE realm_id=?1 AND alg=?3 AND generation < (SELECT MAX(generation) FROM signing_keys WHERE realm_id=?1 AND alg=?3 AND activates_at<=?2 AND retired_at IS NULL)')
+            .bind(realm, now - RETIRED_KEEP_MS, alg).run();
+        deleted = result.meta.changes;
+    }
+    return { rotated, deleted };
 }
 
 // Manual rotation follows the same publication window as scheduled rotation, and rotates both rings. The ES256 key

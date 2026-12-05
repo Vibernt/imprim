@@ -62,7 +62,7 @@ export async function recordDeliveryError(env, table, id, error, now = Date.now(
         : error?.code === 'backchannel_failed' ? 'Back-channel endpoint refused delivery' + (error.httpStatus ? ` (HTTP ${error.httpStatus}).` : '.')
             : 'Back-channel delivery failed: ' + (error?.name === 'TimeoutError' ? 'timeout.' : 'network or signing error.');
     const row = await env.DB.prepare(`UPDATE ${table}
-        SET last_error=?, last_attempt_at=?, attempts=attempts+1,
+        SET last_error=?, last_attempt_at=?, queued_at=NULL, attempts=attempts+1,
             next_attempt_at=? + min(3600000, 15000 * (1 << min(attempts, 8)))
         WHERE id=? AND delivered_at IS NULL AND delivery_state!='expired'
         RETURNING attempts, next_attempt_at`).bind(message, now, now, id).first();

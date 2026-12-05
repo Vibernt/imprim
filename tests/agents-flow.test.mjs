@@ -138,9 +138,11 @@ test('backchannel revocation delivery signs an event, retries failures, and keep
         return new Response(null, { status });
     });
     const message = { body: w.events[0], ack() { ack++; }, retry() { retry++; } };
-    await queue({ messages: [message] }, w.env); assert.equal(retry, 1); assert.equal(ack, 0);
-    status = 204; await queue({ messages: [message] }, w.env); assert.equal(ack, 1);
-    await queue({ messages: [{ ...message, body: { type: 'other' } }] }, w.env); assert.equal(retry, 2);
+    await queue({ messages: [message] }, w.env); assert.equal(retry, 0); assert.equal(ack, 1);
+    const failed = w.env.DB.db.prepare('SELECT delivered_at,queued_at,attempts,next_attempt_at FROM agent_revocation_outbox').get();
+    assert.equal(failed.delivered_at, null); assert.equal(failed.queued_at, null); assert.equal(failed.attempts, 1); assert.ok(failed.next_attempt_at > 0);
+    status = 204; await queue({ messages: [message] }, w.env); assert.equal(ack, 2);
+    await queue({ messages: [{ ...message, body: { type: 'other' } }] }, w.env); assert.equal(retry, 1);
     await error(await w.refresh(tokens.refresh_token), 'invalid_grant');
 });
 test('two grants from the same agent: revoking one leaves the other working, and the event names only that grant', async t => {

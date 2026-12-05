@@ -35,13 +35,17 @@ export async function tokenMaterial(env, grant, scope = grant.scope, jkt = null)
         ...(jkt ? { cnf: { jkt } } : {}), jti: crypto.randomUUID(), iat: now, exp });
     return { hash: await sha256(refresh), response: { access_token: token, token_type: jkt ? 'DPoP' : 'Bearer', expires_in: exp - now, refresh_token: refresh, scope } };
 }
-// A refresh updates last_used but writes no audit row: a running agent refreshes every minute, and the audit log
-// would grow without bound (S5). First issuance, revocation and reuse are audited.
+const LAST_USED_THROTTLE_MS = 300000;
+// A refresh updates last_used (throttled to at most once every five minutes to avoid per-minute D1 write amplification)
+// and writes no audit row: a running agent refreshes every minute, and the audit log would grow without bound (S5).
+// First issuance, revocation and reuse are audited.
 export function usageStatements(env, grant, event) {
-    const now = Date.now();
+    const now = Date.now(), cutoff = now - LAST_USED_THROTTLE_MS;
     return [
-        env.DB.prepare('UPDATE agent_grants SET last_used=? WHERE id=?').bind(now, grant.id),
-        env.DB.prepare('UPDATE agent_clients SET last_used=? WHERE id=?').bind(now, grant.client_id),
+        ...(event !== 'agent_refresh' || !grant.last_used || grant.last_used < cutoff
+            ? [env.DB.prepare('UPDATE agent_grants SET last_used=? WHERE id=? AND (last_used IS NULL OR last_used<?)').bind(now, grant.id, cutoff)]
+            : []),
+        env.DB.prepare('UPDATE agent_clients SET last_used=? WHERE id=? AND (last_used IS NULL OR last_used<?)').bind(now, grant.client_id, cutoff),
         ...(event === 'agent_refresh' ? [] : [env.DB.prepare('INSERT INTO audit(event,actor,detail,created,realm_id) VALUES(?,?,?,?,?)').bind(event, grant.user_id, JSON.stringify({ grant_id: grant.id, app_id: grant.app_id }), now, env.REALM?.id ?? null)])
     ];
 }

@@ -65,7 +65,7 @@ for (const kind of ['logout', 'revocation']) test(`server ${kind} token passes s
     await deliver(w.env, message); await deliver(w.env, message); assert.equal(calls, 1);
 });
 
-for (const kind of ['logout','revocation']) test(`${kind} redirect, non-2xx and timeout retry without marking delivery`, async t => {
+for (const kind of ['logout','revocation']) test(`${kind} redirect, non-2xx and timeout schedule D1 backoff and ack without marking delivery`, async t => {
     const { w, table, message } = await pending(t, kind);
     let retries = 0, acknowledgements = 0;
     message.retry = () => { retries++; }; message.ack = () => { acknowledgements++; };
@@ -75,9 +75,13 @@ for (const kind of ['logout','revocation']) test(`${kind} redirect, non-2xx and 
             return new Response(null, { status, headers: status === 302 ? { location: 'https://evil.example' } : {} });
         });
         await queue({ messages: [message] }, w.env);
-        assert.equal(w.env.DB.db.prepare(`SELECT delivered_at FROM ${table}`).get().delivered_at, null);
+        const state = w.env.DB.db.prepare(`SELECT delivered_at,queued_at,attempts,next_attempt_at FROM ${table}`).get();
+        assert.equal(state.delivered_at, null);
+        assert.equal(state.queued_at, null);
+        assert.ok(state.next_attempt_at > Date.now());
     }
-    assert.equal(retries, 4); assert.equal(acknowledgements, 0);
+    assert.equal(w.env.DB.db.prepare(`SELECT attempts FROM ${table}`).get().attempts, 4);
+    assert.equal(retries, 0); assert.equal(acknowledgements, 4);
     const config = await readFile(new URL('../apps/server/wrangler.jsonc', import.meta.url), 'utf8');
     assert.match(config, /"max_retries": 5, "dead_letter_queue": "imprim-production-logout-dlq"/);
 });
@@ -167,19 +171,19 @@ for (const kind of ['logout','revocation']) test(`${kind} expires after 24 hours
     assert.deepEqual(JSON.parse(audits[0].detail), { client_id: 'app', event_kind: message.body.type, event_id: row.id });
 });
 
-for (const kind of ['logout','revocation']) test(`${kind} younger event retries and client console/API report delivery state`, async t => {
+for (const kind of ['logout','revocation']) test(`${kind} younger event records D1 backoff and client console/API report delivery state`, async t => {
     const { w, row, table, message } = await pending(t, kind);
     const admin = await adminLogin(w);
     w.env.DB.db.prepare(`UPDATE ${table} SET created=? WHERE id=?`).run(Date.now() - deliveryWindowMs + 60000, row.id);
-    let posts = 0, retries = 0;
+    let posts = 0, retries = 0, acks = 0;
     t.mock.method(globalThis, 'fetch', async () => { posts++; return new Response(null, { status: 503 }); });
     const enqueued = [];
     w.env.LOGOUT_QUEUE.send = async event => { enqueued.push(event); };
     await dispatchOutbox(w.env, table, message.body.type);
     assert.deepEqual(enqueued, [message.body]);
-    message.retry = () => { retries++; }; message.ack = () => { throw new Error('Unexpected ack'); };
+    message.retry = () => { retries++; }; message.ack = () => { acks++; };
     await queue({ messages: [message] }, w.env);
-    assert.equal(posts, 1); assert.equal(retries, 1);
+    assert.equal(posts, 1); assert.equal(retries, 0); assert.equal(acks, 1);
     const api = await (await admin.get('clients/app')).json();
     assert.equal(api.delivery.counts.undelivered, 1); assert.equal(api.delivery.counts.expired, 0);
     assert.equal(api.delivery.events[0].id, row.id);

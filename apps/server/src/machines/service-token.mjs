@@ -36,6 +36,10 @@ export async function serviceToken(request, env, body) {
     const token = await signAgentJwt(env, { iss: env.ISSUER, aud: body.resource, sub: serviceSubject(service.id), client_id: service.id,
         grant_id: serviceSubject(service.id), scope,
         ...(workspace ? { workspace_id: service.workspace_id, accountable_sub: service.accountable_user_id } : {}), ...(jkt ? { cnf: { jkt } } : {}), jti: crypto.randomUUID(), iat: now, exp: now + SERVICE_TOKEN_SECONDS });
-    await env.DB.prepare('UPDATE service_clients SET last_used=? WHERE id=?').bind(Date.now(), service.id).run();
+    const nowMs = Date.now(), cutoff = nowMs - 300000;
+    if (!service.last_used || service.last_used < cutoff) {
+        await env.DB.prepare('UPDATE service_clients SET last_used=? WHERE id=? AND (last_used IS NULL OR last_used<?)')
+            .bind(nowMs, service.id, cutoff).run();
+    }
     return json({ access_token: token, token_type: jkt ? 'DPoP' : 'Bearer', expires_in: SERVICE_TOKEN_SECONDS, scope });
 }
