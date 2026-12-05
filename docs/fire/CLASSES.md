@@ -1,6 +1,6 @@
 # Fire: every class
 
-Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.19.1). Do not edit: change the CSS or the
+Generated from `contract/catalog.json` by `node scripts/build-classes.mjs` (Fire 0.19.3). Do not edit: change the CSS or the
 catalogue and run the build. `VOCABULARY.md` beside this file explains the parts in prose; this file is the complete list.
 
 For each component: its root class, its part classes, the attributes it reads with their values (on the root, then per
@@ -1105,7 +1105,7 @@ one-line markup of the required structure.
 ### Grid (`grid`, layout)
 
 - Root: `fd-grid`, shown at `docs/foundations.html#layout`
-- On the root: `data-cols="1|2|3|4|5|6"`, `data-gap="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-gap-x="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-min="2xl|2xs|3xl|3xs|4xl|4xs|5xl|6xl|full|lg|md|sm|xl|xs"`
+- On the root: `data-cols="1|2|3|4|5|6"`, `data-gap="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-gap-x="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-min="2xl|2xs|3xl|3xs|4xl|4xs|5xl|6xl|full|lg|md|sm|xl|xs"`, `data-stack-only`
 
 ### Grow (`grow`, layout)
 
@@ -1114,12 +1114,12 @@ one-line markup of the required structure.
 ### Row (`row`, layout)
 
 - Root: `fd-row`, shown at `docs/foundations.html#theming`
-- On the root: `data-align="baseline|end|start|stretch"`, `data-gap="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-gap-x="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-justify="between|center|end"`, `data-wrap`
+- On the root: `data-align="baseline|end|start|stretch"`, `data-gap="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-gap-x="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-justify="between|center|end"`, `data-stack-only`, `data-wrap`
 
 ### Stack (`stack`, layout)
 
 - Root: `fd-stack`, shown at `docs/shell.html#split`
-- On the root: `data-align="center|end|start"`, `data-gap="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`
+- On the root: `data-align="center|end|start"`, `data-gap="0|0-5|1|1-5|10|12|16|2|2-5|20|24|3|3-5|4|5|6|8"`, `data-stack-only`
 
 ## Data
 
@@ -1223,6 +1223,7 @@ one-line markup of the required structure.
 - Parts: `fd-table-bulk` (inside `fd-table-wrap`), `fd-table-bulk-actions`, `fd-table-bulk-count`, `fd-table-cell`, `fd-table-check`, `fd-table-detail` (inside `fd-table`), `fd-table-empty`, `fd-table-empty-icon`, `fd-table-empty-text`, `fd-table-empty-title`, `fd-table-expand`, `fd-table-foot`, `fd-table-foot-actions`, `fd-table-foot-info`, `fd-table-ghost-bar`, `fd-table-ghost-row`, `fd-table-group` (inside `fd-table`), `fd-table-group-count`, `fd-table-group-head` (child of `fd-table-group`), `fd-table-group-title`, `fd-table-group-toggle`, `fd-table-lead`, `fd-table-link`, `fd-table-rows`, `fd-table-scroll` (child of `fd-table-wrap`), `fd-table-skeleton`, `fd-table-state`, `fd-table-sub`, `fd-table-title`, `fd-table-trunc`, `fd-table-two`, `fd-table-wrap`, `fd-th-sort`
 - Write: `<div class="fd-table-wrap"><div class="fd-table-scroll"><table class="fd-table" aria-label="…">…</table></div></div>`
 - On the root: `data-actions`, `data-col="fill|fit|lg|md|sm"`, `data-collapsible`, `data-expand`, `data-expanded`, `data-href`, `data-mono`, `data-muted`, `data-num`, `data-primary`, `data-select`, `data-skeleton`, `data-stack="hide" (or bare)`, `data-stack-only`, `data-stack-title`, `data-sticky`, `data-wrap`
+- On `fd-table-cell`: `data-stack-only`
 - On `fd-table-check`: `data-select-all`, `data-select-group`, `data-select-row`
 - On `fd-table-empty`: `data-tone="danger"`
 - On `fd-table-ghost-bar`: `data-size="lg|md|sm|xs"`
@@ -1235,6 +1236,7 @@ one-line markup of the required structure.
 - On `fd-table-state`: `data-state="error"`
 - On `fd-table-sub`: `data-mono`
 - On `fd-table-trunc`: `data-size="lg|sm"`
+- On `fd-table-two`: `data-stack-only`
 - On `fd-table-wrap`: `data-variant="plain"`
 - State, set by Fire: `data-overflow="both|end|start" (or bare)`, `data-state="closed|open"`
 - Events: `fd:change`, `fd:close`, `fd:open`, `fd:select`

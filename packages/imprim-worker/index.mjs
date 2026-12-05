@@ -2,7 +2,7 @@
 import {
     WorkerAuthError, assertOriginSecurity, cookieNameFor, formatCookie, fromB64Url, isIdentityError,
     isLocalhostOrigin, normalizeVerifiedEmail, parseCookies, randomToken, redirectResponse,
-    sealJson, sha256Hex, timingSafeEqual, toB64Url, unsealJson, validateReturnPath
+    sealJson, sha256Hex, timingSafeEqual, toB64Url, unsealJson, validateCookieName, validateReturnPath
 } from './crypto.mjs';
 import {
     D1_SCHEMA_SQL, DO_SCHEMA_SQL, DEFAULT_DENIAL_TTL_MS, DEFAULT_FENCE_TTL_MS, DEFAULT_REPLAY_TTL_MS,
@@ -31,6 +31,7 @@ export {
     assertOriginSecurity,
     parseCookies,
     cookieNameFor,
+    validateCookieName,
     formatCookie,
     validateReturnPath,
     normalizeVerifiedEmail,
@@ -53,10 +54,15 @@ export function createWorkerAuth({
     devHttp = false,
     storage,
     cookiePrefix = 'app',
+    hostPrefix,
+    cookieNames = {},
     csrfHeader = 'x-csrf-token',
     sessionTtlMs = DEFAULT_SESSION_TTL_MS,
     sealingSecret,
     storeIdToken = false,
+    requireEmail = true,
+    rejectDuplicateCookies = true,
+    now = Date.now,
     defaultReturnTo = '/',
     postLogoutRedirectUri,
     requestProfile = false,
@@ -72,6 +78,9 @@ export function createWorkerAuth({
     if (!storage || typeof storage !== 'object') {
         throw new WorkerAuthError(500, 'configuration', 'A storage adapter (D1, Durable Object, or Memory) is required.');
     }
+    if (typeof now !== 'function') {
+        throw new WorkerAuthError(500, 'configuration', 'now must be a function returning epoch milliseconds.');
+    }
 
     const getClient = typeof client === 'function' ? client : () => client;
 
@@ -80,10 +89,15 @@ export function createWorkerAuth({
         origin,
         devHttp,
         cookiePrefix,
+        hostPrefix,
+        cookieNames,
         csrfHeader,
         sessionTtlMs,
         sealingSecret,
-        storeIdToken
+        storeIdToken,
+        requireEmail,
+        rejectDuplicateCookies,
+        now
     });
 
     const workspaceSync = workspaces
@@ -95,7 +109,8 @@ export function createWorkerAuth({
             pageSize: workspaces.pageSize,
             onWorkspaceSynced: workspaces.onWorkspaceSynced,
             onWorkspaceClosed: workspaces.onWorkspaceClosed,
-            registerResource: workspaces.registerResource
+            registerResource: workspaces.registerResource,
+            now
         })
         : null;
 
@@ -105,10 +120,14 @@ export function createWorkerAuth({
         storage,
         sessions,
         cookiePrefix,
+        cookieNames,
         defaultReturnTo,
         postLogoutRedirectUri,
         requestProfile: requestProfile || Boolean(workspaces),
         storeIdToken,
+        requireEmail,
+        rejectDuplicateCookies,
+        now,
         onUser,
         syncUserWorkspaces: workspaceSync && workspaces?.syncOnLogin !== false
             ? (sub, req) => workspaceSync.syncMembershipsForUser(sub, req)
@@ -128,7 +147,8 @@ export function createWorkerAuth({
         onUserEvent: backchannel.onUserEvent,
         onProfileRefresh: backchannel.onProfileRefresh,
         onWorkspaceEvent: backchannel.onWorkspaceEvent,
-        workspaceSync
+        workspaceSync,
+        now
     });
 
     const mcpApi = createMcpMiddleware({
@@ -139,7 +159,11 @@ export function createWorkerAuth({
         resolveRole: mcp.resolveRole,
         requireDpop: mcp.requireDpop,
         dpopSigningAlgs: mcp.dpopSigningAlgs,
-        clockSkewSeconds: mcp.clockSkewSeconds
+        clockSkewSeconds: mcp.clockSkewSeconds,
+        cors: mcp.cors,
+        cacheControl: mcp.cacheControl,
+        headers: mcp.headers ?? mcp.metadataHeaders,
+        now
     });
 
     const routePaths = {
@@ -202,7 +226,7 @@ export function createWorkerAuth({
         syncMembershipsForUser: workspaceSync ? workspaceSync.syncMembershipsForUser : null,
         sweepWorkspaces: workspaceSync ? workspaceSync.sweepWorkspaces : null,
         // Maintenance & convenience router
-        pruneExpired: now => storage.pruneExpired(now),
+        pruneExpired: (ts = now()) => storage.pruneExpired(ts),
         handleRequest
     };
 }

@@ -11,4 +11,9 @@ const { version } = JSON.parse(await readFile(new URL('../packages/imprim-worker
 const sha256 = createHash('sha256').update(body).digest('hex');
 await mkdir(new URL('../dist/', import.meta.url), { recursive: true });
 await writeFile(new URL('../dist/imprim-worker.mjs', import.meta.url), `// imprim-worker ${version} body-sha256 ${sha256}\n${body}`);
-console.log(`Built imprim-worker ${version} ${sha256}`);
+
+const rawTypes = await readFile(new URL('../packages/imprim-worker/index.d.ts', import.meta.url), 'utf8');
+const vendoredTypes = rawTypes.replace(/from '\.\.\/imprim-client\/index\.d\.ts';/, "from './imprim-client.mjs';");
+const typesSha256 = createHash('sha256').update(vendoredTypes).digest('hex');
+await writeFile(new URL('../dist/imprim-worker.d.mts', import.meta.url), `// imprim-worker ${version} types-sha256 ${typesSha256}\n${vendoredTypes}`);
+console.log(`Built imprim-worker ${version} ${sha256} (types ${typesSha256})`);

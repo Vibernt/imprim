@@ -27,7 +27,11 @@ export function createMcpMiddleware({
     resolveRole,
     requireDpop = false,
     dpopSigningAlgs,
-    clockSkewSeconds
+    clockSkewSeconds,
+    cors,
+    cacheControl,
+    headers: defaultMetadataHeaders,
+    now = Date.now
 }) {
     async function challengeHeaders(request, resourceMetadataUrl, error) {
         const client = await getClient(request);
@@ -55,7 +59,19 @@ export function createMcpMiddleware({
             scopes: resolved.scopes || [],
             ...((resolved.dpopSigningAlgs || dpopSigningAlgs) ? { dpopSigningAlgs: resolved.dpopSigningAlgs || dpopSigningAlgs } : {})
         });
-        const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' };
+        const headers = new Headers({
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': options.cacheControl ?? resolved.cacheControl ?? cacheControl ?? 'public, max-age=300'
+        });
+        const effectiveCors = options.cors ?? resolved.cors ?? cors;
+        if (effectiveCors === true) headers.set('access-control-allow-origin', '*');
+        else if (typeof effectiveCors === 'string' && effectiveCors) headers.set('access-control-allow-origin', effectiveCors);
+        for (const extra of [defaultMetadataHeaders, resolved.headers, options.headers]) {
+            if (!extra || typeof extra !== 'object') continue;
+            for (const [k, v] of Object.entries(extra)) {
+                if (v !== undefined && v !== null) headers.set(k, String(v));
+            }
+        }
         if (method === 'HEAD') return new Response(null, { status: 200, headers });
         return new Response(JSON.stringify(metadata), { status: 200, headers });
     }
@@ -116,7 +132,7 @@ export function createMcpMiddleware({
             });
         }
 
-        const now = Date.now();
+        const ts = now();
         if (claims.cnf?.jkt && scheme !== 'dpop') {
             throw new WorkerAuthError(401, 'invalid_token', 'DPoP-bound access tokens must use the DPoP authorization scheme.', {
                 headers: await challengeHeaders(request, resourceMetadataUrl, 'invalid_token')
@@ -129,7 +145,7 @@ export function createMcpMiddleware({
                 });
             }
             const proofHash = await sha256Hex(JSON.stringify([claims.iss, claims.cnf.jkt, claims.dpop_jti]));
-            const fresh = await storage.admitDpopProof(proofHash, now + DPOP_REPLAY_TTL_MS, now);
+            const fresh = await storage.admitDpopProof(proofHash, ts + DPOP_REPLAY_TTL_MS, ts);
             if (!fresh) {
                 throw new WorkerAuthError(401, 'invalid_token', 'DPoP proof was already used.', {
                     headers: await challengeHeaders(request, resourceMetadataUrl, 'invalid_token')
@@ -144,7 +160,7 @@ export function createMcpMiddleware({
             });
         }
 
-        if (await storage.isGrantDenied(claims.grant_id, claims.sub, resource, now)) {
+        if (await storage.isGrantDenied(claims.grant_id, claims.sub, resource, ts)) {
             throw new WorkerAuthError(401, 'invalid_token', 'This agent grant has been revoked.', {
                 headers: await challengeHeaders(request, resourceMetadataUrl, 'invalid_token')
             });

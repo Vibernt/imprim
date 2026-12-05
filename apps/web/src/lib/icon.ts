@@ -1,5 +1,7 @@
-import { html } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import type { IconName } from 'fire-design';
+import { createViewHelpers } from 'fire-design/app-shell/chrome';
 
-export const icon = (name: IconName) => html`
-  <svg class="fd-icon" data-icon=${name} aria-hidden="true"><use href=${`#i-${name}`}></use></svg>`;
+const view = createViewHelpers({ html, nothing, iconMode: 'svg' });
+
+export const icon = (name: IconName) => view.icon(name) as TemplateResult;

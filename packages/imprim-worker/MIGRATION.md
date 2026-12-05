@@ -1,17 +1,17 @@
 # Migrating to `imprim-worker`
 
-This guide covers moving an existing Cloudflare Worker app from custom auth/session/back-channel/MCP/workspace glue built on `imprim-client` to `imprim-worker` (`0.1.0`), without changing your Imprim client registration, issuer, user `sub` values, or `imprim-client` version (`0.13.0`+).
+This guide covers moving an existing Cloudflare Worker app from custom auth/session/back-channel/MCP/workspace glue built on `imprim-client` to `imprim-worker` (`0.2.0`), without changing your Imprim client registration, issuer, user `sub` values, or `imprim-client` version (`0.13.0`+).
 
 ## 1. Vendor the pinned bundles
 
-Build both single-file bundles from Imprim and copy them into your repo:
+Build both single-file bundles (and sibling TypeScript declarations) from Imprim and copy them into your repo:
 
 ```bash
 node scripts/build-client.mjs   # dist/imprim-client.mjs
-node scripts/build-worker.mjs   # dist/imprim-worker.mjs
+node scripts/build-worker.mjs   # dist/imprim-worker.mjs + dist/imprim-worker.d.mts
 ```
 
-Keep both SHA-256 header lines intact (`// imprim-worker 0.1.0 body-sha256 <digest>`) and pin them in your CI check if you already verify `imprim-client`.
+Keep both SHA-256 header lines intact (`// imprim-worker 0.2.0 body-sha256 <digest>`) and pin them in your CI check if you already verify `imprim-client`. `dist/imprim-worker.d.mts` imports `./imprim-client.mjs` directly, so no path rewriting is required.
 
 ## 2. Provision storage tables (D1 or SQLite DO)
 
@@ -28,7 +28,7 @@ Keep both SHA-256 header lines intact (`// imprim-worker 0.1.0 body-sha256 <dige
 | `onUser` local principal upsert & invitation/admission check | Pass `onUser({ sub, email, name, invite, claims, workspaces })` to `createWorkerAuth` |
 | `POST /auth/logout` CSRF check + `id_token_hint` lookup + cookie clearing | `auth.handleLogout(request)` (set `storeIdToken: true` + `sealingSecret` if you need `id_token_hint` or shared-workspace `actorToken`) |
 
-**Cookie migration note:** `imprim-worker` defaults to `__Host-<cookiePrefix>_session` and `__Host-<cookiePrefix>_csrf` on HTTPS (7-day TTL, `HttpOnly` session, `SameSite=Lax`). Set `cookiePrefix` and `csrfHeader` to match your existing frontend cookies/headers (for example `cookiePrefix: 'myapp'`, `csrfHeader: 'x-csrf-token'`), or keep reading old cookies for one 7-day window as a fallback.
+**Cookie migration note:** `imprim-worker` defaults to `__Host-<cookiePrefix>_session` and `__Host-<cookiePrefix>_csrf` on HTTPS (7-day TTL, `HttpOnly` session, `SameSite=Lax`) and rejects duplicate auth cookie headers (`400 duplicate_cookie`). Pass `cookiePrefix`, `hostPrefix: false`, or explicit `cookieNames: { session, csrf, login }` plus `csrfHeader` to match existing frontend cookies/headers without post-processing wrappers. Zero-PII apps that do not request the `email` scope can pass `requireEmail: false`. SPA callers that `fetch('/auth/logout', { method: 'POST', headers: { accept: 'application/json', ... } })` automatically receive `200 { ok: true, logoutUrl }` with clearing `Set-Cookie` headers.
 
 ## 4. Replace session + CSRF middleware
 
@@ -57,7 +57,7 @@ return auth.handleBackchannel(request, ctx);
 
 Replace custom `/.well-known/oauth-protected-resource/...` handlers, `Authorization` parsing, `verifyAccessToken` calls, DPoP replay tables, and `role ∩ scope` filters with:
 
-- Metadata: `auth.handleProtectedResourceMetadata(request)` (automatically routed by `auth.handleRequest`).
+- Metadata: `auth.handleProtectedResourceMetadata(request)` (automatically routed by `auth.handleRequest`; pass `mcp: { cors: true, cacheControl: 'no-store', headers: { ... } }` if browser/MCP clients require CORS or custom caching).
 - Verification: `await auth.authenticateMcp(request, { requiredScopes })` and `auth.mcpErrorResponse(error)`.
 - Configure `mcp.roleScopes`, `mcp.resolveResource`, and (if not using synced workspace storage directly) `mcp.resolveRole`.
 

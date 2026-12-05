@@ -155,12 +155,35 @@ test('imprim-worker backchannel handles real Imprim logout & revocation tokens, 
     }));
     assert.equal((await storage.getUserState('u_9')).blocked, false);
 
-    // Transient network error returns 503 so Imprim retries
-    nextEvent = Object.assign(new Error('jwks down'), { name: 'IdentityError', code: 'jwks' });
-    const errRes = await syntheticAuth.handleBackchannel(new Request(`${APP_ORIGIN}/auth/imprim/backchannel`, {
-        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'event_token=x'
+    // Transient network and unavailable errors return 503 so Imprim retries
+    for (const code of ['jwks', 'temporarily_unavailable', 'unavailable']) {
+        nextEvent = Object.assign(new Error(`${code} down`), { name: 'IdentityError', code });
+        const errRes = await syntheticAuth.handleBackchannel(new Request(`${APP_ORIGIN}/auth/imprim/backchannel`, {
+            method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'event_token=x'
+        }));
+        assert.equal(errRes.status, 503, `expected 503 for ${code}`);
+    }
+
+    // Injectable now() drives backchannel replay/denial timestamps deterministically
+    let bcClock = 1_760_000_000_000;
+    const bcClockStorage = createMemoryStorage();
+    const clockedAuth = createWorkerAuth({
+        client: {
+            async verifyBackchannel() {
+                return { kind: 'revocation', claims: { grantId: 'g_clock', sub: 'u_c', resource, jti: 'j-clock-1', iat: Math.floor(bcClock / 1000) } };
+            }
+        },
+        origin: APP_ORIGIN,
+        storage: bcClockStorage,
+        backchannel: { denialTtlMs: 60_000 },
+        now: () => bcClock
+    });
+    const revClockRes = await clockedAuth.handleBackchannel(new Request(`${APP_ORIGIN}/auth/imprim/backchannel`, {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'revocation_token=x'
     }));
-    assert.equal(errRes.status, 503);
+    assert.equal(revClockRes.status, 204);
+    assert.equal(await bcClockStorage.isGrantDenied('g_clock', 'u_c', resource, bcClock + 30_000), true);
+    assert.equal(await bcClockStorage.isGrantDenied('g_clock', 'u_c', resource, bcClock + 60_001), false);
 });
 
 test('imprim-worker MCP middleware: RFC 9728 metadata, Bearer + DPoP verification, replay denial, and role ∩ scope enforcement', async t => {
@@ -187,15 +210,44 @@ test('imprim-worker MCP middleware: RFC 9728 metadata, Bearer + DPoP verificatio
         }
     });
 
-    // 1. RFC 9728 Protected Resource Metadata
+    // 1. RFC 9728 Protected Resource Metadata (defaults: public max-age=300, no CORS)
     const metaRes = await auth.handleRequest(new Request(metadataUrl));
     assert.equal(metaRes.status, 200);
+    assert.equal(metaRes.headers.get('cache-control'), 'public, max-age=300');
+    assert.equal(metaRes.headers.get('access-control-allow-origin'), null);
     const meta = await metaRes.json();
     assert.equal(meta.resource, resource);
     assert.deepEqual(meta.authorization_servers, [w.env.ISSUER]);
     assert.deepEqual(meta.scopes_supported, ['read', 'write']);
     assert.deepEqual(meta.dpop_signing_alg_values_supported, ['ES256']);
     assert.equal((await auth.handleRequest(new Request(`${APP_ORIGIN}/.well-known/oauth-protected-resource/w/unknown/mcp`))).status, 404);
+
+    // 1b. Configurable CORS, cacheControl, and custom headers on handleProtectedResourceMetadata (0.2.0)
+    const corsMeta = await auth.handleProtectedResourceMetadata(new Request(metadataUrl), {
+        cors: true,
+        cacheControl: 'no-store',
+        headers: { 'x-imprim-prm': '1' }
+    });
+    assert.equal(corsMeta.status, 200);
+    assert.equal(corsMeta.headers.get('access-control-allow-origin'), '*');
+    assert.equal(corsMeta.headers.get('cache-control'), 'no-store');
+    assert.equal(corsMeta.headers.get('x-imprim-prm'), '1');
+
+    const configuredMetaAuth = createWorkerAuth({
+        client: makeClient(w),
+        origin: APP_ORIGIN,
+        storage,
+        mcp: {
+            cors: 'https://client.example',
+            cacheControl: 'no-store',
+            headers: { 'vary': 'Origin' },
+            resolveResource: () => ({ resource, resourceMetadataUrl: metadataUrl, scopes: ['read'] })
+        }
+    });
+    const configuredRes = await configuredMetaAuth.handleRequest(new Request(metadataUrl));
+    assert.equal(configuredRes.headers.get('access-control-allow-origin'), 'https://client.example');
+    assert.equal(configuredRes.headers.get('cache-control'), 'no-store');
+    assert.equal(configuredRes.headers.get('vary'), 'Origin');
 
     // 2. Missing token -> 401 + WWW-Authenticate challenge
     await assert.rejects(

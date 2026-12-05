@@ -1,7 +1,7 @@
 // HttpOnly 7-day session + CSRF cookie middleware with Origin and double-submit verification.
 import {
     WorkerAuthError, assertOriginSecurity, cookieNameFor, formatCookie,
-    parseCookies, randomToken, sealJson, sha256Hex, timingSafeEqual, unsealJson
+    parseCookies, randomToken, sealJson, sha256Hex, timingSafeEqual, unsealJson, validateCookieName
 } from './crypto.mjs';
 
 export const DEFAULT_SESSION_TTL_MS = 7 * 86400000;
@@ -12,13 +12,19 @@ export function createSessionManager({
     origin,
     devHttp = false,
     cookiePrefix = 'app',
+    hostPrefix,
+    cookieNames = {},
     csrfHeader = 'x-csrf-token',
     sessionTtlMs = DEFAULT_SESSION_TTL_MS,
     sealingSecret,
-    storeIdToken = false
+    storeIdToken = false,
+    requireEmail = true,
+    rejectDuplicateCookies = true,
+    now = Date.now
 }) {
     const resolvedOrigin = assertOriginSecurity(origin, devHttp);
     const secure = resolvedOrigin.startsWith('https://');
+    const useHostPrefix = secure && hostPrefix !== false;
     if (typeof cookiePrefix !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(cookiePrefix)) {
         throw new WorkerAuthError(500, 'configuration', 'cookiePrefix must match /^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.');
     }
@@ -28,10 +34,20 @@ export function createSessionManager({
     if (storeIdToken && (!sealingSecret || typeof sealingSecret !== 'string' || sealingSecret.length < 16)) {
         throw new WorkerAuthError(500, 'configuration', 'sealingSecret (min 16 chars) is required when storeIdToken is enabled.');
     }
+    if (typeof now !== 'function') {
+        throw new WorkerAuthError(500, 'configuration', 'now must be a function returning epoch milliseconds.');
+    }
 
-    const sessionCookieName = cookieNameFor(`${cookiePrefix}_session`, secure);
-    const csrfCookieName = cookieNameFor(`${cookiePrefix}_csrf`, secure);
+    const sessionCookieName = cookieNames.session
+        ? validateCookieName(cookieNames.session, secure, 'cookieNames.session')
+        : cookieNameFor(`${cookiePrefix}_session`, useHostPrefix);
+    const csrfCookieName = cookieNames.csrf
+        ? validateCookieName(cookieNames.csrf, secure, 'cookieNames.csrf')
+        : cookieNameFor(`${cookiePrefix}_csrf`, useHostPrefix);
     const csrfHeaderLower = csrfHeader.toLowerCase();
+    const duplicatePolicy = rejectDuplicateCookies === 'all'
+        ? true
+        : (rejectDuplicateCookies === false ? false : [sessionCookieName, csrfCookieName]);
 
     function sessionCookies(token, csrf, maxAgeSeconds = Math.floor(sessionTtlMs / 1000)) {
         return [
@@ -58,29 +74,38 @@ export function createSessionManager({
         }
     }
 
-    async function issueSession({ sub, email, sid = null, authTime = null, idToken, data = null } = {}) {
+    async function issueSession({ sub, email = null, sid = null, authTime = null, idToken, data = null, requireIdToken = false } = {}) {
         if (typeof sub !== 'string' || !sub.trim()) {
             throw new WorkerAuthError(401, 'invalid_subject', 'A valid subject is required to issue a session.');
         }
-        if (typeof email !== 'string' || !/^[^\s@<>\x00-\x1f]+@[^\s@<>\x1f]+\.[^\s@<>\x1f]+$/.test(email)) {
+        let normalizedEmail = null;
+        if (email !== null && email !== undefined) {
+            if (typeof email !== 'string' || email.length > 320 || !/^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(email)) {
+                throw new WorkerAuthError(401, 'unverified_email', 'A valid email is required to issue a session.');
+            }
+            normalizedEmail = email.toLowerCase();
+        } else if (requireEmail) {
             throw new WorkerAuthError(401, 'unverified_email', 'A valid email is required to issue a session.');
         }
         if (sid !== null && (typeof sid !== 'string' || !sid)) {
             throw new WorkerAuthError(401, 'invalid_session', 'Invalid session id.');
         }
-        if (authTime !== null && (!Number.isInteger(authTime) || authTime < 0 || authTime > Math.floor(Date.now() / 1000) + 60)) {
+        const ts = now();
+        if (authTime !== null && (!Number.isInteger(authTime) || authTime < 0 || authTime > Math.floor(ts / 1000) + 60)) {
             throw new WorkerAuthError(401, 'invalid_session', 'Invalid authentication time.');
         }
-        if (storeIdToken && (typeof idToken !== 'string' || !idToken)) {
+        if (requireIdToken && (typeof idToken !== 'string' || !idToken)) {
             throw new WorkerAuthError(401, 'missing_id_token', 'A verified ID token is required when storeIdToken is enabled.');
+        }
+        if (idToken !== undefined && idToken !== null && (typeof idToken !== 'string' || !idToken)) {
+            throw new WorkerAuthError(401, 'missing_id_token', 'idToken must be a non-empty string when provided.');
         }
 
         const rawSession = randomToken(32);
         const rawCsrf = randomToken(32);
         const hash = await sha256Hex(rawSession);
         const csrfHash = await sha256Hex(rawCsrf);
-        const now = Date.now();
-        const expiresAt = now + sessionTtlMs;
+        const expiresAt = ts + sessionTtlMs;
         const idTokenSealed = storeIdToken && idToken
             ? await sealJson(sealingSecret, { idToken }, `imprim-session:${hash}`)
             : null;
@@ -88,7 +113,7 @@ export function createSessionManager({
         const record = {
             hash,
             sub,
-            email: email.toLowerCase(),
+            email: normalizedEmail,
             csrfHash,
             sid,
             authTime,
@@ -96,7 +121,7 @@ export function createSessionManager({
             data,
             expiresAt
         };
-        const created = await storage.createSession(record, now);
+        const created = await storage.createSession(record, ts);
         if (!created) {
             throw new WorkerAuthError(401, 'session_revoked', 'Identity session was logged out or account is unavailable.');
         }
@@ -117,11 +142,11 @@ export function createSessionManager({
     }
 
     async function authenticateSession(request, { mutation, csrfToken } = {}) {
-        const jar = parseCookies(request);
+        const jar = parseCookies(request, { rejectDuplicates: duplicatePolicy });
         const rawSession = jar[sessionCookieName];
         if (!rawSession) return null;
         const hash = await sha256Hex(rawSession);
-        const row = await storage.getSession(hash, Date.now());
+        const row = await storage.getSession(hash, now());
         if (!row) return null;
 
         const checkMutation = mutation === undefined ? !SAFE_METHODS.has(request.method.toUpperCase()) : Boolean(mutation);
@@ -140,7 +165,7 @@ export function createSessionManager({
         return {
             hash: row.hash,
             sub: row.sub,
-            email: row.email,
+            email: row.email ?? null,
             sid: row.sid,
             authTime: row.authTime,
             idTokenSealed: row.idTokenSealed,
@@ -164,6 +189,7 @@ export function createSessionManager({
     return {
         origin: resolvedOrigin,
         secure,
+        useHostPrefix,
         sessionCookieName,
         csrfCookieName,
         csrfHeader: csrfHeaderLower,

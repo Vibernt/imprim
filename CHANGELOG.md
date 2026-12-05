@@ -3,6 +3,34 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-05.2
+
+No migration (all `imprim-worker` `0.2.0` additions remain compatible with existing `0.1.0` D1/DO schemas). Upgrades
+Fire to `v0.19.3`, deepens `fire-design/app-shell` adoption in `apps/web`, and releases `imprim-worker` `0.2.0`.
+
+- **Fire `v0.19.3` (`9876d57`) and `fire-design/app-shell` cleanups.**
+  - Upgrades `fire-design` from `v0.19.1` (`79c36cd`) to `v0.19.3` (`9876d57`) across the root and `apps/web` packages,
+    picking up `v0.19.2`/`v0.19.3` `fire-design/app-shell` enhancements (`#48`), `#49` `fd-graph` edge visibility,
+    `data.css` `[data-stack-only]` flex/grid preservation, and zero template audit warnings; refreshed `docs/fire/` and
+    rebuilt Fire static and slim web assets.
+  - Updates `apps/web` to use cast-free `createFireLight<T>` from `fire-design/app-shell/screen`, `iconMode: 'svg'` from
+    `fire-design/app-shell/chrome`, `readCookie` from `fire-design/app-shell/api`, and declarative `allow` +
+    parameterized template-literal REST parity in `apps/web/scripts/contracts.test.mjs`.
+- **`packages/imprim-worker` (`0.2.0`, backwards-compatible).**
+  - Emits sibling-friendly TypeScript declarations (`dist/imprim-worker.d.mts`, importing `./imprim-client.mjs` with a
+    `types-sha256` header) alongside `dist/imprim-worker.mjs` from [scripts/build-worker.mjs](scripts/build-worker.mjs).
+  - Adds configurable `cors`, `cacheControl`, and `headers` overrides on `handleProtectedResourceMetadata` (defaults
+    unchanged), optional injectable `now?: () => number` clock across `createWorkerAuth`, and `'temporarily_unavailable'`
+    / `'unavailable'` to `RETRYABLE_IDENTITY_CODES` in `backchannel.mjs`.
+  - Adds explicit `cookieNames: { session?, csrf?, login? }` and `hostPrefix?: boolean` for existing cookie schemes.
+  - Adds duplicate-cookie smuggling defense (`parseCookies(req, { rejectDuplicates })`, enabled by default for auth
+    cookies via `rejectDuplicateCookies: true | 'all' | false`) and opt-in zero-PII `requireEmail: false` (`email: null`
+    across Memory, D1, and SQLite DO storage without schema changes).
+  - Adds JSON logout responses (`200 { ok: true, logoutUrl }` + clearing `Set-Cookie` headers) when `Accept: application/json`
+    (without `text/html`) or `{ json: true }`, allows explicit `issueSession()` calls to omit `idToken` even when
+    `storeIdToken: true`, and writes permanent `status: 'closed', finalClosed: true` tombstones when `workspace-closed`
+    arrives for an unsynced workspace whose upstream snapshot returns `404`.
+
 ## 2026-12-05.1
 
 No migration for Imprim itself (apps adopting `imprim-worker` apply `D1_SCHEMA_SQL` / `DO_SCHEMA_SQL` or

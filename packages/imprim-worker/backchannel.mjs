@@ -3,7 +3,7 @@ import { WorkerAuthError, isIdentityError } from './crypto.mjs';
 import { DEFAULT_DENIAL_TTL_MS, DEFAULT_FENCE_TTL_MS, DEFAULT_REPLAY_TTL_MS } from './storage.mjs';
 
 const DEFAULT_MAX_BODY_BYTES = 16384;
-const RETRYABLE_IDENTITY_CODES = new Set(['network', 'discovery', 'jwks', 'configuration']);
+const RETRYABLE_IDENTITY_CODES = new Set(['network', 'discovery', 'jwks', 'configuration', 'temporarily_unavailable', 'unavailable']);
 const bcDecoder = new TextDecoder('utf-8', { fatal: true });
 
 export async function readBoundedForm(request, maxBytes = DEFAULT_MAX_BODY_BYTES) {
@@ -61,7 +61,8 @@ export function createBackchannelHandler({
     onUserEvent,
     onProfileRefresh,
     onWorkspaceEvent,
-    workspaceSync
+    workspaceSync,
+    now = Date.now
 }) {
     async function handleBackchannel(request, ctx = { waitUntil() {} }) {
         if (request.method.toUpperCase() !== 'POST') {
@@ -102,8 +103,8 @@ export function createBackchannelHandler({
             return Response.json({ error: 'invalid_request' }, { status: 400, headers: { 'cache-control': 'no-store' } });
         }
 
-        const now = Date.now();
-        const replayExpiresAt = now + replayTtlMs;
+        const ts = now();
+        const replayExpiresAt = ts + replayTtlMs;
 
         // Workspace events record jti ONLY after durable sync succeeds so transient sync errors remain retryable.
         if (event.kind === 'workspace') {
@@ -117,7 +118,7 @@ export function createBackchannelHandler({
                 if (typeof onWorkspaceEvent === 'function') {
                     await onWorkspaceEvent(event.claims, request);
                 }
-                await storage.recordBackchannelEvent(event.claims.jti, 'workspace', now, replayExpiresAt);
+                await storage.recordBackchannelEvent(event.claims.jti, 'workspace', ts, replayExpiresAt);
             } catch (error) {
                 const status = error instanceof WorkerAuthError && error.status >= 400 && error.status < 500 ? error.status : 503;
                 return Response.json({ error: error?.code || 'workspace_sync_failed' }, { status, headers: { 'cache-control': 'no-store' } });
@@ -127,10 +128,10 @@ export function createBackchannelHandler({
 
         // Logout, revocation and user events commit replay marker + immediate state effects atomically.
         const { applied } = await storage.applyBackchannelEffect(event, {
-            now,
+            now: ts,
             replayExpiresAt,
-            fenceExpiresAt: now + fenceTtlMs,
-            denialExpiresAt: now + denialTtlMs
+            fenceExpiresAt: ts + fenceTtlMs,
+            denialExpiresAt: ts + denialTtlMs
         });
 
         if (applied) {
@@ -146,7 +147,7 @@ export function createBackchannelHandler({
                     if (typeof onProfileRefresh === 'function') {
                         await onProfileRefresh(profile, event.claims);
                     }
-                    await storage.clearProfileRefreshPending(event.claims.sub, event.claims.toe ?? 0);
+                    await storage.clearProfileRefreshPending(event.claims.sub, event.claims.toe ?? 0, now());
                     return profile;
                 };
                 if (typeof onUserEvent === 'function') {

@@ -15,16 +15,16 @@ From the Imprim repository root:
 
 ```bash
 node scripts/build-client.mjs   # writes dist/imprim-client.mjs
-node scripts/build-worker.mjs   # writes dist/imprim-worker.mjs
+node scripts/build-worker.mjs   # writes dist/imprim-worker.mjs and dist/imprim-worker.d.mts
 ```
 
-The first line of `dist/imprim-worker.mjs` pins the version and body digest:
+The first line of `dist/imprim-worker.mjs` (and `dist/imprim-worker.d.mts`) pins the version and digest:
 
 ```js
-// imprim-worker 0.1.0 body-sha256 <64-hex-digest>
+// imprim-worker 0.2.0 body-sha256 <64-hex-digest>
 ```
 
-Copy `dist/imprim-client.mjs` and `dist/imprim-worker.mjs` (plus `packages/imprim-worker/index.d.ts` if using TypeScript) into your Worker repository. `imprim-worker` takes your `imprim-client` instance directly—no import path rewriting is needed.
+Copy `dist/imprim-client.mjs` and `dist/imprim-worker.mjs` (plus `dist/imprim-worker.d.mts` if using TypeScript — it imports `./imprim-client.mjs` directly) into your Worker repository. `imprim-worker` takes your `imprim-client` instance directly—no import path rewriting is needed.
 
 ## Quick start (Cloudflare Worker + D1)
 
@@ -124,7 +124,12 @@ Set `{ initSchema: false }` if you run `DO_SCHEMA_SQL` explicitly inside `blockC
 
 ## Security invariants
 
-- **Strict `sub` + verified email:** Callbacks reject missing `sub` or `email_verified !== true`.
+- **Strict `sub` + verified email (or opt-in zero-PII):** Callbacks require non-empty `sub` and `email_verified === true` by default (`requireEmail: false` permits `email: null` for zero-PII apps without ever exposing an unverified email).
+- **Duplicate cookie defense:** Auth cookies (`session`, `csrf`, `login`) reject duplicate `Cookie` header entries (`400 duplicate_cookie`) by default (`rejectDuplicateCookies: true | 'all' | false`, and `parseCookies(request, { rejectDuplicates })`) to prevent sibling-subdomain `__Host-*` cookie smuggling.
+- **Custom cookie names & host-prefix control:** Pass `cookieNames: { session, csrf, login }` or `hostPrefix: false` when migrating existing apps with legacy cookie names; `__Host-`/`__Secure-` names are still rejected on non-HTTPS origins.
+- **JSON logout & hybrid sessions:** `POST /auth/logout` returns `200 { ok: true, logoutUrl }` with clearing `Set-Cookie` headers when `Accept: application/json` (without `text/html`) or `{ json: true }`. Explicit `issueSession()` calls may omit `idToken` even when `storeIdToken: true` is enabled for OIDC callbacks.
+- **Configurable MCP metadata headers & injectable clock:** Pass `mcp: { cors, cacheControl, headers }` (or per-resource/per-call overrides) on `handleProtectedResourceMetadata`, and an optional `now?: () => number` clock on `createWorkerAuth` for deterministic tests.
+- **Closed-workspace tombstones:** A `workspace-closed` back-channel event for an unsynced workspace whose upstream returns `404` records a permanent `status: 'closed', finalClosed: true` tombstone.
 - **Single-use login transactions:** The login cookie digest is consumed atomically before `/token` exchange; replaying a callback fails with `401`.
 - **Safe return paths:** `next` / `returnTo` refuses protocol-relative URLs, backslashes, control characters, encoded slashes, and cross-origin URLs.
 - **No silent local HTTP in production:** `devHttp: true` is refused (`503`) unless `origin` is `http://localhost` or `http://127.0.0.1`.

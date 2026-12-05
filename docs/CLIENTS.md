@@ -8,7 +8,7 @@ is moving existing users to Imprim, import them first so they keep their ids as 
 zero-dependency [imprim-worker](../packages/imprim-worker/README.md) adapter builds on `imprim-client` with ready-made
 OIDC login/callback/logout handlers, 7-day HttpOnly session and CSRF middleware (D1 and SQLite Durable Object storage),
 back-channel webhook handling, protected-resource MCP middleware (Bearer + DPoP + role ∩ scope), and shared-workspace
-sync (`node scripts/build-worker.mjs` writes the SHA-256-pinned `dist/imprim-worker.mjs`; see
+sync (`node scripts/build-worker.mjs` writes the SHA-256-pinned `dist/imprim-worker.mjs` and sibling `dist/imprim-worker.d.mts`; see
 [MIGRATION.md](../packages/imprim-worker/MIGRATION.md)).
 
 ## Registration

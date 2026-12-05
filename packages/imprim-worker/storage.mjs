@@ -115,7 +115,7 @@ function parseSessionRow(row) {
     return {
         hash: row.hash,
         sub: row.sub,
-        email: row.email,
+        email: row.email || null,
         csrfHash: row.csrf_hash,
         sid: row.sid ?? null,
         authTime: row.auth_time ?? null,
@@ -192,7 +192,7 @@ export function createMemoryStorage() {
         },
         async createSession(record, now = Date.now()) {
             if (isUnavailable(record.sub) || fenced(record.sub, record.sid, record.authTime, now)) return false;
-            sessions.set(record.hash, { ...record, data: record.data ? structuredClone(record.data) : null });
+            sessions.set(record.hash, { ...record, email: record.email ?? null, data: record.data ? structuredClone(record.data) : null });
             return true;
         },
         async getSession(hash, now = Date.now()) {
@@ -265,11 +265,11 @@ export function createMemoryStorage() {
             }
             return { applied: true };
         },
-        async clearProfileRefreshPending(sub, toe) {
+        async clearProfileRefreshPending(sub, toe, now = Date.now()) {
             const cur = userState.get(sub);
             if (cur && cur.profileToe <= toe) {
                 cur.profileRefreshPending = false;
-                cur.updatedAt = Date.now();
+                cur.updatedAt = now;
             }
         },
         async isGrantDenied(grantId, sub, resource, now = Date.now()) {
@@ -374,7 +374,7 @@ export function createD1Storage(db, { tablePrefix = 'imprim_' } = {}) {
                   AND NOT EXISTS(SELECT 1 FROM ${t('logout_subjects')} WHERE sub=? AND expires_at>? AND (? IS NULL OR auth_time_cutoff>=?))
                   AND NOT EXISTS(SELECT 1 FROM ${t('user_state')} WHERE sub=? AND (blocked=1 OR deleted=1 OR merged_into IS NOT NULL))`)
                 .bind(
-                    record.hash, record.sub, record.email, record.csrfHash, sid, authTime, record.idTokenSealed ?? null, dataJson, record.expiresAt,
+                    record.hash, record.sub, record.email ?? '', record.csrfHash, sid, authTime, record.idTokenSealed ?? null, dataJson, record.expiresAt,
                     sid, sid, now,
                     record.sub, now, authTime, authTime,
                     record.sub
@@ -488,9 +488,9 @@ export function createD1Storage(db, { tablePrefix = 'imprim_' } = {}) {
             const applied = (results[0]?.meta?.changes ?? 0) === 1;
             return { applied };
         },
-        async clearProfileRefreshPending(sub, toe) {
+        async clearProfileRefreshPending(sub, toe, now = Date.now()) {
             await db.prepare(`UPDATE ${t('user_state')} SET profile_refresh_pending=0, updated_at=? WHERE sub=? AND profile_toe<=?`)
-                .bind(Date.now(), sub, toe).run();
+                .bind(now, sub, toe).run();
         },
         async isGrantDenied(grantId, sub, resource, now = Date.now()) {
             const row = await db.prepare(`SELECT 1 FROM ${t('grant_denials')} WHERE grant_id=? AND sub=? AND resource=? AND expires_at>?`)
@@ -619,7 +619,7 @@ export function createDurableObjectStorage(sqlOrStorage, { tablePrefix = 'imprim
                       AND NOT EXISTS(SELECT 1 FROM ${t('logout_subjects')} WHERE sub=? AND expires_at>? AND (? IS NULL OR auth_time_cutoff>=?))
                       AND NOT EXISTS(SELECT 1 FROM ${t('user_state')} WHERE sub=? AND (blocked=1 OR deleted=1 OR merged_into IS NOT NULL))
                     RETURNING hash`,
-                    record.hash, record.sub, record.email, record.csrfHash, sid, authTime, record.idTokenSealed ?? null, dataJson, record.expiresAt,
+                    record.hash, record.sub, record.email ?? '', record.csrfHash, sid, authTime, record.idTokenSealed ?? null, dataJson, record.expiresAt,
                     sid, sid, now,
                     record.sub, now, authTime, authTime,
                     record.sub
@@ -711,8 +711,8 @@ export function createDurableObjectStorage(sqlOrStorage, { tablePrefix = 'imprim
                 return { applied: true };
             });
         },
-        async clearProfileRefreshPending(sub, toe) {
-            write(`UPDATE ${t('user_state')} SET profile_refresh_pending=0, updated_at=? WHERE sub=? AND profile_toe<=?`, Date.now(), sub, toe);
+        async clearProfileRefreshPending(sub, toe, now = Date.now()) {
+            write(`UPDATE ${t('user_state')} SET profile_refresh_pending=0, updated_at=? WHERE sub=? AND profile_toe<=?`, now, sub, toe);
         },
         async isGrantDenied(grantId, sub, resource, now = Date.now()) {
             return Boolean(first(`SELECT 1 FROM ${t('grant_denials')} WHERE grant_id=? AND sub=? AND resource=? AND expires_at>?`, grantId, sub, resource, now));

@@ -8,11 +8,13 @@ const srcDir = new URL('../src', import.meta.url).pathname;
 const screensDir = new URL('../src/screens', import.meta.url).pathname;
 
 test('screens follow strict-CSP and lifecycle hygiene contracts', () => {
-    const { violations, filesChecked } = checkScreenContracts({ rootDir: screensDir });
-    assert.ok(filesChecked > 0);
     // `loading.ts` intentionally renders Fire's `fire-design/skeleton` template helper via Lit `unsafeHTML`.
-    const unexpected = violations.filter(v => !(v.file === 'loading.ts' && v.rule === 'no-unsafe-html'));
-    assert.deepEqual(unexpected, []);
+    const { ok, violations, filesChecked } = checkScreenContracts({
+        rootDir: screensDir,
+        allow: { 'no-unsafe-html': ['loading.ts'] },
+    });
+    assert.ok(filesChecked > 0);
+    assert.equal(ok, true, `Screen contract violations: ${JSON.stringify(violations)}`);
 });
 
 test('SPA /admin/api/ and /v1/ endpoint literals match Imprim Worker routes', () => {
@@ -41,8 +43,7 @@ test('SPA /admin/api/ and /v1/ endpoint literals match Imprim Worker routes', ()
     const v1Parity = checkRestPathParity({
         rootDir: srcDir,
         prefix: '/v1/',
-        // Template-literal prefixes (`/v1/i18n/${locale}.json`, `/v1/account/${path}`) are matched as base prefixes.
-        validPaths: [...v1Routes, '/v1/i18n', '/v1/account'],
+        validPaths: [...v1Routes, '/v1/i18n/:locale', '/v1/account/:action'],
     });
     assert.equal(v1Parity.ok, true, `Unknown /v1/ paths: ${JSON.stringify(v1Parity.unknown)}`);
 });

@@ -1,3 +1,5 @@
+import { readCookie } from 'fire-design/app-shell/api';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -12,7 +14,7 @@ export class ApiError extends Error {
 }
 
 const unsafe = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const csrfCookie = '__Host-vi_csrf=';
+const csrfCookie = '__Host-vi_csrf';
 
 export interface Send {
   /** Let the request outlive the page: a held action committed on pagehide must still reach the server. */
@@ -28,8 +30,8 @@ export async function api<T>(path: string, options: { method?: string; body?: ob
   if (security) headers.set('x-imprim-page', '1');
   if (unsafe.has(method)) {
     headers.set('content-type', 'application/json');
-    const csrf = document.cookie.split(';').map((item) => item.trim()).find((item) => item.startsWith(csrfCookie));
-    if (csrf) headers.set('x-csrf-token', csrf.slice(csrfCookie.length));
+    const csrf = readCookie(csrfCookie);
+    if (csrf) headers.set('x-csrf-token', csrf);
   }
 
   const response = await fetch(url, {

@@ -33,7 +33,7 @@ function findWorkerdBinary() {
     return null;
 }
 
-test('dist/imprim-worker.mjs has a valid SHA-256 header and zero Node.js built-in imports', async () => {
+test('dist/imprim-worker.mjs and dist/imprim-worker.d.mts have valid SHA-256 headers and zero Node.js built-in imports', async () => {
     const raw = await readFile(new URL('../dist/imprim-worker.mjs', import.meta.url), 'utf8');
     const firstNewline = raw.indexOf('\n');
     const header = raw.slice(0, firstNewline);
@@ -46,6 +46,17 @@ test('dist/imprim-worker.mjs has a valid SHA-256 header and zero Node.js built-i
     assert.ok(!/\brequire\s*\(/.test(body), 'must not call CommonJS require()');
     assert.ok(!/\bBuffer\b/.test(body), 'must not depend on Node Buffer');
     assert.ok(!/\bprocess\b/.test(body), 'must not depend on Node process');
+
+    const rawTypes = await readFile(new URL('../dist/imprim-worker.d.mts', import.meta.url), 'utf8');
+    const typesNl = rawTypes.indexOf('\n');
+    const typesHeader = rawTypes.slice(0, typesNl);
+    const typesBody = rawTypes.slice(typesNl + 1);
+    const typesMatch = typesHeader.match(/^\/\/ imprim-worker (\d+\.\d+\.\d+) types-sha256 ([0-9a-f]{64})$/);
+    assert.ok(typesMatch, `expected types SHA-256 header, got: ${typesHeader}`);
+    assert.equal(typesMatch[1], match[1], 'types version matches bundle version');
+    assert.equal(typesMatch[2], createHash('sha256').update(typesBody).digest('hex'), 'types SHA-256 matches header');
+    assert.match(typesBody, /from '\.\/imprim-client\.mjs';/, 'vendored types import sibling ./imprim-client.mjs');
+    assert.doesNotMatch(typesBody, /\.\.\/imprim-client/, 'vendored types do not reference repo-relative ../imprim-client');
 });
 
 test('dist/imprim-worker.mjs runs inside real Cloudflare workerd runtime (OIDC, sessions/CSRF, backchannel, MCP + DPoP, workspace sync)', async t => {
@@ -149,6 +160,8 @@ function makeAuth(env) {
     origin: APP_ORIGIN,
     storage,
     mcp: {
+      cors: true,
+      cacheControl: 'no-store',
       roleScopes: { viewer: ['read-only'], member: ['read-only', 'write'] },
       resolveResource(req) {
         const path = new URL(req.url).pathname;
@@ -251,8 +264,11 @@ const mainWorker :Workerd.Worker = (
     }
     assert.ok(ready, `workerd failed to start: ${stderr}`);
 
-    // 1. Protected-resource metadata inside workerd
-    const meta = await (await fetch(`${base}/.well-known/oauth-protected-resource/w/ws_1/mcp`)).json();
+    // 1. Protected-resource metadata inside workerd (with 0.2.0 CORS + no-store)
+    const metaResp = await fetch(`${base}/.well-known/oauth-protected-resource/w/ws_1/mcp`);
+    assert.equal(metaResp.headers.get('access-control-allow-origin'), '*');
+    assert.equal(metaResp.headers.get('cache-control'), 'no-store');
+    const meta = await metaResp.json();
     assert.equal(meta.resource, resourceUrl);
     assert.deepEqual(meta.authorization_servers, [issuerOrigin]);
 
@@ -278,6 +294,10 @@ const mainWorker :Workerd.Worker = (
     const meRes = await fetch(`${base}/api/me`, { headers: { cookie: `${sessCookie}; ${csrfCookie}` } });
     assert.equal(meRes.status, 200);
     assert.deepEqual(await meRes.json(), { sub: 'u_workerd', email: 'workerd@example.com' });
+
+    // Duplicate session cookie smuggling rejected inside real workerd (400 duplicate_cookie)
+    const dupCookieRes = await fetch(`${base}/api/me`, { headers: { cookie: `__Host-app_session=evil; ${sessCookie}; ${csrfCookie}` } });
+    assert.equal(dupCookieRes.status, 400);
 
     // Mutation without CSRF -> 403; with CSRF + Origin -> 200
     assert.equal((await fetch(`${base}/api/mutate`, { method: 'POST', headers: { cookie: `${sessCookie}; ${csrfCookie}`, origin: appOrigin } })).status, 403);
@@ -347,4 +367,14 @@ const mainWorker :Workerd.Worker = (
     });
     assert.equal(bcRes.status, 204);
     assert.equal((await fetch(`${base}/api/me`, { headers: { cookie: `${sessCookie}; ${csrfCookie}` } })).status, 401);
+
+    // 5. JSON logout inside workerd (Accept: application/json) returns 200 { ok: true, logoutUrl } + clearing Set-Cookie
+    const jsonOutRes = await fetch(`${base}/auth/logout`, {
+        method: 'POST',
+        headers: { accept: 'application/json', origin: appOrigin }
+    });
+    assert.equal(jsonOutRes.status, 200);
+    const jsonOut = await jsonOutRes.json();
+    assert.equal(jsonOut.ok, true);
+    assert.match(jsonOut.logoutUrl, /^https:\/\/id\.workerd\.test\/logout/);
 });

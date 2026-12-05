@@ -13,7 +13,8 @@ export function createWorkspaceSync({
     pageSize = 200,
     onWorkspaceSynced,
     onWorkspaceClosed,
-    registerResource
+    registerResource,
+    now = Date.now
 }) {
     const kindSet = new Set(allowedKinds.filter(k => VALID_KINDS.has(k)));
     if (!kindSet.size) {
@@ -96,7 +97,7 @@ export function createWorkspaceSync({
         return { missing: false, workspace, members, skipped };
     }
 
-    async function syncWorkspace(workspaceId, { finalClosed = false, request } = {}) {
+    async function syncWorkspace(workspaceId, { finalClosed = false, versionHint, request } = {}) {
         const previous = await storage.getWorkspace(workspaceId);
         const effectiveFinalClosed = Boolean(finalClosed || previous?.finalClosed);
         const snapshot = await readWorkspaceSnapshot(workspaceId, request);
@@ -105,9 +106,30 @@ export function createWorkspaceSync({
             return { skipped: true, reason: snapshot.reason, workspace: previous };
         }
 
-        const now = Date.now();
+        const ts = now();
         if (snapshot.missing) {
-            if (!previous) return { missing: true, updated: false, workspace: null };
+            if (!previous) {
+                if (!effectiveFinalClosed) return { missing: true, updated: false, workspace: null };
+                const version = snapshot.workspace?.version
+                    ?? (Number.isSafeInteger(versionHint) && versionHint >= 1 ? versionHint : 1);
+                const saved = await storage.saveWorkspaceSnapshot({
+                    workspaceId,
+                    name: snapshot.workspace?.name || '',
+                    kind: snapshot.workspace?.kind || 'team',
+                    status: 'closed',
+                    products: [],
+                    version,
+                    closedAt: ts,
+                    finalClosed: true,
+                    syncedAt: ts,
+                    members: [],
+                    allowSameVersion: true
+                });
+                if (typeof onWorkspaceClosed === 'function') {
+                    await onWorkspaceClosed(workspaceId, { missing: true, finalClosed: true, previous: null, workspace: saved.workspace });
+                }
+                return { closed: true, missing: true, updated: saved.updated, workspace: saved.workspace };
+            }
             const version = snapshot.workspace?.version && snapshot.workspace.version >= previous.version
                 ? snapshot.workspace.version
                 : previous.version;
@@ -118,9 +140,9 @@ export function createWorkspaceSync({
                 status: 'closed',
                 products: snapshot.workspace?.products || [],
                 version,
-                closedAt: previous.closedAt ?? now,
+                closedAt: previous.closedAt ?? ts,
                 finalClosed: effectiveFinalClosed,
-                syncedAt: now,
+                syncedAt: ts,
                 members: [],
                 allowSameVersion: true
             });
@@ -142,9 +164,9 @@ export function createWorkspaceSync({
             status: isClosed ? 'closed' : 'active',
             products: ws.products,
             version: ws.version,
-            closedAt: isClosed ? (previous?.closedAt ?? now) : null,
+            closedAt: isClosed ? (previous?.closedAt ?? ts) : null,
             finalClosed: isClosed && (ws.status === 'closed' || effectiveFinalClosed),
-            syncedAt: now,
+            syncedAt: ts,
             members: isClosed ? [] : snapshot.members,
             allowSameVersion
         });
@@ -194,7 +216,7 @@ export function createWorkspaceSync({
             return { skipped: true, reason: 'stale_version', workspace: local };
         }
         // Any version advance (including gaps like v1 -> v5) fetches a full consistent snapshot.
-        return syncWorkspace(claims.workspaceId, { finalClosed: isCloseEvent, request });
+        return syncWorkspace(claims.workspaceId, { finalClosed: isCloseEvent, versionHint: claims.version, request });
     }
 
     async function syncMembershipsForUser(sub, request) {

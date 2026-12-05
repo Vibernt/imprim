@@ -31,15 +31,21 @@ export function buildSchemaSql(prefix?: string): string;
 export function isIdentityError(error: unknown): boolean;
 export function isLocalhostOrigin(origin: string): boolean;
 export function assertOriginSecurity(origin: string, devHttp?: boolean): string;
-export function parseCookies(request: Request): Record<string, string>;
+export function parseCookies(
+    request: Request,
+    options?: { rejectDuplicates?: boolean | Iterable<string> }
+): Record<string, string>;
 export function cookieNameFor(base: string, secure: boolean): string;
+export function validateCookieName(name: string, secure: boolean, label?: string): string;
 export function formatCookie(
     name: string,
     value: string,
     options?: { maxAge?: number; httpOnly?: boolean; secure?: boolean; sameSite?: 'Lax' | 'Strict' | 'None'; path?: string }
 ): string;
 export function validateReturnPath(value: string | null | undefined, origin: string, defaultPath?: string): string;
-export function normalizeVerifiedEmail(claims: Partial<Claims>): { sub: string; email: string };
+export function normalizeVerifiedEmail(claims: Partial<Claims>, options?: { requireEmail?: true }): { sub: string; email: string };
+export function normalizeVerifiedEmail(claims: Partial<Claims>, options: { requireEmail: false }): { sub: string; email: string | null };
+export function normalizeVerifiedEmail(claims: Partial<Claims>, options?: { requireEmail?: boolean }): { sub: string; email: string | null };
 export function redirectResponse(location: string, setCookies?: string[], status?: number): Response;
 export function randomToken(byteLength?: number): string;
 export function sha256Hex(value: string): Promise<string>;
@@ -54,7 +60,7 @@ export function intersectScopes(roleAllowed: Iterable<string> | null | undefined
 export interface SessionRecord<TData = unknown> {
     hash: string;
     sub: string;
-    email: string;
+    email: string | null;
     csrfHash?: string;
     sid: string | null;
     authTime: number | null;
@@ -123,7 +129,7 @@ export interface WorkerAuthStorage {
         event: BackchannelEvent,
         options?: { now?: number; replayExpiresAt?: number; fenceExpiresAt?: number; denialExpiresAt?: number }
     ): Promise<{ applied: boolean }>;
-    clearProfileRefreshPending(sub: string, toe: number): Promise<void>;
+    clearProfileRefreshPending(sub: string, toe: number, now?: number): Promise<void>;
     isGrantDenied(grantId: string, sub: string, resource: string, now?: number): Promise<boolean>;
     getUserState(sub: string): Promise<UserStateRecord | null>;
     admitDpopProof(hash: string, expiresAt: number, now?: number): Promise<boolean>;
@@ -150,6 +156,9 @@ export interface ResolvedMcpResource {
     workspaceId?: string | null;
     requireDpop?: boolean;
     dpopSigningAlgs?: DpopSigningAlg[];
+    cors?: boolean | string;
+    cacheControl?: string;
+    headers?: Record<string, string>;
 }
 
 export interface McpAuthContext {
@@ -168,7 +177,7 @@ export interface McpAuthContext {
 
 export interface CallbackUserContext {
     sub: string;
-    email: string;
+    email: string | null;
     name: string | null;
     authoritativeName: boolean;
     sid: string | null;
@@ -185,10 +194,19 @@ export interface WorkerAuthConfig {
     devHttp?: boolean;
     storage: WorkerAuthStorage;
     cookiePrefix?: string;
+    hostPrefix?: boolean;
+    cookieNames?: {
+        session?: string;
+        csrf?: string;
+        login?: string;
+    };
     csrfHeader?: string;
     sessionTtlMs?: number;
     sealingSecret?: string;
     storeIdToken?: boolean;
+    requireEmail?: boolean;
+    rejectDuplicateCookies?: boolean | 'all';
+    now?: () => number;
     defaultReturnTo?: string;
     postLogoutRedirectUri?: string;
     requestProfile?: boolean;
@@ -231,6 +249,10 @@ export interface WorkerAuthConfig {
         requireDpop?: boolean;
         dpopSigningAlgs?: DpopSigningAlg[];
         clockSkewSeconds?: number;
+        cors?: boolean | string;
+        cacheControl?: string;
+        headers?: Record<string, string>;
+        metadataHeaders?: Record<string, string>;
     };
     workspaces?: {
         product?: string;
@@ -264,8 +286,8 @@ export interface WorkerAuth {
         options?: { returnTo?: string; invite?: string; prompt?: string; loginHint?: string; method?: string; acrValues?: string; maxAge?: number; profile?: boolean }
     ): Promise<Response>;
     handleCallback(request: Request, options?: { returnTo?: string }): Promise<Response>;
-    handleLogout(request: Request, options?: { postLogoutRedirectUri?: string; state?: string; localOnly?: boolean }): Promise<Response>;
-    issueSession(params: { sub: string; email: string; sid?: string | null; authTime?: number | null; idToken?: string; data?: unknown }): Promise<{ session: SessionRecord; csrf: string; cookies: string[] }>;
+    handleLogout(request: Request, options?: { postLogoutRedirectUri?: string; state?: string; localOnly?: boolean; json?: boolean }): Promise<Response>;
+    issueSession(params: { sub: string; email?: string | null; sid?: string | null; authTime?: number | null; idToken?: string; data?: unknown; requireIdToken?: boolean }): Promise<{ session: SessionRecord; csrf: string; cookies: string[] }>;
     authenticateSession(request: Request, options?: { mutation?: boolean; csrfToken?: string }): Promise<SessionRecord | null>;
     requireSession(request: Request, options?: { mutation?: boolean; csrfToken?: string }): Promise<SessionRecord>;
     clearSessionCookies(): string[];
@@ -274,7 +296,7 @@ export interface WorkerAuth {
     handleBackchannel(request: Request, ctx?: { waitUntil?: (promise: Promise<unknown>) => void }): Promise<Response>;
     handleProtectedResourceMetadata(
         request: Request,
-        options?: { resource?: string; scopes?: string[]; dpopSigningAlgs?: DpopSigningAlg[] }
+        options?: { resource?: string; scopes?: string[]; dpopSigningAlgs?: DpopSigningAlg[]; cors?: boolean | string; cacheControl?: string; headers?: Record<string, string> }
     ): Promise<Response>;
     authenticateMcp(
         request: Request,
@@ -290,7 +312,7 @@ export interface WorkerAuth {
     ): Promise<McpAuthContext>;
     mcpErrorResponse(error: unknown): Response;
     readWorkspaceSnapshot: null | ((workspaceId: string, request?: Request) => Promise<unknown>);
-    syncWorkspace: null | ((workspaceId: string, options?: { finalClosed?: boolean; request?: Request }) => Promise<unknown>);
+    syncWorkspace: null | ((workspaceId: string, options?: { finalClosed?: boolean; versionHint?: number; request?: Request }) => Promise<unknown>);
     handleWorkspaceEvent: null | ((claims: WorkspaceEventClaims, request?: Request) => Promise<unknown>);
     syncMembershipsForUser: null | ((sub: string, request?: Request) => Promise<{ synced: unknown[]; workspaces: StoredWorkspaceMembership[] }>);
     sweepWorkspaces: null | ((options?: { limit?: number; request?: Request }) => Promise<{ synced: number; failed: { workspaceId: string; code: string }[] }>);

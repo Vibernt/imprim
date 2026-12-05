@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { world, login } from './support/world.mjs';
 import { createClient } from '../packages/imprim-client/index.mjs';
 import {
-    createWorkerAuth, createMemoryStorage, WorkerAuthError, validateReturnPath, sealJson, unsealJson
+    createWorkerAuth, createMemoryStorage, WorkerAuthError, validateReturnPath, sealJson, unsealJson, parseCookies
 } from '../packages/imprim-worker/index.mjs';
 import * as vendoredWorker from '../dist/imprim-worker.mjs';
 
@@ -226,4 +226,148 @@ test('imprim-worker OIDC negative boundaries: open redirects, unverified email, 
         () => auth.issueSession({ sub: 'u_1', email: 'u1@example.com', sid: 'sid-fenced', authTime: Math.floor(Date.now() / 1000) }),
         err => err.status === 401 && err.code === 'session_revoked'
     );
+});
+
+test('imprim-worker 0.2.0 ergonomics: custom cookieNames/hostPrefix, duplicate-cookie defense, requireEmail:false, JSON logout, hybrid issueSession, and injectable now()', async () => {
+    // 1. Assay: hostPrefix: false and explicit cookieNames
+    let clock = 1_750_000_000_000;
+    const now = () => clock;
+    const storage = createMemoryStorage();
+    const fakeClient = {
+        async startLogin() { return { url: 'https://id.example/authorize', state: 'st1', nonce: 'no1', codeVerifier: 'cv1' }; },
+        async handleCallback(_url, _tx, opts) {
+            const claims = { sub: 'u_zero_pii', email: 'unverified@example.com', email_verified: false, sid: 's_z', auth_time: Math.floor(clock / 1000) };
+            return opts?.idToken ? { claims, idToken: 'h.p.s' } : claims;
+        },
+        async logoutUrl({ postLogoutRedirectUri } = {}) { return `https://id.example/logout?post=${encodeURIComponent(postLogoutRedirectUri || '')}`; }
+    };
+
+    const assayAuth = createWorkerAuth({
+        client: fakeClient,
+        issuer: 'https://id.example',
+        origin: APP_ORIGIN,
+        storage,
+        cookiePrefix: 'assay',
+        hostPrefix: false,
+        cookieNames: { session: 'assay_session', csrf: 'assay_csrf' },
+        sealingSecret: SEALING_SECRET,
+        storeIdToken: true,
+        requireEmail: false,
+        postLogoutRedirectUri: `${APP_ORIGIN}/bye`,
+        now
+    });
+    assert.deepEqual(assayAuth.cookieNames, { session: 'assay_session', csrf: 'assay_csrf', login: 'assay_login' });
+
+    // __Host- cookieName rejected on non-HTTPS localhost
+    assert.throws(
+        () => createWorkerAuth({ client: fakeClient, origin: 'http://localhost:8787', devHttp: true, storage, cookieNames: { session: '__Host-bad' } }),
+        err => err.status === 500 && err.code === 'configuration'
+    );
+
+    // 2. Pigeon: explicit issueSession() works without idToken even when storeIdToken: true; Prill: requireEmail: false allows email: null
+    const hybrid = await assayAuth.issueSession({ sub: 'u_hybrid', data: { dev: true } });
+    assert.equal(hybrid.session.email, null);
+    assert.equal(hybrid.session.idTokenSealed, null);
+    assert.match(hybrid.cookies[0], /^assay_session=.*HttpOnly.*Secure/);
+    assert.match(hybrid.cookies[1], /^assay_csrf=.*Secure/);
+    const hybridSessCookie = hybrid.cookies[0].split(';')[0];
+    const hybridCsrfCookie = hybrid.cookies[1].split(';')[0];
+    const hybridCsrf = decodeURIComponent(hybridCsrfCookie.split('=')[1]);
+
+    // 3. Prill: duplicate auth cookie smuggling rejected by default (400 duplicate_cookie), while unrelated duplicates pass
+    assert.throws(
+        () => parseCookies(new Request(APP_ORIGIN, { headers: { cookie: 'a=1; a=2' } }), { rejectDuplicates: true }),
+        err => err.status === 400 && err.code === 'duplicate_cookie'
+    );
+    await assert.rejects(
+        () => assayAuth.authenticateSession(new Request(`${APP_ORIGIN}/api/me`, {
+            headers: { cookie: `assay_session=evil; ${hybridSessCookie}` }
+        })),
+        err => err.status === 400 && err.code === 'duplicate_cookie'
+    );
+    const okUnrelatedDup = await assayAuth.authenticateSession(new Request(`${APP_ORIGIN}/api/me`, {
+        headers: { cookie: `other=1; other=2; ${hybridSessCookie}` }
+    }));
+    assert.equal(okUnrelatedDup?.sub, 'u_hybrid');
+
+    // Duplicate auth cookie on POST /auth/logout also fails closed with 400 without deleting session
+    await assert.rejects(
+        () => assayAuth.handleLogout(new Request(`${APP_ORIGIN}/auth/logout`, {
+            method: 'POST',
+            headers: { cookie: `assay_session=evil; ${hybridSessCookie}; ${hybridCsrfCookie}`, origin: APP_ORIGIN, 'x-csrf-token': hybridCsrf }
+        })),
+        err => err.status === 400 && err.code === 'duplicate_cookie'
+    );
+
+    // 4. Prill: zero-PII OIDC callback (requireEmail: false) drops unverified email rather than trusting it
+    const startRes = await assayAuth.handleLogin(new Request(`${APP_ORIGIN}/auth/login?next=/ok`));
+    const loginCookie = cookiePair(startRes.headers.getSetCookie(), 'assay_login');
+    assert.ok(loginCookie);
+    // Duplicate login cookie rejected on callback
+    await assert.rejects(
+        () => assayAuth.handleCallback(new Request(`${APP_ORIGIN}/auth/callback?code=c1&state=st1&iss=https://id.example`, {
+            headers: { cookie: `assay_login=evil; ${loginCookie}` }
+        })),
+        err => err.status === 400 && err.code === 'duplicate_cookie'
+    );
+    let seenCallbackEmail = 'unset';
+    const zeroPiiAuth = createWorkerAuth({
+        client: fakeClient,
+        issuer: 'https://id.example',
+        origin: APP_ORIGIN,
+        storage,
+        cookiePrefix: 'assay',
+        hostPrefix: false,
+        cookieNames: { session: 'assay_session', csrf: 'assay_csrf' },
+        sealingSecret: SEALING_SECRET,
+        storeIdToken: true,
+        requireEmail: false,
+        onUser(u) { seenCallbackEmail = u.email; },
+        now
+    });
+    const cbRes = await zeroPiiAuth.handleCallback(new Request(`${APP_ORIGIN}/auth/callback?code=c1&state=st1&iss=https://id.example`, {
+        headers: { cookie: loginCookie }
+    }));
+    assert.equal(cbRes.status, 303);
+    assert.equal(seenCallbackEmail, null, 'unverified email is never leaked when requireEmail: false');
+
+    // 5. Pigeon: JSON logout when Accept: application/json (without text/html) returns 200 { ok, logoutUrl } + clearing cookies
+    const jsonLogoutRes = await assayAuth.handleLogout(new Request(`${APP_ORIGIN}/auth/logout`, {
+        method: 'POST',
+        headers: {
+            accept: 'application/json',
+            cookie: `${hybridSessCookie}; ${hybridCsrfCookie}`,
+            origin: APP_ORIGIN,
+            'x-csrf-token': hybridCsrf
+        }
+    }));
+    assert.equal(jsonLogoutRes.status, 200);
+    assert.equal(jsonLogoutRes.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await jsonLogoutRes.json(), { ok: true, logoutUrl: `https://id.example/logout?post=${encodeURIComponent(`${APP_ORIGIN}/bye`)}` });
+    const cleared = jsonLogoutRes.headers.getSetCookie();
+    assert.ok(cleared.some(c => c.startsWith('assay_session=') && c.includes('Max-Age=0')));
+    assert.ok(cleared.some(c => c.startsWith('assay_csrf=') && c.includes('Max-Age=0')));
+    assert.equal(await assayAuth.authenticateSession(new Request(`${APP_ORIGIN}/api/me`, { headers: { cookie: hybridSessCookie } })), null);
+
+    // Browser form submit (Accept: text/html, application/json) still gets 303 redirect
+    const s2 = await assayAuth.issueSession({ sub: 'u_form', email: 'f@example.com' });
+    const formLogoutRes = await assayAuth.handleLogout(new Request(`${APP_ORIGIN}/auth/logout`, {
+        method: 'POST',
+        headers: {
+            accept: 'text/html,application/xhtml+xml,application/json',
+            cookie: `${s2.cookies[0].split(';')[0]}; ${s2.cookies[1].split(';')[0]}`,
+            origin: APP_ORIGIN,
+            'x-csrf-token': s2.csrf
+        }
+    }));
+    assert.equal(formLogoutRes.status, 303);
+
+    // 6. Touchstone: injectable now() controls deterministic session expiry & pruneExpired()
+    const s3 = await assayAuth.issueSession({ sub: 'u_clock', email: 'clock@example.com' });
+    const s3Cookie = s3.cookies[0].split(';')[0];
+    assert.ok(await assayAuth.authenticateSession(new Request(`${APP_ORIGIN}/api/me`, { headers: { cookie: s3Cookie } })));
+    clock += 7 * 86400000 + 1;
+    assert.equal(await assayAuth.authenticateSession(new Request(`${APP_ORIGIN}/api/me`, { headers: { cookie: s3Cookie } })), null);
+    await assayAuth.pruneExpired();
+    assert.equal(await storage.getSession(s3.session.hash, 0), null);
 });

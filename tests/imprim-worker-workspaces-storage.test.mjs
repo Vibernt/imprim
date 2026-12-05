@@ -75,13 +75,19 @@ for (const [name, factory] of [
         await storage.putLoginTx('tx-exp', now - 1);
         assert.equal(await storage.consumeLoginTx('tx-exp', now), false);
 
-        // Session create/get/delete
+        // Session create/get/delete (including zero-PII email: null parity across Memory, D1, and DO)
         assert.equal(await storage.createSession({
             hash: 's1', sub: 'u1', email: 'u1@example.com', csrfHash: 'c1', sid: 'sid1', authTime: 1000, expiresAt: now + 60000, data: { x: 1 }
         }, now), true);
         const loaded = await storage.getSession('s1', now);
         assert.equal(loaded.sub, 'u1');
         assert.deepEqual(loaded.data, { x: 1 });
+        assert.equal(await storage.createSession({
+            hash: 's-no-email', sub: 'u_anon', email: null, csrfHash: 'c-anon', sid: null, authTime: 1000, expiresAt: now + 60000
+        }, now), true);
+        const loadedAnon = await storage.getSession('s-no-email', now);
+        assert.equal(loadedAnon.sub, 'u_anon');
+        assert.equal(loadedAnon.email, null);
 
         // Backchannel logout sid atomicity & duplicate jti
         const ev1 = await storage.applyBackchannelEffect({ kind: 'logout', claims: { sid: 'sid1', jti: 'j1', iat: 1050 } }, { now });
@@ -285,6 +291,24 @@ test('imprim-worker workspace sync: personal + team workspaces, version gaps, mi
     await auth.handleWorkspaceEvent({ event: 'workspace-closed', workspaceId: 'ws_team', version: 10, jti: 'ws-jti-10' });
     assert.equal((await storage.getWorkspace('ws_team')).finalClosed, true);
     assert.ok(closedEvents.some(e => e.id === 'ws_team' && e.finalClosed === true));
+
+    // 8b. Permanent workspace-closed arriving for an UNSYNCED workspace whose upstream returns 404 writes a closed tombstone (0.2.0)
+    const unsyncedCloseRes = await auth.handleBackchannel(new Request(`${APP_ORIGIN}/auth/imprim/backchannel`, {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+            workspace_token: JSON.stringify({
+                kind: 'workspace',
+                claims: { event: 'workspace-closed', workspaceId: 'ws_never_seen', version: 4, jti: 'ws-jti-tombstone' }
+            })
+        }).toString()
+    }));
+    assert.equal(unsyncedCloseRes.status, 204);
+    const tombstone = await storage.getWorkspace('ws_never_seen');
+    assert.ok(tombstone, 'tombstone written for unsynced closed workspace');
+    assert.equal(tombstone.status, 'closed');
+    assert.equal(tombstone.finalClosed, true);
+    assert.equal(tombstone.version, 4);
+    assert.ok(closedEvents.some(e => e.id === 'ws_never_seen' && e.missing === true && e.finalClosed === true));
 
     // 9. Periodic sweep reconciles active workspaces
     const sweep = await auth.sweepWorkspaces();

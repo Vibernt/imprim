@@ -116,18 +116,36 @@ export function assertOriginSecurity(origin, devHttp = false) {
     throw new WorkerAuthError(500, 'configuration', 'App origin must use https:// (or pass devHttp: true on localhost).');
 }
 
-export function parseCookies(request) {
+export function parseCookies(request, { rejectDuplicates = false } = {}) {
     const header = request.headers.get('cookie') || '';
     const jar = {};
+    const seen = new Set();
+    const guarded = rejectDuplicates === true
+        ? null
+        : (rejectDuplicates && typeof rejectDuplicates[Symbol.iterator] === 'function' ? new Set(rejectDuplicates) : null);
     for (const part of header.split(';')) {
         const idx = part.indexOf('=');
         if (idx <= 0) continue;
         const name = part.slice(0, idx).trim();
         const raw = part.slice(idx + 1).trim();
         if (!name) continue;
+        if (seen.has(name) && (rejectDuplicates === true || guarded?.has(name))) {
+            throw new WorkerAuthError(400, 'duplicate_cookie', `Duplicate cookie "${name}" is not allowed.`);
+        }
+        seen.add(name);
         try { jar[name] = decodeURIComponent(raw); } catch { jar[name] = raw; }
     }
     return jar;
+}
+
+export function validateCookieName(name, secure, label = 'cookieName') {
+    if (typeof name !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(name)) {
+        throw new WorkerAuthError(500, 'configuration', `${label} must match /^[A-Za-z0-9_.-]{1,64}$/.`);
+    }
+    if (!secure && (name.startsWith('__Host-') || name.startsWith('__Secure-'))) {
+        throw new WorkerAuthError(500, 'configuration', `${label} cannot use __Host- or __Secure- prefix on non-HTTPS origins.`);
+    }
+    return name;
 }
 
 export function cookieNameFor(base, secure) {
@@ -159,13 +177,17 @@ export function validateReturnPath(value, origin, defaultPath = '/') {
     return parsed.pathname + parsed.search + parsed.hash;
 }
 
-export function normalizeVerifiedEmail(claims) {
+export function normalizeVerifiedEmail(claims, { requireEmail = true } = {}) {
     if (!claims || typeof claims.sub !== 'string' || !claims.sub.trim()) {
         throw new WorkerAuthError(401, 'invalid_subject', 'Identity must provide a non-empty sub claim.');
     }
-    if (claims.email_verified !== true || typeof claims.email !== 'string' ||
-        claims.email.length > 320 || !/^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(claims.email)) {
-        throw new WorkerAuthError(401, 'unverified_email', 'Identity must provide a verified email address.');
+    const validEmail = claims.email_verified === true && typeof claims.email === 'string' &&
+        claims.email.length <= 320 && /^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x1f]+$/.test(claims.email);
+    if (!validEmail) {
+        if (requireEmail) {
+            throw new WorkerAuthError(401, 'unverified_email', 'Identity must provide a verified email address.');
+        }
+        return { sub: claims.sub, email: null };
     }
     return { sub: claims.sub, email: claims.email.toLowerCase() };
 }

@@ -1,7 +1,7 @@
 // OIDC Authorization Code + PKCE login, callback and logout handlers for Cloudflare Workers.
 import {
     WorkerAuthError, cookieNameFor, formatCookie, fromB64Url, isIdentityError,
-    normalizeVerifiedEmail, parseCookies, redirectResponse, sha256Hex, toB64Url, validateReturnPath
+    normalizeVerifiedEmail, parseCookies, redirectResponse, sha256Hex, toB64Url, validateCookieName, validateReturnPath
 } from './crypto.mjs';
 
 const LOGIN_TX_TTL_MS = 10 * 60 * 1000;
@@ -15,15 +15,35 @@ export function createOidcHandlers({
     storage,
     sessions,
     cookiePrefix = 'app',
+    cookieNames = {},
     defaultReturnTo = '/',
     postLogoutRedirectUri,
     requestProfile = false,
     storeIdToken = false,
+    requireEmail = true,
+    rejectDuplicateCookies = true,
+    now = Date.now,
     onUser,
     syncUserWorkspaces
 }) {
-    const loginCookieName = cookieNameFor(`${cookiePrefix}_login`, sessions.secure);
+    const loginCookieName = cookieNames.login
+        ? validateCookieName(cookieNames.login, sessions.secure, 'cookieNames.login')
+        : cookieNameFor(`${cookiePrefix}_login`, sessions.useHostPrefix ?? sessions.secure);
     const normalizedIssuer = typeof issuer === 'string' ? issuer.replace(/\/$/, '') : null;
+    const duplicatePolicy = rejectDuplicateCookies === 'all'
+        ? true
+        : (rejectDuplicateCookies === false ? false : [loginCookieName]);
+
+    function acceptsJsonLogout(request) {
+        const accept = request.headers.get('accept') || '';
+        return /\bapplication\/json\b/i.test(accept) && !/\btext\/html\b/i.test(accept);
+    }
+
+    function jsonLogoutResponse(logoutUrl, setCookies) {
+        const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        for (const value of setCookies) headers.append('set-cookie', value);
+        return new Response(JSON.stringify({ ok: true, logoutUrl }), { status: 200, headers });
+    }
 
     function loginCookie(value, maxAge = Math.floor(LOGIN_TX_TTL_MS / 1000)) {
         return formatCookie(loginCookieName, value, { maxAge, httpOnly: true, secure: sessions.secure, sameSite: 'Lax' });
@@ -87,18 +107,18 @@ export function createOidcHandlers({
         if (encoded.length >= MAX_LOGIN_COOKIE_LEN) {
             throw new WorkerAuthError(400, 'login_request_too_long', 'Sign-in request exceeds maximum cookie size.');
         }
-        await storage.putLoginTx(await sha256Hex(encoded), Date.now() + LOGIN_TX_TTL_MS);
+        await storage.putLoginTx(await sha256Hex(encoded), now() + LOGIN_TX_TTL_MS);
         return redirectResponse(started.url, [loginCookie(encoded)]);
     }
 
     async function handleCallback(request, options = {}) {
         const reqUrl = new URL(request.url);
-        const raw = parseCookies(request)[loginCookieName];
+        const raw = parseCookies(request, { rejectDuplicates: duplicatePolicy })[loginCookieName];
         if (!raw || raw.length >= MAX_LOGIN_COOKIE_LEN) {
             throw new WorkerAuthError(401, 'login_transaction_missing', 'Sign-in transaction is missing. Start again.');
         }
         // Single-use boundary: consume transaction before any upstream token exchange.
-        const consumed = await storage.consumeLoginTx(await sha256Hex(raw), Date.now());
+        const consumed = await storage.consumeLoginTx(await sha256Hex(raw), now());
         if (!consumed) {
             throw new WorkerAuthError(401, 'login_transaction_expired', 'Sign-in transaction expired or was already used. Start again.');
         }
@@ -138,7 +158,7 @@ export function createOidcHandlers({
             );
         }
 
-        const { sub, email } = normalizeVerifiedEmail(claims);
+        const { sub, email } = normalizeVerifiedEmail(claims, { requireEmail });
         const userState = await storage.getUserState(sub);
         if (userState && (userState.blocked || userState.deleted || userState.mergedInto)) {
             throw new WorkerAuthError(403, 'account_unavailable', 'This account is currently unavailable.');
@@ -175,6 +195,7 @@ export function createOidcHandlers({
             sid: typeof claims.sid === 'string' ? claims.sid : null,
             authTime: Number.isInteger(claims.auth_time) ? claims.auth_time : null,
             idToken,
+            requireIdToken: storeIdToken,
             data: sessionData
         });
 
@@ -202,8 +223,8 @@ export function createOidcHandlers({
                 ...(formCsrf !== undefined ? { csrfToken: formCsrf } : {})
             });
         } catch (error) {
-            // Never allow a cross-site request to terminate a stored session; only clear cookies for unauthenticated/invalid callers if desired.
-            if (error instanceof WorkerAuthError && error.status === 403) throw error;
+            // Never allow a cross-site request or duplicate-cookie smuggling attempt to terminate a stored session.
+            if (error instanceof WorkerAuthError && (error.status === 403 || error.code === 'duplicate_cookie')) throw error;
             session = null;
         }
 
@@ -214,8 +235,12 @@ export function createOidcHandlers({
         }
 
         const returnUri = options.postLogoutRedirectUri ?? postLogoutRedirectUri;
+        const wantsJson = options.json === true || (options.json !== false && acceptsJsonLogout(request));
         if (options.localOnly) {
-            return redirectResponse(returnUri || defaultReturnTo, sessions.clearSessionCookies());
+            const target = returnUri || defaultReturnTo;
+            return wantsJson
+                ? jsonLogoutResponse(target, sessions.clearSessionCookies())
+                : redirectResponse(target, sessions.clearSessionCookies());
         }
 
         let location = returnUri || defaultReturnTo;
@@ -231,7 +256,9 @@ export function createOidcHandlers({
                 throw new WorkerAuthError(503, 'identity_unavailable', 'Identity sign-out is unavailable. Your local session has ended.', { details: error?.code ?? null });
             }
         }
-        return redirectResponse(location, sessions.clearSessionCookies());
+        return wantsJson
+            ? jsonLogoutResponse(location, sessions.clearSessionCookies())
+            : redirectResponse(location, sessions.clearSessionCookies());
     }
 
     return {

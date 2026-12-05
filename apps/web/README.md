@@ -1,6 +1,6 @@
 # Imprim account and admin interface
 
-This app uses Fire 0.19.1, Lit light DOM (`fire-design/app-shell`), Vite and TypeScript. [The Web specification](../../docs/WEB.md) defines the interface and API conventions.
+This app uses Fire 0.19.3, Lit light DOM (`fire-design/app-shell`), Vite and TypeScript. [The Web specification](../../docs/WEB.md) defines the interface and API conventions.
 
 ## Current migration
 
