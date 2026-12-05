@@ -6,7 +6,9 @@ record on `(issuer, sub)`, never on email.
 
 ## 1. Register the app
 
-A realm admin registers the client in `<issuer>/admin` (or with `scripts/seed-client.mjs`):
+A realm admin registers the client in `<issuer>/admin` (or with `scripts/seed-client.mjs`). See [Clients](CLIENTS.md)
+for the complete field reference, `imprim-client` (`0.13.0`) and `imprim-worker` (`0.2.0`) APIs, and single-file
+vendoring. The core settings for an app are:
 
 | Setting | Choose |
 |---|---|
@@ -33,8 +35,9 @@ is `true`. Add `branding.summary` for a short app description and `branding.loca
    and the [app lists and next steps](PROTOCOL.md#next-steps-on-pages-that-stop) on Imprim's hosted pages.
    Enable `personal_workspaces` for personal workspace creation and `workspace_admin` when the app needs team
    creation or product management.
-3. Use client 0.12.0 on the server to read memberships and manage workspaces. For actions on a person's behalf,
-   pass the ID token issued to the app as `actorToken`. Keep app-specific permissions and check them on each request.
+3. Use `imprim-client` `0.13.0` (or `imprim-worker` `0.2.0` on Cloudflare Workers) on the server to read memberships
+   and manage workspaces. For actions on a person's behalf, pass the ID token issued to the app as `actorToken`. Keep
+   app-specific permissions and check them on each request.
 4. Verify `workspace_token` on the back channel. Deduplicate `jti`, apply newer versions and use `workspaceMembers`
    to catch up. [Shared workspace specification](WORKSPACES.md)
 5. Link from your team screen to `https://id.example.com/account/workspaces/{id}` on your issuer, using the Imprim
@@ -61,6 +64,11 @@ Operator consoles with `workspace_admin` can close a workspace for a realm admin
 
 ## 2. Sign people in
 
+On Cloudflare Workers, [`imprim-worker` `0.2.0`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/README.md) wraps `imprim-client`
+with OIDC login/callback/logout handlers, `HttpOnly` session and CSRF cookies (D1, SQLite Durable Object, or memory
+storage), back-channel verification, and MCP/DPoP middleware. For other runtimes or custom session handling, use
+`imprim-client` `0.13.0` directly:
+
 ```js
 import { createClient, IdentityError } from 'imprim-client';
 const identity = createClient({ issuer: 'https://id.example.com', clientId: 'my-app',
@@ -84,10 +92,13 @@ const claims = await identity.handleCallback(request.url, login);   // { sub, em
 ## 3. Receive back-channel events
 
 Imprim POSTs signed events to `backchannel_uri` when someone signs out, is blocked, deleted or merged
-(`logout_token`), when an agent grant is revoked (`revocation_token`), and, if the app sets `user_events: on`,
-when a person's account changes (`event_token`). Verify each with `identity.verifyBackchannel(form)`. Store its `jti` and apply its effect in one transaction, then return 2xx. The
-[package README](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md) has a complete handler. Delivery is at least once and is
-retried for 24 hours.
+(`logout_token`), when an agent grant is revoked (`revocation_token`), when shared workspaces change
+(`workspace_token`), and, if the app sets `user_events: on`, when a person's account changes (`event_token`). Verify
+each with `identity.verifyBackchannel(form)` (or handle the route with `imprim-worker`'s `handleBackchannel`). Store
+its `jti` and apply its effect in one transaction, then return 2xx. See [Clients](CLIENTS.md) and the
+[`imprim-client`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-client/README.md) /
+[`imprim-worker`](https://github.com/Vibernt/imprim/blob/main/packages/imprim-worker/README.md) READMEs for complete
+handlers. Delivery is at least once and is retried for 24 hours.
 
 After verifying a `user-updated` event, call `await identity.user(event.sub)` from your server with a confidential
 client. The event identifies the changed fields, and the lookup returns the current email, verification status
@@ -174,7 +185,7 @@ key, app, scopes and resource prefixes. The tool then signs a `private_key_jwt` 
 Resource servers that can't verify JWTs locally, or that want revocation to take effect at once, call `POST /introspect`
 with the app's credentials. A workspace admin screen in your app can list and revoke connected agents through
 `GET /v1/grants?resource=…` (paged, filterable by person) and `POST /v1/grants/revoke`, or through
-`imprim-client` 0.7.0's `listGrants`, `revokeGrant` and `introspect`. Agent tokens carry `agent_assurance`, how sure
+`imprim-client`'s `listGrants`, `revokeGrant` and `introspect`. Agent tokens carry `agent_assurance`, how sure
 Imprim is about who the agent is, if your app wants to trust verified agents more.
 
 [`examples/mcp-probe`](https://github.com/Vibernt/imprim/tree/main/examples/mcp-probe) is a complete MCP server that

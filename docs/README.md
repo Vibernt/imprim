@@ -21,7 +21,7 @@ Identity for people and the agents that act for them: OpenID Connect and OAuth 2
 | [Account and admin interface](WEB.md) | The Lit account and admin interface, Fire templates, APIs and server-rendered pages |
 | [Integrating](INTEGRATE.md) | Adding sign-in to an app, accepting agents on an MCP server, building an agent |
 | [MCP probe example](https://github.com/Vibernt/imprim/tree/main/examples/mcp-probe) | A complete MCP server that accepts agents through Imprim, with a scripted agent that tests it |
-| [Clients](CLIENTS.md) | Client registration settings and the `imprim-client` package |
+| [Clients](CLIENTS.md) | Client registration settings, `imprim-client` and `imprim-worker` |
 | [Agent access](AGENT_ACCESS.md) | How agents connect for a person, and how apps protect resources |
 | [Protocol](PROTOCOL.md) | Exact routes, parameters, claims and errors |
 | [Configuration](CONFIGURATION.md) | Worker bindings, secrets and settings |
@@ -30,5 +30,4 @@ Identity for people and the agents that act for them: OpenID Connect and OAuth 2
 | [Architecture](ARCHITECTURE.md) | Components, schema and request flows |
 | [Security](SECURITY.md) | Threat model, controls, and what is not yet verified live |
 | [OpenID certification](CERTIFICATION.md) | Profiles, setting up the conformance suite, and running it |
-| [Security pass 2026-11-15](SECURITY_PASS.md) | The latest review and its fixes |
 | [Roadmap](ROADMAP.md) | What is planned next |

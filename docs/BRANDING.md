@@ -15,9 +15,10 @@ above one card; the console and the account pages show it at the top of the side
 
 Open **Branding** in the admin console (`/admin/branding`).
 
-- **Look:** *Open tweaks* opens Fire's Tweaks panel. Choose a preset look or adjust the palette, type, structure
-  and signature. Set light or dark mode, or follow the system. The console itself changes as you
-  go, and a sample sign-in card shows the result. Nothing reaches people until you choose *Save branding*.
+- **Look:** *Open tweaks* opens Fire's Tweaks panel. Choose one of Fire's preset looks (including `frost` with frosted
+  glass surfaces) or adjust the palette, type, structure (including the `Glass` surface dial) and signature. Set light
+  or dark mode, or follow the system. The console itself and the live sign-in preview card change as you go, and
+  leaving with unsaved changes prompts before discarding. Nothing reaches people until you choose *Save branding*.
 - **Logo:** upload a logo, an optional dark-mode logo and a square mark. The logo leads sign-in and consent
   screens. The mark is the browser-tab icon, sits beside the name when there is no logo, and leads the console and
   account sidebar. Until a mark is uploaded, pages draw the **first letter of the name in a dot matrix**.
@@ -61,7 +62,7 @@ admin write, and the version the page loaded, so two admins cannot overwrite eac
 | `contrast` | `default`, `high` |
 | `motion` | `off`, `default`, `slow` |
 | `texture` | 0 to 1.5 in steps of 0.05 (default 1) |
-| `surfaces` | `objects` (default), `flat`, `outlined` |
+| `surfaces` | `objects` (default), `flat`, `outlined`, `glass` |
 | `elevation` | `soft` (default), `none`, `lifted` |
 | `controls` | `soft` (default), `outlined`, `filled` |
 | `headings` | `sentence` (default), `upper`, `mono` |
@@ -105,9 +106,11 @@ no text.
 ## How it is applied
 
 The server renders the look the way Fire's Tweaks panel applies it in the browser: `data-palette`, `data-type`,
-`data-theme`, `data-density`, `data-text-size` and `data-contrast` on `<html>`, and the toned palette and scales as
-custom properties in `/assets/theme.css` (or `/assets/theme.css?client=<id>` for an app), cached for five minutes.
-It uses Fire's own palette engine, so what an admin sees in the panel is what people see.
+`data-theme`, `data-density`, `data-text-size`, `data-contrast`, `data-surfaces`, `data-elevation`, `data-controls`,
+`data-headings`, `data-imagery` and signature attributes on `<html>`, and the toned palette and scales as custom
+properties in `/assets/theme.css?v=<hash>` (or `/assets/theme.css?client=<id>&v=<hash>` for an app), cached for five
+minutes and refreshed immediately when branding is saved. It uses Fire's own palette engine (Fire `0.19.3`), so what an
+admin sees in the panel is what people see.
 
 ## Assets
 

@@ -151,8 +151,7 @@ every migration in it, and an older Worker cannot always run against a newer sch
 4. **Check** discovery, JWKS (the existing `kid` must still be listed), `/fire/fire.css`, an admin sign-in and one
    app sign-in.
 5. **Clean up.** Earlier releases read an `ADMIN_EMAILS` variable; admins now come from the realm roster, so remove
-   it if the dashboard still shows it. Upgrade each app to client `0.3.0` or later
-   ([Security pass](SECURITY_PASS.md#rollout)).
+   it if the dashboard still shows it. Upgrade apps to a current `imprim-client` release ([Clients](CLIENTS.md)).
 
 Without `--config wrangler.local.jsonc --env production`, `wrangler deploy` creates a separate Worker named after the top-level `name`, with no
 routes. It does not replace production.

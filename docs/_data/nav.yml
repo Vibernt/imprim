@@ -18,7 +18,7 @@
 - label: Reference
   items:
     - { title: Protocol, path: PROTOCOL.md, url: PROTOCOL.html, desc: "Every route, parameter, claim and error." }
-    - { title: Clients, path: CLIENTS.md, url: CLIENTS.html, desc: "App registration and the imprim-client package." }
+    - { title: Clients, path: CLIENTS.md, url: CLIENTS.html, desc: "App registration, imprim-client and imprim-worker." }
     - { title: Configuration, path: CONFIGURATION.md, url: CONFIGURATION.html, desc: "Worker bindings, secrets and settings." }
     - { title: Control plane, path: CONTROL_PLANE.md, url: CONTROL_PLANE.html, desc: "The admin console and back-channel delivery." }
 - label: Operate
@@ -26,7 +26,6 @@
     - { title: Operations, path: OPERATIONS.md, url: OPERATIONS.html, desc: "Keys, retention, monitoring, backups and releases." }
     - { title: Security, path: SECURITY.md, url: SECURITY.html, desc: "Threat model, controls, and what is not yet verified live." }
     - { title: OpenID certification, path: CERTIFICATION.md, url: CERTIFICATION.html, desc: "Profiles, setting up the conformance suite, and running it." }
-    - { title: Security review, path: SECURITY_PASS.md, url: SECURITY_PASS.html, desc: "The review of 2026-11-15 and its fixes." }
     - { title: Roadmap, path: ROADMAP.md, url: ROADMAP.html, desc: "What is done and what comes next." }
 - label: Design system
   items:
