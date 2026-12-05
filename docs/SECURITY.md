@@ -68,7 +68,7 @@ Report a suspected vulnerability privately through GitHub's private vulnerabilit
 This repository does not record which commit a deployment runs or which clients are registered there; check the
 Worker's deployments in Cloudflare before relying on a behaviour described here. On the reference deployment:
 
-- **Migrations and static assets (`0001`–`0038`, Fire `v0.19.3`).** All migrations through `0038_indexes.sql`
+- **Migrations and static assets (`0001`–`0039`, Fire `v0.19.3`).** All migrations through `0039_cost_indexes.sql`
   (including realms, MFA/passkeys, Fire looks, languages/HTML email, shared workspaces, self-serve sign-up, client
   drafts, `any_browser` email links, code claim snapshots, per-app `trusted_devices`, outbox exponential backoff, and
   D1 indexes) have been applied cleanly on staging and production, with static Fire assets and the Lit account/admin

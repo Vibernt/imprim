@@ -1,6 +1,6 @@
 # Shared workspaces
 
-Status: built (migrations `0024`, `0027`, `0029`, `0030`, `0031`, `0037` and `0038`; `imprim-client` `0.13.0`, `imprim-worker` `0.2.0`). This page is the specification; the code matches it.
+Status: built (migrations `0024`, `0027`, `0029`, `0030`, `0031`, `0037`, `0038` and `0039`; `imprim-client` `0.13.0`, `imprim-worker` `0.2.0`). This page is the specification; the code matches it.
 
 By default each app keeps its own workspaces, memberships and roles, and Imprim only admits people per app. A realm
 can instead hold **shared workspaces** for a family of products. Imprim then keeps each workspace's members, base

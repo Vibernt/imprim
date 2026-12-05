@@ -127,7 +127,7 @@ npm run check
 | `apps/server/src/` | The Worker: routes, sign-in, OIDC, agents, realms, admin console, pages, languages (`i18n/`), email, maintenance |
 | `apps/server/public/` | Static assets: generated Fire assets (`fire/`), the built app (`ui/`) and `_headers` |
 | `apps/web/` | The Lit account and admin app |
-| `apps/server/migrations/` | D1 schema, `0001` to `0038` |
+| `apps/server/migrations/` | D1 schema, `0001` to `0039` |
 | `packages/imprim-client/` | Zero-dependency client (`0.13.0`) for apps and MCP servers (`dist/imprim-client.mjs`) |
 | `packages/imprim-worker/` | Zero-dependency Cloudflare Workers adapter (`0.2.0`) on top of `imprim-client` (`dist/imprim-worker.mjs` + `.d.mts`) |
 | `examples/mcp-probe/` | A complete MCP server that accepts agents through Imprim, and a scripted agent that tests it |

@@ -101,7 +101,7 @@ back automatically. Restore the backup only if a migration itself is wrong, and 
 
 ## Upgrading an existing deployment
 
-Migrations run in order, `0001` to `0038`, and each one is applied once. A Worker built from this repository expects
+Migrations run in order, `0001` to `0039`, and each one is applied once. A Worker built from this repository expects
 every migration in it, and an older Worker cannot always run against a newer schema, so apply, configure and deploy
 **back to back**, in a quiet minute. Rehearse the whole sequence on staging first.
 
@@ -185,9 +185,9 @@ This release needs no migration. Add `"binding": "ASSETS"`, `"html_handling": "n
 From the repository root, run `npm ci`, `npm --prefix apps/web ci` and `npm run build` before deploying.
 The account and admin URLs are unchanged.
 
-## Upgrading to migrations 0036–0038
+## Upgrading to migrations 0036–0039
 
-These hardening migrations need no new binding or secret:
+These hardening and cost-guardrail migrations need no new binding or secret:
 
 - `0036_code_snapshots.sql`: snapshots authorization-time claims (`auth_time`, `amr`, `mfa_at`, `method`, `google_hd`,
   `sid`) on `codes` so later session continuation cannot alter in-flight authorization codes, and changes
@@ -198,6 +198,8 @@ These hardening migrations need no new binding or secret:
   backoff.
 - `0038_indexes.sql`: adds missing D1 indexes for magic links, codes, tokens, MFA factors, email changes, audit,
   service clients, retention sweeps and outbox dispatch.
+- `0039_cost_indexes.sql`: adds covering partial `*_outbox_pending_id` indexes for all four outboxes, retention indexes
+  for `workspace_invitations`, `signup_requests` and `seen_devices`, and `users(realm_id, id DESC)`.
 
 ## Upgrading to migration 0035
 

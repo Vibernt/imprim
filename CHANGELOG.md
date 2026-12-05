@@ -3,6 +3,33 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-06
+
+Migration `0039_cost_indexes.sql` (10 additive `CREATE INDEX IF NOT EXISTS` statements, safe to apply before deploying
+the new Worker). Hardens Cloudflare D1, Queue, and cron cost guardrails and syncs documentation across the repository.
+
+- **Single-scheduler outbox backoff & DLQ guard.**
+  - `recordDeliveryError()` atomically clears `queued_at` when advancing `attempts` and `next_attempt_at`, and the Queue
+    consumer `queue()` calls `message.ack()` once backoff is durably recorded in D1—making D1 `next_attempt_at` the
+    single retry scheduler so failing RPs never trigger duplicate queue+cron deliveries or flood the dead-letter queue
+    (transient D1 errors recording the failure still fall back to `message.retry()`).
+- **Zero full-table scans (`0039_cost_indexes.sql`) & tiered cron cadence.**
+  - Adds covering partial `*_outbox_pending_id` indexes across all four outboxes (`WHERE delivered_at IS NULL AND
+    delivery_state!='expired'`) so `dispatchOutbox` and `expireBacklog` never scan 30-day expired rows.
+  - Splits `OR` predicates in `sweepGrants` (`agent_grants`), `workspace_invitations`, and `signup_requests`, and adds
+    `workspace_invitations_{revoked,accepted}`, `signup_requests_{decided,verified}_retention`,
+    `seen_devices_last_seen(last_seen, user_id, device_hash)`, and `users_realm_id(realm_id, id DESC)`—verified with an
+    `EXPLAIN QUERY PLAN` regression suite (`tests/cost-guardrails.test.mjs`) asserting zero table `SCAN`s.
+  - Tiers `scheduled(env, event)` by `event.scheduledTime`: every minute dispatches due outboxes only; every 15 minutes
+    runs `keySweep` and short-lived expiry sweeps; hourly runs 30d/90d/400d retention sweeps.
+- **Hot-path write throttles & docs sync.**
+  - Throttles `last_used` updates on `agent_grants`, `agent_clients`, and `service_clients` to at most once every five
+    minutes (matching `sessions.last_seen`), and skips no-op `signing_keys` `UPDATE`/`DELETE` statements in `sweepRing`
+    when no key needs retiring or deleting.
+  - Removes obsolete `docs/SECURITY_PASS.md` and refreshes all guides (`README.md`, `docs/*`,
+    `packages/imprim-client/README.md`, `apps/web/README.md`, `examples/mcp-probe/README.md`) for `imprim-client`
+    `0.13.0`, `imprim-worker` `0.2.0`, and Fire `v0.19.3`.
+
 ## 2026-12-05.2
 
 No migration (all `imprim-worker` `0.2.0` additions remain compatible with existing `0.1.0` D1/DO schemas). Upgrades
