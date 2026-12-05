@@ -13,7 +13,9 @@ export async function world(t, policy = 'open', { emailLinks } = {}) {
         DB: d1Database(), EMAIL: { async send(mail) { mails.push(mail); return { messageId: 'test' }; } },
         AUTH_LIMITER: { async limit() { return { success: true }; } },
         API_LIMITER: { async limit() { return { success: true }; } },
-        AGENT_LIMITER: { async limit() { return { success: true }; } }
+        AGENT_LIMITER: { async limit() { return { success: true }; } },
+        AGENT_GRANT_LIMITER: { async limit() { return { success: true }; } },
+        AGENT_CLIENT_LIMITER: { async limit() { return { success: true }; } }
     };
     base.DB.db.prepare("UPDATE realms SET issuer='https://id.example.com', display_name='Vibernt' WHERE id='default'").run();
     base.DB.db.prepare("INSERT INTO admins(realm_id,email,role,created) VALUES('default','admin@example.com','platform',0)").run();

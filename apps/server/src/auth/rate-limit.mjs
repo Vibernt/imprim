@@ -1,6 +1,7 @@
 // Rate limits: Workers rate-limit bindings per address, plus D1 budgets. A missing binding fails explicitly, with no D1 fallback.
 import { invariant } from '../lib/errors.mjs';
 import { sha256 } from '../lib/crypto.mjs';
+import { memoKey } from '../realms/realm.mjs';
 // IPv6 clients control at least a /64, so every per-address budget is keyed on the /64 (S7, S8).
 export function clientAddress(request) {
     const ip = request.headers.get('cf-connecting-ip') || 'unavailable';
@@ -12,22 +13,54 @@ export function clientAddress(request) {
     return groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 // Binding limiters: `key` names the bucket; callers pass an authenticated client id where one exists (S2).
-async function limitKey(env, binding, key) {
+async function bindingAllowed(env, binding, key) {
     invariant(typeof env[binding]?.limit === 'function', 'rate_limit_config', '{binding} is not configured.', 503, { binding });
     const result = await env[binding].limit({ key: await sha256(key) });
-    invariant(result?.success === true, 'rate_limit', 'Too many requests.', 429);
+    return result?.success === true;
+}
+async function limitKey(env, binding, key) {
+    invariant(await bindingAllowed(env, binding, key), 'rate_limit', 'Too many requests.', 429);
 }
 export const limitAddress = (env, request, binding = 'API_LIMITER') => limitKey(env, binding, 'ip:' + clientAddress(request));
 export const limitClient = (env, clientId) => limitKey(env, 'API_LIMITER', 'client:' + clientId);
 // Agent token requests (S2). Hosted agents (ChatGPT, Claude) call from shared provider addresses, so the address budget
 // for agents is the looser AGENT_LIMITER, and failures also spend the strict API_LIMITER address budget. Once the
-// grant is known, two D1 budgets per minute apply: one per grant, and one per agent at each app, which the app sets
-// as agent_token_rate.
-export const AGENT_GRANT_PER_MINUTE = 60;
+// grant is known, two budgets per minute apply with zero D1 writes: AGENT_GRANT_LIMITER (60/min per grant) and
+// AGENT_CLIENT_LIMITER (3,000/min default per agent at each app, or an in-isolate fixed window when an app sets a custom
+// agent_token_rate).
+export const AGENT_GRANT_PER_MINUTE = 60, AGENT_CLIENT_DEFAULT_RATE = 3000;
+const agentClientWindows = new WeakMap();
+function localBudget(env, key, max, windowMs = 60000) {
+    const now = Date.now(), scope = memoKey(env);
+    let buckets = agentClientWindows.get(scope);
+    if (!buckets) agentClientWindows.set(scope, buckets = new Map());
+    if (buckets.size > 5000) {
+        for (const [bucketKey, entry] of buckets) if (entry.expiresAt <= now) buckets.delete(bucketKey);
+    }
+    const existing = buckets.get(key);
+    if (!existing || existing.expiresAt <= now) {
+        buckets.set(key, { count: 1, expiresAt: now + windowMs });
+        return 1 <= max;
+    }
+    existing.count += 1;
+    return existing.count <= max;
+}
 export async function limitAgentGrant(env, grant, app) {
-    invariant(await budget(env, 'agent-grant:' + grant.id, AGENT_GRANT_PER_MINUTE, 60000), 'rate_limit', 'Too many token requests for this grant.', 429);
-    invariant(await budget(env, `agent-client:${app.id}:${await sha256(grant.client_id)}`, app.agent_token_rate ?? 3000, 60000),
-        'rate_limit', 'Too many token requests from this agent at this app.', 429);
+    invariant(await bindingAllowed(env, 'AGENT_GRANT_LIMITER', 'agent-grant:' + grant.id),
+        'rate_limit', 'Too many token requests for this grant.', 429);
+    const rate = app.agent_token_rate ?? AGENT_CLIENT_DEFAULT_RATE;
+    const clientKey = `agent-client:${app.id}:${await sha256(grant.client_id)}`;
+    if (rate === AGENT_CLIENT_DEFAULT_RATE) {
+        invariant(await bindingAllowed(env, 'AGENT_CLIENT_LIMITER', clientKey),
+            'rate_limit', 'Too many token requests from this agent at this app.', 429);
+        return;
+    }
+    invariant(typeof env.AGENT_CLIENT_LIMITER?.limit === 'function', 'rate_limit_config', '{binding} is not configured.', 503, { binding: 'AGENT_CLIENT_LIMITER' });
+    invariant(localBudget(env, clientKey, rate, 60000), 'rate_limit', 'Too many token requests from this agent at this app.', 429);
+    if (rate < AGENT_CLIENT_DEFAULT_RATE) {
+        invariant(await bindingAllowed(env, 'AGENT_CLIENT_LIMITER', clientKey),
+            'rate_limit', 'Too many token requests from this agent at this app.', 429);
+    }
 }
 // Admission-independent D1 budget, ported from magic.mjs. This is a separate global budget.
 async function budget(env, key, max, windowMs = 3600000) {

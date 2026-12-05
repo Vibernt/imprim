@@ -3,6 +3,18 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-06.1
+
+No D1 migration. Requires two new Workers `ratelimits` bindings (`AGENT_GRANT_LIMITER` at 60/60s and
+`AGENT_CLIENT_LIMITER` at 3,000/60s) in each environment's `wrangler.local.jsonc` ([Deploying](docs/DEPLOY.md#bindings-reference)).
+
+- **Zero D1 writes on agent token refresh rate limits.**
+  - Moves `limitAgentGrant()` (`apps/server/src/auth/rate-limit.mjs`) off D1 `rate_limits` upserts onto Cloudflare's
+    native Workers `ratelimits` bindings: `AGENT_GRANT_LIMITER` (`60` requests / `60 s` per grant) and
+    `AGENT_CLIENT_LIMITER` (`3,000` requests / `60 s` per agent at each app, with a bounded in-isolate fixed-window
+    counter when an app sets a non-default `agent_token_rate`). Eliminates 2 D1 writes per 60-second agent refresh while
+    failing closed (`503 rate_limit_config`) if either binding is absent.
+
 ## 2026-12-06
 
 Migration `0039_cost_indexes.sql` (10 additive `CREATE INDEX IF NOT EXISTS` statements, safe to apply before deploying

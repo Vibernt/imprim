@@ -1,6 +1,6 @@
 # Deploying on Cloudflare
 
-The service is one Worker with D1, a Queue with a dead-letter queue, three rate-limit bindings, the Email sending
+The service is one Worker with D1, a Queue with a dead-letter queue, five rate-limit bindings, the Email sending
 binding, a cron trigger and static assets (the [Fire](fire/README.md) design system and Lit app in `apps/server/public/`). The Worker has no runtime dependencies. Build the assets before deploying. `apps/server/wrangler.jsonc` is a template: a top level for
 `wrangler dev`, and `staging` and `production` environments with placeholder hosts, ids and names. Copy it to
 `apps/server/wrangler.local.jsonc`, which git ignores, and put your own values there, so your deployment's details
@@ -266,6 +266,8 @@ look at it in light and dark mode before production.
 | `AUTH_LIMITER` | Rate limit | Sign-in routes, per address (IPv6 /64). |
 | `API_LIMITER` | Rate limit | Other routes per address; `/token`, `/userinfo` and invitations per authenticated client; refused agent token requests per address. |
 | `AGENT_LIMITER` | Rate limit, 1,200 per 60 seconds | Agent requests to `/token`, per address. Required from migration `0023`. |
+| `AGENT_GRANT_LIMITER` | Rate limit, 60 per 60 seconds | Per-grant agent token budget (zero D1 writes). Required from `v2026.12.06.1`. |
+| `AGENT_CLIENT_LIMITER` | Rate limit, 3,000 per 60 seconds | Default per-agent-at-app token budget (zero D1 writes). Required from `v2026.12.06.1`. |
 | `EMAIL` | Email sending | Sign-in links and security notices. |
 | `ASSETS` | Static assets | Fire at `/fire/*` and the built app at `/ui/*`. Configure `directory`, `binding`, `html_handling` and `run_worker_first` as above. Headers are in `public/_headers`. |
 | Cron `* * * * *` | Trigger | Outbox dispatch, expiry sweeps, key rotation per realm, retention. |

@@ -200,3 +200,38 @@ test('P1: agent last_used is throttled to 5 minutes and idle keySweep executes z
     assert.deepEqual(res, { rotated: false, deleted: 0 });
     assert.equal(writes.length, 0, `idle keySweep should execute 0 writes, got: ${writes.join('; ')}`);
 });
+
+test('P1: agent token refreshes perform zero D1 rate_limits writes and fail closed if AGENT_GRANT/CLIENT_LIMITER is missing', async t => {
+    const w = await agentWorld(t);
+    const { tokens } = await w.grant();
+    const rateLimitWrites = [];
+    const origPrepare = w.env.DB.prepare;
+    w.env.DB.prepare = sql => {
+        if (/rate_limits/i.test(sql) && /^\s*(?:INSERT|UPDATE)\b/i.test(sql)) rateLimitWrites.push(sql);
+        return origPrepare(sql);
+    };
+    const r1 = await w.refresh(tokens.refresh_token);
+    assert.equal(r1.status, 200);
+    const next = (await r1.json()).refresh_token;
+    assert.equal(rateLimitWrites.length, 0, 'default 3000 rate must perform 0 D1 rate_limits writes');
+
+    // Custom high rate (>3000) also performs 0 D1 rate_limits writes and is not capped by AGENT_CLIENT_LIMITER.
+    w.env.DB.db.exec("UPDATE clients SET agent_token_rate=50000 WHERE id='app'");
+    w.env.AGENT_CLIENT_LIMITER = { async limit() { throw new Error('must not cap >3000 custom rate at 3000'); } };
+    const r2 = await w.refresh(next);
+    assert.equal(r2.status, 200);
+    const next2 = (await r2.json()).refresh_token;
+    assert.equal(rateLimitWrites.length, 0, 'custom rate must also perform 0 D1 rate_limits writes');
+
+    // Missing bindings fail explicitly with 503 rate_limit_config (no silent D1 fallback).
+    w.env.AGENT_GRANT_LIMITER = undefined;
+    const missingGrant = await w.refresh(next2);
+    assert.equal(missingGrant.status, 503);
+    assert.equal((await missingGrant.json()).error, 'rate_limit_config');
+
+    w.env.AGENT_GRANT_LIMITER = { async limit() { return { success: true }; } };
+    w.env.AGENT_CLIENT_LIMITER = undefined;
+    const missingClient = await w.refresh(next2);
+    assert.equal(missingClient.status, 503);
+    assert.equal((await missingClient.json()).error, 'rate_limit_config');
+});

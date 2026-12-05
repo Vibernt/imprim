@@ -60,25 +60,44 @@ test('an exhausted agent address budget refuses even a valid refresh, and an exh
     await error(await w.refresh('y'.repeat(43)), 'rate_limit', 429);
     assert.equal((await w.refresh(tokens.refresh_token)).status, 200, 'a valid request does not touch the strict budget');
 });
-test(`one grant may make ${AGENT_GRANT_PER_MINUTE} token requests a minute`, async t => {
+test(`one grant may make ${AGENT_GRANT_PER_MINUTE} token requests a minute via AGENT_GRANT_LIMITER without D1 rate_limits writes`, async t => {
     const w = await agentWorld(t), { tokens } = await w.grant();
     const grantId = w.env.DB.db.prepare('SELECT id FROM agent_grants').get().id;
-    spend(w, 'agent-grant:' + grantId, AGENT_GRANT_PER_MINUTE);
+    const expectedKey = await sha256('agent-grant:' + grantId);
+    const seen = [];
+    let allow = false;
+    w.env.AGENT_GRANT_LIMITER = { async limit({ key }) { seen.push(key); return { success: allow }; } };
     await error(await w.refresh(tokens.refresh_token), 'rate_limit', 429);
-    // The refused request spent nothing: the token still works once the minute is over.
-    w.env.DB.db.exec("UPDATE rate_limits SET expires_at=0 WHERE key LIKE 'agent-grant:%'");
+    assert.deepEqual(seen, [expectedKey]);
+    // The refused request spent no refresh token: the token still works once the minute is over.
+    allow = true;
     assert.equal((await w.refresh(tokens.refresh_token)).status, 200);
+    assert.equal(w.env.DB.db.prepare("SELECT count(*) n FROM rate_limits WHERE key LIKE 'agent-grant:%' OR key LIKE 'agent-client:%'").get().n, 0);
 });
-test('each agent has its own budget at each app, set by agent_token_rate', async t => {
+test('each agent has its own budget at each app, via AGENT_CLIENT_LIMITER (default) or custom agent_token_rate', async t => {
     const w = await agentWorld(t), first = await w.grant(), other = await dynamicGrant(w);
-    w.env.DB.db.exec("UPDATE clients SET agent_token_rate=10 WHERE id='app'");
-    spend(w, `agent-client:app:${await sha256(metadataId)}`, 10);
+    // Default rate (3000) routes through native AGENT_CLIENT_LIMITER with zero D1 writes.
+    const defaultClientKey = await sha256(`agent-client:app:${await sha256(metadataId)}`);
+    const seen = [];
+    w.env.AGENT_CLIENT_LIMITER = { async limit({ key }) { seen.push(key); return { success: key !== defaultClientKey }; } };
     await error(await w.refresh(first.tokens.refresh_token), 'rate_limit', 429);
-    // Another agent at the same app is not held back.
+    assert.deepEqual(seen, [defaultClientKey]);
     assert.equal((await w.refresh(other.tokens.refresh_token, { client_id: other.agent.client_id })).status, 200);
-    // Refused requests count too, so an agent that keeps trying stays held until the minute is over.
+
+    // Custom lower agent_token_rate (10) enforces exact per-agent count with zero D1 writes; raising it takes effect at once.
+    w.env.AGENT_CLIENT_LIMITER = { async limit() { return { success: true }; } };
+    w.env.DB.db.exec("UPDATE clients SET agent_token_rate=10 WHERE id='app'");
+    let tok = first.tokens.refresh_token;
+    for (let i = 0; i < 10; i++) {
+        const res = await w.refresh(tok);
+        assert.equal(res.status, 200);
+        tok = (await res.json()).refresh_token;
+    }
+    await error(await w.refresh(tok), 'rate_limit', 429);
+    // Refused requests count too, so raising agent_token_rate takes effect immediately.
     w.env.DB.db.exec("UPDATE clients SET agent_token_rate=100 WHERE id='app'");
-    assert.equal((await w.refresh(first.tokens.refresh_token)).status, 200, 'a raised rate takes effect at once');
+    assert.equal((await w.refresh(tok)).status, 200, 'a raised rate takes effect at once');
+    assert.equal(w.env.DB.db.prepare("SELECT count(*) n FROM rate_limits WHERE key LIKE 'agent-grant:%' OR key LIKE 'agent-client:%'").get().n, 0);
 });
 test('agent_token_rate is a whole number from 10 to 100000, in the console and the seed script', async t => {
     const config = { id: 'busy', secret_hash: 'a'.repeat(64), redirect_uris: ['https://busy.example/cb'], sign_in_methods: ['email'] };

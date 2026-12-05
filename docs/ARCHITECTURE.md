@@ -18,7 +18,7 @@ Imprim is a Cloudflare Worker with D1 state, an email binding, rate-limit bindin
 | Upstream providers | GitHub, Google, Microsoft, Apple and any OIDC issuer; their tokens are not stored. |
 | Have I Been Pwned | Range API (k-anonymity) for breached-password checks; only a 5-character hash prefix leaves. |
 | Turnstile | Checks email requests when both keys are configured. |
-| `AUTH_LIMITER`, `API_LIMITER`, `AGENT_LIMITER` | Per-IP Workers rate bindings; `AGENT_LIMITER` is the looser one for agent token requests. |
+| `AUTH_LIMITER`, `API_LIMITER`, `AGENT_LIMITER`, `AGENT_GRANT_LIMITER`, `AGENT_CLIENT_LIMITER` | Cloudflare Workers rate-limit bindings: per-IP limits (`AUTH_LIMITER`, `API_LIMITER`, `AGENT_LIMITER`), per-grant (`AGENT_GRANT_LIMITER`, 60/min), and per-agent-at-app (`AGENT_CLIENT_LIMITER`, 3,000/min). |
 | `LOGOUT_QUEUE` | Delivers back-channel logout, agent revocation, user lifecycle and workspace events. Failed deliveries retry and can reach the dead-letter queue. |
 | Every-minute trigger | Rotates keys per realm, deletes expired state and re-queues pending back-channel events. |
 

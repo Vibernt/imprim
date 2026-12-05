@@ -15,6 +15,8 @@ setup and [Operations](OPERATIONS.md) for running it. Nothing below is a browser
 | `AUTH_LIMITER` | Rate limit, 20 per 60 seconds | Sign-in routes, per address (IPv6 /64). A missing binding fails the request. |
 | `API_LIMITER` | Rate limit, 120 per 60 seconds | Other routes per address; `/token`, `/userinfo` and `/v1/invitations` per authenticated client; refused agent token requests per address. Missing fails. |
 | `AGENT_LIMITER` | Rate limit, 1,200 per 60 seconds | Agent requests to `/token`, per address: hosted agents share their provider's addresses. Missing fails. |
+| `AGENT_GRANT_LIMITER` | Rate limit, 60 per 60 seconds | Agent token requests per grant (zero D1 writes). Missing fails. |
+| `AGENT_CLIENT_LIMITER` | Rate limit, 3,000 per 60 seconds | Default per-agent-at-app token budget (zero D1 writes; custom `agent_token_rate` uses a bounded in-isolate window). Missing fails. |
 | `LOGOUT_QUEUE` | Queue producer | Back-channel logout, agent revocation, user events and workspace events. |
 | Queue consumer | Same queue, batches of 10, 5 retries, then a dead-letter queue | Each environment names its own queue and dead-letter queue. |
 | Cron | `* * * * *` | Delivery, key rotation per realm, expiry and retention ([Operations](OPERATIONS.md#retention-and-the-scheduled-handler)). |
