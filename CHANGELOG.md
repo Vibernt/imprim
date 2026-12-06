@@ -3,6 +3,24 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-06.2
+
+No D1 migration. Fully backward-compatible dual-read for existing sealed signing keys and TOTP secrets.
+
+- **Adopt SHA-256-pinned `@vibernt/worker-core` `v0.1.0` (`16d27b9`) for crypto, sealing, SSRF, and bounded fetch.**
+  - Vendors zero-dependency `@vibernt/worker-core` `v0.1.0` under `apps/server/src/vendor/worker-core/` and verifies
+    `manifest_sha256`, file byte lengths, file SHA-256 hashes, `body-sha256`/`types-sha256` headers, and zero `node:`
+    imports in `scripts/check.mjs` (`npm run check`).
+  - Migrates `apps/server/src/lib/crypto.mjs` (`safeEqual`, `seal`/`unseal` with `SEALING_KEY_PREVIOUS`, base64url,
+    SHA-256, `randomToken`) onto `@vibernt/worker-core` (`timingSafeEqual`, `createKeyring` / `seal` / `open`): new seals
+    emit `v1.<kid>.<iv>.<ct>` rotating AES-256-GCM envelopes while `unseal()`, `apps/server/src/oidc/keys.mjs`, and
+    `scripts/reseal-secrets.mjs` preserve 100% dual-read compatibility for existing legacy JSON v1 sealed envelopes in
+    live D1 storage.
+  - Migrates `apps/server/src/realms/realm.mjs` (`publicHttpsUrl`), `apps/server/src/agents/metadata-http.mjs`
+    (`publicAddress`, `boundedJson`, `metadataUrl`, `fetchJson`), and `apps/server/src/providers/upstream.mjs`
+    (`boundedJson`) onto `requirePublicHttps`, `isPrivateOrReservedIp`, `readBoundedBytes`, and `boundedFetch`.
+  - Keeps `packages/imprim-worker` `0.2.0` external contract, wire format, and zero-dependency bundle untouched.
+
 ## 2026-12-06.1
 
 No D1 migration. Requires two new Workers `ratelimits` bindings (`AGENT_GRANT_LIMITER` at 60/60s and

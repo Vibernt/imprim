@@ -24,9 +24,11 @@ const STRING = String.raw`'((?:\\.|[^'\\])*)'`;
 const unquote = text => text.replace(/\\(.)/g, '$1');
 async function files(dir, base = '', extension = '.mjs') {
     const out = [];
-    for (const entry of await readdir(dir, { withFileTypes: true }))
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+        if (entry.isDirectory() && entry.name === 'vendor') continue;
         if (entry.isDirectory()) out.push(...await files(`${dir}${entry.name}/`, `${base}${entry.name}/`, extension));
         else if (entry.name.endsWith(extension)) out.push(`${base}${entry.name}`);
+    }
     return out;
 }
 // Every id in the source, with where it was found. `problems` lists ids that are not plain literals.

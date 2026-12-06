@@ -468,7 +468,8 @@ test('OIDC provider config rejects SSRF/credential/non-443/query issuers and ups
         'https://sso.example:8443', 'https://sso.example?a=1', 'https://sso.example#frag',
         'https://127.0.0.1', 'https://10.0.0.1', 'https://172.16.0.1', 'https://192.168.1.1',
         'https://169.254.169.254', 'https://0.0.0.0', 'https://[::1]', 'https://[::ffff:127.0.0.1]',
-        'https://[fe80::1]', 'https://[fc00::1]', 'https://localhost', 'https://idp.internal', 'https://127.1'
+        'https://[fe80::1]', 'https://[fc00::1]', 'https://localhost', 'https://idp.internal', 'https://127.1',
+        'https://sso.acme.test', 'https://metadata.google.internal'
     ]) {
         assert.throws(
             () => validateRealmConfig({ providers: { acme: { type: 'oidc', issuer, client_id: 'c', client_secret: { env: 'S' } } } }),
@@ -482,22 +483,22 @@ test('OIDC provider config rejects SSRF/credential/non-443/query issuers and ups
     // Discovery returning forbidden endpoint URLs is rejected with 502 without fetching the forbidden URL
     for (const [label, patch] of [
         ['private token_endpoint', { token_endpoint: 'https://169.254.169.254/token' }],
-        ['non-443 jwks_uri', { jwks_uri: 'https://sso.acme.test:8443/keys' }],
-        ['credentialed token_endpoint', { token_endpoint: 'https://a:b@sso.acme.test/token' }],
+        ['non-443 jwks_uri', { jwks_uri: 'https://sso.acme.example:8443/keys' }],
+        ['credentialed token_endpoint', { token_endpoint: 'https://a:b@sso.acme.example/token' }],
         ['loopback authorization_endpoint', { authorization_endpoint: 'https://[::1]/authorize' }]
     ]) {
         const w = await world(t); w.env.ACME_SECRET = 'shh';
         w.env.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.providers.acme',json(?)) WHERE id='default'")
-            .run(JSON.stringify({ type: 'oidc', issuer: 'https://sso.acme.test', client_id: 'c1', client_secret: { env: 'ACME_SECRET' } }));
+            .run(JSON.stringify({ type: 'oidc', issuer: 'https://sso.acme.example', client_id: 'c1', client_secret: { env: 'ACME_SECRET' } }));
         w.env.DB.db.prepare("UPDATE clients SET sign_in_methods='[\"acme\"]' WHERE id='app'").run();
         forgetRealms(w.env);
         t.mock.method(globalThis, 'fetch', async url => {
-            if (String(url) === 'https://sso.acme.test/.well-known/openid-configuration') {
+            if (String(url) === 'https://sso.acme.example/.well-known/openid-configuration') {
                 return Response.json({
-                    issuer: 'https://sso.acme.test',
-                    authorization_endpoint: 'https://sso.acme.test/authorize',
-                    token_endpoint: 'https://sso.acme.test/token',
-                    jwks_uri: 'https://sso.acme.test/keys',
+                    issuer: 'https://sso.acme.example',
+                    authorization_endpoint: 'https://sso.acme.example/authorize',
+                    token_endpoint: 'https://sso.acme.example/token',
+                    jwks_uri: 'https://sso.acme.example/keys',
                     ...patch
                 });
             }
@@ -522,19 +523,19 @@ test('OIDC provider config rejects SSRF/credential/non-443/query issuers and ups
     ]) {
         const w = await world(t); w.env.ACME_SECRET = 'shh';
         w.env.DB.db.prepare("UPDATE realms SET config=json_set(config,'$.providers.acme',json(?)) WHERE id='default'")
-            .run(JSON.stringify({ type: 'oidc', issuer: 'https://sso.acme.test', client_id: 'c1', client_secret: { env: 'ACME_SECRET' } }));
+            .run(JSON.stringify({ type: 'oidc', issuer: 'https://sso.acme.example', client_id: 'c1', client_secret: { env: 'ACME_SECRET' } }));
         w.env.DB.db.prepare("UPDATE clients SET sign_in_methods='[\"acme\"]' WHERE id='app'").run();
         forgetRealms(w.env);
         let nonce;
         t.mock.method(globalThis, 'fetch', async url => {
             url = String(url);
-            if (url === 'https://sso.acme.test/.well-known/openid-configuration')
-                return Response.json({ issuer: 'https://sso.acme.test', authorization_endpoint: 'https://sso.acme.test/authorize', token_endpoint: 'https://sso.acme.test/token', jwks_uri: 'https://sso.acme.test/keys' });
-            if (url === 'https://sso.acme.test/keys')
+            if (url === 'https://sso.acme.example/.well-known/openid-configuration')
+                return Response.json({ issuer: 'https://sso.acme.example', authorization_endpoint: 'https://sso.acme.example/authorize', token_endpoint: 'https://sso.acme.example/token', jwks_uri: 'https://sso.acme.example/keys' });
+            if (url === 'https://sso.acme.example/keys')
                 return Response.json({ keys: [{ ...baseJwk, ...jwkPatch }] });
-            if (url === 'https://sso.acme.test/token') {
+            if (url === 'https://sso.acme.example/token') {
                 const now = Math.floor(Date.now() / 1000);
-                const payload = { iss: 'https://sso.acme.test', aud: 'c1', sub: 'u1', email: 'person@example.com', email_verified: true, nonce, iat: now, exp: now + 300, ...claimsPatch };
+                const payload = { iss: 'https://sso.acme.example', aud: 'c1', sub: 'u1', email: 'person@example.com', email_verified: true, nonce, iat: now, exp: now + 300, ...claimsPatch };
                 const input = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64(payload)}`;
                 const sig = Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', rsa.privateKey, new TextEncoder().encode(input))).toString('base64url');
                 return Response.json({ id_token: `${input}.${sig}`, access_token: 'x', token_type: 'Bearer' });

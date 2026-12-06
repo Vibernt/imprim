@@ -2,19 +2,16 @@
 // The request host selects the realm before any route runs; everything downstream reads the scoped env.
 import { invariant } from '../lib/errors.mjs';
 import { validateBranding } from '../branding/tokens.mjs';
-import { publicAddress } from '../agents/metadata-http.mjs';
+import { requirePublicHttps } from '../vendor/worker-core/worker-core.mjs';
 // Public HTTPS URL check for upstream OIDC issuers and endpoints: reject credentials, non-443 ports, fragments,
-// local/internal hosts, and private/loopback/reserved IP literals.
+// local/internal/reserved hosts, and IP literals (backed by @vibernt/worker-core).
 export function publicHttpsUrl(value, { allowQuery = false } = {}) {
-    if (typeof value !== 'string' || !value || /[\s\\]/.test(value) || /^https:\/\/[^/?#]*@/i.test(value)) return null;
-    let url;
-    try { url = new URL(value); } catch { return null; }
-    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || value.includes('#')) return null;
-    if (!allowQuery && (url.search || value.includes('?'))) return null;
-    if (!url.hostname || url.hostname.endsWith('.') || /(^|\.)(localhost|local|internal|home|lan)$/i.test(url.hostname)) return null;
-    const literal = url.hostname.includes(':') || /^[\d.]+$/.test(url.hostname);
-    if (literal && !publicAddress(url.hostname)) return null;
-    return url.href;
+    if (typeof value !== 'string' || !value) return null;
+    try {
+        return requirePublicHttps(value, { allowQuery, allowIpLiterals: false }).href;
+    } catch {
+        return null;
+    }
 }
 // Secrets are never stored in D1: a secret field must name a Worker secret as {"env":"NAME"}.
 const isRef = value => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 1 && typeof value.env === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(value.env);

@@ -190,12 +190,14 @@ test('negative validation: bad keys, identical keys, wrong old key, tampered cip
         error => /Failed to unseal/.test(error.message) && !error.message.includes(WRONG_KEY) && !error.message.includes(NEW_KEY)
     );
 
-    // Tampered ciphertext
-    const tamperedEnvelope = JSON.parse(valid.mfa_factors[0].sealed_secret);
-    const flipped = (tamperedEnvelope.ciphertext[0] === 'A' ? 'B' : 'A') + tamperedEnvelope.ciphertext.slice(1);
-    tamperedEnvelope.ciphertext = flipped;
+    // Tampered ciphertext (v1.<kid>.<iv>.<ct>)
+    const parts = valid.mfa_factors[0].sealed_secret.split('.');
+    assert.equal(parts.length, 4);
+    assert.equal(parts[0], 'v1');
+    const flipped = (parts[3][0] === 'A' ? 'B' : 'A') + parts[3].slice(1);
+    const tampered = [parts[0], parts[1], parts[2], flipped].join('.');
     await assert.rejects(
-        resealExport({ signing_keys: [], mfa_factors: [{ id: factorId, sealed_secret: JSON.stringify(tamperedEnvelope) }] }, { oldKey: OLD_KEY, newKey: NEW_KEY }),
+        resealExport({ signing_keys: [], mfa_factors: [{ id: factorId, sealed_secret: tampered }] }, { oldKey: OLD_KEY, newKey: NEW_KEY }),
         /Failed to unseal mfa_factors/
     );
 
@@ -222,7 +224,7 @@ test('negative validation: bad keys, identical keys, wrong old key, tampered cip
     // Malformed envelopes and bad export shapes
     await assert.rejects(
         resealExport({ signing_keys: [{ kid: esKey.kid, sealed_jwk: 'not-json' }], mfa_factors: [] }, { oldKey: OLD_KEY, newKey: NEW_KEY }),
-        /not valid JSON/
+        /malformed sealed envelope/
     );
     await assert.rejects(
         resealExport({ signing_keys: [{ kid: esKey.kid, sealed_jwk: JSON.stringify({ version: 2, iv: 'a'.repeat(16), ciphertext: 'a'.repeat(24) }) }], mfa_factors: [] }, { oldKey: OLD_KEY, newKey: NEW_KEY }),

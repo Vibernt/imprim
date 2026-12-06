@@ -4,14 +4,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seal, unseal } from '../apps/server/src/lib/crypto.mjs';
+import { seal, unseal, isSealedEnvelope, isUnsealMismatchError } from '../apps/server/src/lib/crypto.mjs';
 import { ALGORITHMS } from '../apps/server/src/oidc/keys.mjs';
 import { quote, requireChange } from './operator-sql.mjs';
 
 const SEALING_HEX = /^[a-f0-9]{64}$/i;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
-const ENVELOPE_IV = /^[A-Za-z0-9_-]{16}$/;
-const ENVELOPE_CIPHERTEXT = /^[A-Za-z0-9_-]{20,}$/;
 
 export const USAGE = `Usage:
   OLD_SEALING_KEY=<64-hex> NEW_SEALING_KEY=<64-hex> node scripts/reseal-secrets.mjs [options] > reseal.sql
@@ -51,13 +49,7 @@ function checkId(value, table, column) {
 function checkEnvelope(sealed, table, id) {
     if (typeof sealed !== 'string' || !sealed.length)
         throw new Error(`${table} row "${id}": missing sealed value.`);
-    let parsed;
-    try { parsed = JSON.parse(sealed); } catch {
-        throw new Error(`${table} row "${id}": sealed value is not valid JSON.`);
-    }
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 1 ||
-        typeof parsed.iv !== 'string' || !ENVELOPE_IV.test(parsed.iv) ||
-        typeof parsed.ciphertext !== 'string' || !ENVELOPE_CIPHERTEXT.test(parsed.ciphertext))
+    if (!isSealedEnvelope(sealed))
         throw new Error(`${table} row "${id}": malformed sealed envelope.`);
 }
 
@@ -127,7 +119,7 @@ async function unsealForReseal(sealed, aad, { oldEnv, newEnv, skipAlreadyReseale
     try {
         return { plain: await unseal(oldEnv, sealed, aad), skipped: false };
     } catch (error) {
-        if (error?.name !== 'OperationError')
+        if (!isUnsealMismatchError(error))
             throw new Error(`Failed to unseal ${table} row "${id}": ${error?.message || 'decryption failed'}`);
         let alreadyPlain;
         try {

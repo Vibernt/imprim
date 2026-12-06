@@ -10,6 +10,7 @@ import { claimProviderState, storeProviderState } from '../auth/provider-state.m
 import { completeProviderCallback } from '../auth/provider-callback.mjs';
 import { normalizeEmail } from '../services/admission.mjs';
 import { publicHttpsUrl } from '../realms/realm.mjs';
+import { boundedFetch } from '../vendor/worker-core/worker-core.mjs';
 export const UPSTREAM_COOKIE = '__Host-vi_up';
 const STATE_MS = 600000;
 // The problem is technical and stays English; the person sees it after the provider's name.
@@ -22,12 +23,16 @@ function providerConfig(env, id) {
     return provider;
 }
 async function boundedJson(id, url, init = {}) {
-    let response;
-    try { response = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(10000) }); } catch { unavailable(id); }
-    if (!response.ok || !response.body) { if (response.body) await response.body.cancel(); unavailable(id, `HTTP ${response.status}.`); }
-    const reader = response.body.getReader(), chunks = []; let size = 0;
-    for (;;) { const { value, done } = await reader.read(); if (done) break; size += value.length; if (size > 262144) { await reader.cancel(); unavailable(id, 'Response too large.'); } chunks.push(value); }
-    try { return { data: JSON.parse(await new Blob(chunks).text()), headers: response.headers }; } catch { unavailable(id, 'Invalid JSON.'); }
+    let response, text;
+    try {
+        ({ response, text } = await boundedFetch(url, init, { maxBytes: 262144, timeoutMs: 10000, allowQuery: true, allowIpLiterals: false }));
+    } catch (error) {
+        if (error?.code === 'UPSTREAM_SIZE') unavailable(id, 'Response too large.');
+        if (error?.code === 'UPSTREAM_REDIRECT') unavailable(id, `HTTP ${error.details?.upstreamStatus ?? 302}.`);
+        unavailable(id);
+    }
+    if (!response.ok) unavailable(id, `HTTP ${response.status}.`);
+    try { return { data: JSON.parse(text), headers: response.headers }; } catch { unavailable(id, 'Invalid JSON.'); }
 }
 const APPLE = { issuer: 'https://appleid.apple.com', authorization_endpoint: 'https://appleid.apple.com/auth/authorize', token_endpoint: 'https://appleid.apple.com/auth/token', jwks_uri: 'https://appleid.apple.com/auth/keys' };
 // Discovery and keys are public data, cached per isolate (and per database binding, so tests stay separate).

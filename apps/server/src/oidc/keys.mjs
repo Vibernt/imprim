@@ -1,7 +1,7 @@
 // Signing keys per realm and algorithm, sealed at rest. Generation races converge via INSERT OR IGNORE.
 // Each realm has two rings: ES256, which signs everything by default, and RS256, which signs ID tokens (and the
 // logout tokens) of apps that choose it. Both rotate on the same schedule and are published in one JWKS.
-import { seal, unseal } from '../lib/crypto.mjs';
+import { seal, unseal, isSealedEnvelope, isUnsealMismatchError } from '../lib/crypto.mjs';
 import { invariant, AppError } from '../lib/errors.mjs';
 import { audit } from '../services/audit.mjs';
 import { realmId, memoKey } from '../realms/realm.mjs';
@@ -65,14 +65,12 @@ async function anyOtherKeyOpens(env, failedRow) {
 async function openKey(env, row, now = Date.now()) {
     const stored = await env.DB.prepare('SELECT sealed_jwk FROM signing_keys WHERE realm_id=? AND alg=? AND generation=?').bind(realmId(env), row.alg, row.generation).first();
     invariant(typeof stored?.sealed_jwk === 'string', 'key_unavailable', 'Signing key row is unavailable.', 503);
-    let envelope;
-    try { envelope = JSON.parse(stored.sealed_jwk); } catch { throw corrupt('Signing key envelope is not JSON.'); }
-    if (envelope?.version !== 1 || !/^[A-Za-z0-9_-]{16}$/.test(envelope.iv) || !/^[A-Za-z0-9_-]{20,}$/.test(envelope.ciphertext ?? '')) throw corrupt('Signing key envelope is malformed.');
+    if (!isSealedEnvelope(stored.sealed_jwk)) throw corrupt('Signing key envelope is malformed.');
     let plain;
     try { plain = await unseal(env, stored.sealed_jwk, `oidc-signing-key:${row.kid}`); }
     catch (error) {
         if (error?.code === 'key_config') throw error;
-        if (error?.name === 'OperationError') {
+        if (isUnsealMismatchError(error)) {
             if (await anyOtherKeyOpens(env, row)) throw corrupt('Signing key cannot be unsealed.');
             await reportUnreadableKey(env, row, now);
             throw new AppError(503, 'key_unavailable', 'Signing key cannot be unsealed.');

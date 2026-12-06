@@ -6,7 +6,7 @@ import { world, begin, cookieJar } from './support/world.mjs';
 import { forgetRealms, validateRealmConfig } from '../apps/server/src/realms/realm.mjs';
 import { addTeam, configureJoin, joinPath } from './support/workspace-join.mjs';
 const b64 = value => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
-async function fakeProvider(t, { type = 'oidc', issuer = 'https://sso.acme.test', tenant = 'common', tid = '11111111-1111-1111-1111-111111111111', claims = {}, header = {}, discoveryIssuer } = {}) {
+async function fakeProvider(t, { type = 'oidc', issuer = 'https://sso.acme.example', tenant = 'common', tid = '11111111-1111-1111-1111-111111111111', claims = {}, header = {}, discoveryIssuer } = {}) {
     const rsa = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
     const jwk = { ...await crypto.subtle.exportKey('jwk', rsa.publicKey), kid: 'k1', use: 'sig' };
     const apple = type === 'apple' ? await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) : null;
@@ -62,7 +62,7 @@ async function signIn(w, id, { code = 'good-code', method = 'GET', fake, beforeC
     } else callback = await w.call(`/login/provider/${id}/callback?${new URLSearchParams(params)}`, { headers: { cookie: jar } });
     return { start, authorize, jar, callback, params };
 }
-const acme = { type: 'oidc', issuer: 'https://sso.acme.test', client_id: 'client-123', client_secret: { env: 'ACME_SECRET' }, name: 'Acme SSO' };
+const acme = { type: 'oidc', issuer: 'https://sso.acme.example', client_id: 'client-123', client_secret: { env: 'ACME_SECRET' }, name: 'Acme SSO' };
 test('an authoritative registry provider can offer a hosted join for an owner without app access', async t => {
     const w = await world(t, 'invited'), db = w.env.DB.db;
     w.env.ACME_SECRET = 'shh';
@@ -105,7 +105,7 @@ test('a generic OIDC provider signs in with PKCE, state and nonce; its email is 
     await configure(w, 'acme', acme);
     assert.match(await (await w.authorize()).text(), /Sign in with Acme SSO/);
     const { authorize, callback } = await signIn(w, 'acme', { fake });
-    assert.equal(authorize.origin + authorize.pathname, 'https://sso.acme.test/authorize');
+    assert.equal(authorize.origin + authorize.pathname, 'https://sso.acme.example/authorize');
     assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
     assert.equal(callback.status, 303, await callback.clone().text());
     assert.ok(new URL(callback.headers.get('location')).searchParams.get('code'));
@@ -189,11 +189,11 @@ test('Apple: form_post callback with a SameSite=None state cookie and an ES256 c
     assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, fake.apple.publicKey, Buffer.from(secret[2], 'base64url'), new TextEncoder().encode(`${secret[0]}.${secret[1]}`)));
 });
 test('realm config refuses literal provider secrets, unknown types and fields, and reserved ids', () => {
-    for (const providers of [{ acme: { type: 'oidc', issuer: 'https://x.test', client_secret: 'plain' } }, { acme: { type: 'saml' } }, { acme: { type: 'oidc', issuer: 'http://x.test' } },
-        { password: { type: 'oidc', issuer: 'https://x.test' } }, { acme: { type: 'oidc', issuer: 'https://x.test', colour: 'red' } }, { apple: { type: 'apple', private_key: 'pem' } },
-        { ms: { type: 'microsoft', tenant: 'everyone' } }, { acme: { type: 'oidc', issuer: 'https://x.test', trusted_domains: ['*.x.test'] } }])
+    for (const providers of [{ acme: { type: 'oidc', issuer: 'https://x.example', client_secret: 'plain' } }, { acme: { type: 'saml' } }, { acme: { type: 'oidc', issuer: 'http://x.example' } },
+        { password: { type: 'oidc', issuer: 'https://x.example' } }, { acme: { type: 'oidc', issuer: 'https://x.example', colour: 'red' } }, { apple: { type: 'apple', private_key: 'pem' } },
+        { ms: { type: 'microsoft', tenant: 'everyone' } }, { acme: { type: 'oidc', issuer: 'https://x.example', trusted_domains: ['*.x.example'] } }])
         assert.throws(() => validateRealmConfig({ providers }), error => error.code === 'realm_config', JSON.stringify(providers));
-    assert.ok(validateRealmConfig({ providers: { acme: { ...acme, trusted_domains: ['acme.test'] }, github: { client_id: 'x', client_secret: { env: 'GH' } } } }));
+    assert.ok(validateRealmConfig({ providers: { acme: { ...acme, trusted_domains: ['acme.example'] }, github: { client_id: 'x', client_secret: { env: 'GH' } } } }));
 });
 
 // Review findings on the provider registry.

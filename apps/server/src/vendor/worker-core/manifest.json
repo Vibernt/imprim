@@ -1,0 +1,136 @@
+{
+  "package": "@vibernt/worker-core",
+  "version": "0.1.0",
+  "commit": "16d27b95ce87c2e8c59ddf46b95eb830fc20d35b",
+  "files": {
+    "README.md": {
+      "bytes": 1883,
+      "sha256": "c3949e68ed3d6244142b9b1aa19dba8520530dc4dc32b7fa491365b882a99de1"
+    },
+    "dist/esm/canonical.d.ts": {
+      "bytes": 1087,
+      "sha256": "6a31992b69b4ea6143241fd3296933ed4e520d7c09495d8bd61b8999c6502e45"
+    },
+    "dist/esm/canonical.d.ts.map": {
+      "bytes": 535,
+      "sha256": "94636b22e45b71a6a4795bf6014d95b9c3753bdcaaa5f23d797d535f35dcf16f"
+    },
+    "dist/esm/canonical.js": {
+      "bytes": 4826,
+      "sha256": "86a3174a3f74b6515ad8dbc7b15e101f7c7cb218a111af7bd6e2227906e78a3f"
+    },
+    "dist/esm/canonical.js.map": {
+      "bytes": 5027,
+      "sha256": "0405d8f17c452cbd8e9d0b5d7b439d0e7c378dd0bb3a3860483571c36efa4eae"
+    },
+    "dist/esm/crypto.d.ts": {
+      "bytes": 7172,
+      "sha256": "e4f7e0d6ddcacc5705cfa6b19ea30f7a777d1ee96944383c810694812be394b6"
+    },
+    "dist/esm/crypto.d.ts.map": {
+      "bytes": 4906,
+      "sha256": "b2ea50f797686034a910d1074273cf4063cc9bdb55910d25c630cba76c5e967d"
+    },
+    "dist/esm/crypto.js": {
+      "bytes": 23481,
+      "sha256": "b160b0b9e2e7579d68955dff22bd3c7bf71f831142a8a18cc605a50e00e4486b"
+    },
+    "dist/esm/crypto.js.map": {
+      "bytes": 23626,
+      "sha256": "95fbce6278ab7a7189cfb0868cedd28bcdb228b65744c1c8873905986b8f00cd"
+    },
+    "dist/esm/egress.d.ts": {
+      "bytes": 3723,
+      "sha256": "5bb1f7bb19cbda246b3523fd4edc6f0d5456b5a2738e7600a6eda73bcb30fdb7"
+    },
+    "dist/esm/egress.d.ts.map": {
+      "bytes": 1846,
+      "sha256": "16188d02ad41d0e550d9415a06c75eae017e3e5bffaf1072292b5ddbfd39cc26"
+    },
+    "dist/esm/egress.js": {
+      "bytes": 19102,
+      "sha256": "d9139b92224d2671498781a761261ce6d60f09a5819437f0ccd892dcdab3ffbf"
+    },
+    "dist/esm/egress.js.map": {
+      "bytes": 18635,
+      "sha256": "37d437cc3d6463a0baab5cb020d35b2869d0eafca6c64dc4e7a9ad24a65ff041"
+    },
+    "dist/esm/error-core.d.ts": {
+      "bytes": 1671,
+      "sha256": "b4c9eabb4804a2d6325493c8093f6ddc55a5ca75569529f56ca79c11b5221645"
+    },
+    "dist/esm/error-core.d.ts.map": {
+      "bytes": 1176,
+      "sha256": "0e5a293693a5cc1694abb3971dce3030a12d1d41f82f1b8767ed8590570dc8ef"
+    },
+    "dist/esm/error-core.js": {
+      "bytes": 1935,
+      "sha256": "e5304de75ee3f5e9f918ab6c8f4807c075437d39992f20a865acc79cc67effce"
+    },
+    "dist/esm/error-core.js.map": {
+      "bytes": 1828,
+      "sha256": "86701bc7578cfaacc297a3650c1aa83d64dd62e17d571f8600a1dbd50760554f"
+    },
+    "dist/esm/errors.d.ts": {
+      "bytes": 1691,
+      "sha256": "6398d46b902b969e8cdc6d85504cb99aaafbf4e3b58ee419e9eafe4419f9afbb"
+    },
+    "dist/esm/errors.d.ts.map": {
+      "bytes": 983,
+      "sha256": "f5739116df61cd367898577f593fa6a1d7655314202877eee33282b71af386b1"
+    },
+    "dist/esm/errors.js": {
+      "bytes": 3092,
+      "sha256": "8c45067827044cda3a3b45034e3e63e0fc087eed8e95cedf092e6075906425de"
+    },
+    "dist/esm/errors.js.map": {
+      "bytes": 3258,
+      "sha256": "aa52fc92d16c3e91e57cde7140fb351375a3148cb0f8c4919bb727ce7d5c0bd7"
+    },
+    "dist/esm/index.d.ts": {
+      "bytes": 234,
+      "sha256": "03eb7548142a696183d37aa953f7f25e66e60b0e8fed568a63075ebea73c8f53"
+    },
+    "dist/esm/index.d.ts.map": {
+      "bytes": 245,
+      "sha256": "5bb52f0865e7886ef59ba25eafe5e83158247503b8a11715aba1ce6b9b2ede19"
+    },
+    "dist/esm/index.js": {
+      "bytes": 224,
+      "sha256": "1b9bee7f008adb07a348a948b38a99294f87b8968efb75c1151f14e21026829c"
+    },
+    "dist/esm/index.js.map": {
+      "bytes": 253,
+      "sha256": "97a284c6640def719c50cf08a6bb2e513a254c5826879cb8b35917ad0c3dafd4"
+    },
+    "dist/esm/scrub.d.ts": {
+      "bytes": 2660,
+      "sha256": "8a300ca0683538c7da5c8e5ed5ee7c1f53448fbde731187ba1aebac206739e27"
+    },
+    "dist/esm/scrub.d.ts.map": {
+      "bytes": 1478,
+      "sha256": "21edd62e8505db973763a9ba238eaf2f427a2b116e9f019b6c0ea7b35097ec94"
+    },
+    "dist/esm/scrub.js": {
+      "bytes": 18638,
+      "sha256": "d56627fd97436d7031639724fa82ae8056d8a5458c73f9cdfe04f5391d6691b0"
+    },
+    "dist/esm/scrub.js.map": {
+      "bytes": 16129,
+      "sha256": "06a6a780ed0271e350fb5addb9fdcefaa1c4ee96d7c2eca230bcb2b04c91ded5"
+    },
+    "package.json": {
+      "bytes": 1362,
+      "sha256": "fa9ce16fde14776d467e4f17c7bbcf0ef5e02e51dc8c45a3f20105c6adcc3e92"
+    },
+    "worker-core.d.mts": {
+      "bytes": 17797,
+      "sha256": "0a150b35c2e734bdf3a8df582df79be15b655acdb1eb243d56e87aaee068271b"
+    },
+    "worker-core.mjs": {
+      "bytes": 56853,
+      "sha256": "552000c6cceffb9b94d8eb79222a1f280584a14a019a8f26fe562e7d7512503e"
+    }
+  },
+  "manifest_sha256": "b0173974633245027cf8d5a687cd70b30193371e259fdb8fbf9f032a4a2a8100"
+}
