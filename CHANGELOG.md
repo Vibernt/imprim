@@ -3,6 +3,33 @@
 Each release lists the migrations it needs. Apply them in order, then deploy, as [Deploying](docs/DEPLOY.md)
 describes. The client package's own changes are in [Clients](docs/CLIENTS.md).
 
+## 2026-12-08
+
+No D1 migration. Fully compatible with `imprim-client` `0.13.0` and `imprim-worker` `0.2.0` (no client upgrade required).
+
+- **Formal typestate transition engine & OAuth/DPoP concurrency hardening.**
+  - Introduces frozen explicit typestate transition tables and monotonic security guards in
+    `apps/server/src/agents/lifecycle.mjs` covering authorization codes (`AUTH_CODE_TRANSITIONS`), RFC 8628 device
+    grants (`DEVICE_TRANSITIONS`), delegated agent grants (`GRANT_TRANSITIONS`), refresh-token rotation families
+    (`REFRESH_TOKEN_TRANSITIONS`), DPoP key-binding monotonicity (`DPOP_TRANSITIONS`), and strict scope attenuation
+    (`assertAttenuatedScopes`), wired into `grants.mjs`, `guards.mjs`, `token.mjs`, `device.mjs`, `consent-write.mjs`,
+    and `machines/endpoints.mjs`.
+  - **DPoP downgrade / `jkt` swap fence (`guards.mjs`, `token.mjs`, `device.mjs`):** `liveGrantGuard()` now enforces
+    `live.dpop_jkt` monotonicity atomically inside the D1 transaction so concurrent Bearer or mismatched-`jkt` requests
+    can never downgrade or switch keys on an active grant.
+  - **Concurrent agent code replay revocation (`token.mjs`):** Loser of a simultaneous `agent_codes` redemption race
+    now checks `agent_consumed_codes` and revokes the grant + queues back-channel revocation (`agent_code_replay`,
+    RFC 9700 §4.2.4).
+  - **Device poll ended-workspace revocation (`device.mjs`):** `pollDevice()` now passes `bound` into
+    `liveGrantGuard()` and atomically revokes + queues `workspace_access_ended` when workspace access ends between
+    approval and device poll.
+  - **Introspection & RFC 8693 `stillLive()` hardening (`machines/endpoints.mjs`):** Enforces DPoP binding
+    monotonicity, `agent_max_grant_days`, `agent_access='on'`, `client_admissions`/platform-admin separation, and
+    active `agent_scope_catalogue` membership.
+  - Adds `tests/lifecycle-simulation.test.mjs` with exhaustive transition-table tests, 4 targeted concurrency/enforcement
+    regressions, a 5,000-step seeded invariant oracle, and a 600-step multi-seed end-to-end simulation across the real
+    Imprim server and `imprim-worker` RP middleware.
+
 ## 2026-12-06.2
 
 No D1 migration. Fully backward-compatible dual-read for existing sealed signing keys and TOTP secrets.

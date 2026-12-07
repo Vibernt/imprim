@@ -7,6 +7,7 @@ import { admissionGuard } from '../services/admission.mjs';
 import { replacementGuard, requireReplacement, requireChoice, requireOfferedPermissions, workspacePermissionsGuard } from './consent-choices.mjs';
 import { msg } from '../i18n/index.mjs';
 import { queueRevocation, revocationStatements } from './revocation.mjs';
+import { assertAttenuatedScopes, assertDeviceTransition } from './lifecycle.mjs';
 
 // Live grants per person, across apps: each is a consent the person gave, so this only bounds runaway automation (S5).
 export const MAX_LIVE_GRANTS = 50;
@@ -31,9 +32,12 @@ export async function answerConsent(env, row, context, session, approval) {
     const belowCap = approval ? `(SELECT count(*) FROM agent_grants
         WHERE user_id=? AND revoked_at IS NULL AND expires_at>? AND id IS NOT ?) < ?` : '1';
     const capArgs = approval ? [session.user_id, now, replace, MAX_LIVE_GRANTS] : [];
+    if (row.device_hash) assertDeviceTransition('pending', approval ? 'approved' : 'denied');
     let revocation, revokeIndex;
     if (approval) {
         const { scope, assurance } = approval;
+        const offered = [...new Set([...row.scope.split(' '), ...(approval.inherited ?? [])])];
+        assertAttenuatedScopes(offered, scope, { catalogue: context.settings.agent_scope_catalogue });
         // Both the new grant and the revocation must happen. The insert requires a still-replaceable grant, and
         // the revocation requires the insert. D1 runs the statements in one transaction without interleaving.
         batch.push(env.DB.prepare(`INSERT INTO agent_grants(id,client_id,client_name,registration_method,assurance,

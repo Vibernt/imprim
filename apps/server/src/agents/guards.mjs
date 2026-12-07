@@ -17,14 +17,18 @@ export function policyGuard(app, resource) {
                 prefix.value||CASE WHEN substr(prefix.value,-1)='/' THEN '' ELSE '/' END))`,
         args: [app.id, ...fields.map(key => app[key]), app.id, app.realm_id, resource, resource] };
 }
-export function liveGrantGuard(grant, app, now) {
+export function liveGrantGuard(grant, app, now, bound = null) {
     const policy = policyGuard(app, grant.resource);
     const workspaceLive = grant.workspace_id === null
         ? `(${unscopedResourceLiveSql('live', 'owner')}) AND (${registeredResourceLiveSql('live', 'owner')})`
         : scopedWorkspaceLiveSql('live', 'owner');
+    // Atomic DPoP monotonicity fence: once live.dpop_jkt is set, neither Bearer (bound=null) nor another jkt can issue.
+    const dpopFence = bound === null
+        ? { sql: 'live.dpop_jkt IS NULL', args: [] }
+        : { sql: '(live.dpop_jkt IS NULL OR live.dpop_jkt=?)', args: [bound] };
     return { sql: `EXISTS(SELECT 1 FROM agent_grants live JOIN users person ON person.id=live.user_id
         JOIN clients owner ON owner.id=live.app_id
         WHERE live.id=? AND live.revoked_at IS NULL AND live.expires_at>? AND person.status='active' AND person.merged_into IS NULL
-        AND live.workspace_id IS ? AND (${workspaceLive})) AND ?>? AND ${policy.sql}`,
-        args: [grant.id, now, grant.workspace_id, grant.expires_at, now, ...policy.args] };
+        AND live.workspace_id IS ? AND ${dpopFence.sql} AND (${workspaceLive})) AND ?>? AND ${policy.sql}`,
+        args: [grant.id, now, grant.workspace_id, ...dpopFence.args, grant.expires_at, now, ...policy.args] };
 }

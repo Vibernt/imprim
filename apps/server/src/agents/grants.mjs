@@ -2,13 +2,17 @@ import { invariant } from '../lib/errors.mjs';
 import { randomToken, sha256, b64url } from '../lib/crypto.mjs';
 import { signingKey } from '../oidc/keys.mjs';
 import { checkPolicy } from './policy.mjs';
+import { assertDpopTransition, assertGrantTransition, effectiveGrantExpiry, grantState } from './lifecycle.mjs';
 export async function grantContext(env, id) {
+    const now = Date.now();
     const grant = await env.DB.prepare(`SELECT g.* FROM agent_grants g JOIN users u ON u.id=g.user_id
-        WHERE g.id=? AND g.revoked_at IS NULL AND g.expires_at>? AND u.status='active' AND u.merged_into IS NULL`).bind(id, Date.now()).first();
+        WHERE g.id=? AND g.revoked_at IS NULL AND g.expires_at>? AND u.status='active' AND u.merged_into IS NULL`).bind(id, now).first();
     invariant(grant, 'invalid_grant', 'Grant expired, revoked, or unavailable.');
     const context = await checkPolicy(env, grant, grant);
-    invariant(grant.created + context.settings.agent_max_grant_days * 86400000 > Date.now(), 'invalid_grant', 'Grant exceeds current lifetime policy.');
-    grant.expires_at = Math.min(grant.expires_at, grant.created + context.settings.agent_max_grant_days * 86400000);
+    const state = grantState(grant, now, context.settings.agent_max_grant_days);
+    invariant(state === 'active', 'invalid_grant', 'Grant exceeds current lifetime policy.');
+    assertGrantTransition(state, 'active');
+    grant.expires_at = effectiveGrantExpiry(grant, context.settings.agent_max_grant_days);
     return { grant, ...context };
 }
 export async function signAgentJwt(env, claims, typ = 'at+jwt') {
@@ -52,9 +56,7 @@ export function usageStatements(env, grant, event) {
 // DPoP policy for a token request: the proof's key, or null. A grant bound to a key (dpop_jkt) needs a proof from that
 // key on every request; an app with agent_dpop 'required' needs a proof from the first.
 export function dpopFor(app, grant, jkt) {
-    invariant(app.agent_dpop !== 'required' || jkt, 'invalid_dpop_proof', 'This app requires DPoP-bound tokens.', 400);
-    invariant(!grant?.dpop_jkt || grant.dpop_jkt === jkt, 'invalid_dpop_proof', 'This grant is bound to another DPoP key.', 400);
-    return jkt;
+    return assertDpopTransition(app.agent_dpop, grant?.dpop_jkt ?? null, jkt ?? null);
 }
 // Binds only together with a successful issuance: the new refresh token must exist in the same transaction.
 export const bindStatement = (env, grant, jkt, refreshHash) => env.DB.prepare(`UPDATE agent_grants SET dpop_jkt=? WHERE id=? AND (dpop_jkt IS NULL OR dpop_jkt=?)

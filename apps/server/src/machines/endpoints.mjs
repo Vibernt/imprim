@@ -18,6 +18,8 @@ import { revokeEndedWorkspaceGrant } from '../agents/workspace-revocation.mjs';
 import { workspaceClientSql } from '../workspaces/access.mjs';
 import { liveService, liveWorkspaceMachineResource } from './workspace-clients.mjs';
 import { verifyDpop } from './dpop.mjs';
+import { appAddressAllowedSql, liveAdmissionSql } from '../services/admission.mjs';
+import { assertAttenuatedScopes, grantState } from '../agents/lifecycle.mjs';
 // Verifies one of this realm's access tokens (at+jwt, ES256) without trusting anything the token says about keys.
 export async function localAccessToken(env, token) {
     if (typeof token !== 'string' || token.length > 8192) return null;
@@ -51,14 +53,37 @@ export async function stillLive(env, claims, targetClient = null) {
     const workspaceLive = workspaceId === null
         ? `(${unscopedResourceLiveSql('g', 'owner')}) AND (${registeredResourceLiveSql('g', 'owner')})`
         : scopedWorkspaceLiveSql('g', 'owner');
-    const live = await env.DB.prepare(`SELECT g.app_id,(${workspaceLive}) AS workspace_live
+    const admittedSql = `EXISTS(SELECT 1 FROM client_admissions a JOIN clients c ON c.id=a.client_id
+        WHERE a.user_id=g.user_id AND a.client_id=g.app_id AND (${liveAdmissionSql})
+        AND ${appAddressAllowedSql('c.realm_id', 'u.email')})`;
+    const live = await env.DB.prepare(`SELECT g.app_id,g.created,g.expires_at,g.revoked_at,g.scope,g.dpop_jkt,
+        owner.agent_access,owner.agent_max_grant_days,owner.agent_scope_catalogue,
+        (${workspaceLive}) AS workspace_live, (${admittedSql}) AS admitted
         FROM agent_grants g JOIN users u ON u.id=g.user_id JOIN clients owner ON owner.id=g.app_id
         WHERE g.id=? AND g.revoked_at IS NULL AND g.expires_at>? AND u.status='active' AND u.merged_into IS NULL
         AND u.realm_id=? AND g.workspace_id IS ?`).bind(claims.grant_id, now, realm, workspaceId).first();
     if (live && !live.workspace_live && workspaceId !== null)
         await revokeEndedWorkspaceGrant(env, claims.grant_id, claims.sub, workspaceId, now);
-    if (live?.workspace_live !== 1) return false;
+    if (live?.workspace_live !== 1 || live.admitted !== 1) return false;
+    if (live.agent_access !== 'on' || grantState(live, now, live.agent_max_grant_days) !== 'active') return false;
+    // DPoP binding monotonicity: once bound, only tokens bound to the same jkt remain live (exchanged tokens have no cnf and are never from bound grants).
+    if (live.dpop_jkt !== null && claims.cnf?.jkt !== live.dpop_jkt) return false;
+    // Scope attenuation & active catalogue liveness check.
+    if (!claims.act) {
+        try {
+            assertAttenuatedScopes(live.scope, claims.scope, { catalogue: JSON.parse(live.agent_scope_catalogue || '{}') });
+        } catch {
+            return false;
+        }
+    }
     if (targetClient && targetClient.id !== live.app_id) {
+        if (targetClient.agent_access !== 'on') return false;
+        try {
+            const targetCatalogue = JSON.parse(targetClient.agent_scope_catalogue || '{}');
+            assertAttenuatedScopes(Object.keys(targetCatalogue), claims.scope, { catalogue: targetCatalogue });
+        } catch {
+            return false;
+        }
         if (workspaceId !== null) {
             const targetOk = await env.DB.prepare(`SELECT 1 FROM clients c JOIN workspaces w ON w.realm_id=c.realm_id
                 JOIN workspace_products p ON p.workspace_id=w.id AND p.product=c.product

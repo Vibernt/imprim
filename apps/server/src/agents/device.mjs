@@ -14,6 +14,9 @@ import { beginAgentSignIn } from './authorize.mjs';
 import { t } from '../i18n/index.mjs';
 import { admissionGuard } from '../services/admission.mjs';
 import { grantContext, tokenMaterial, usageStatements, dpopFor, bindStatement } from './grants.mjs';
+import { assertDeviceTransition, deviceState } from './lifecycle.mjs';
+import { queueRevocation } from './revocation.mjs';
+import { workspaceEndRevocation } from './workspace-revocation.mjs';
 const DEVICE = 'urn:ietf:params:oauth:grant-type:device_code';
 export async function deviceAuthorization(request, env) {
     await limitAgentAddress(env, request, 'device');
@@ -57,17 +60,18 @@ export async function devicePage(request, env) {
     const context = await checkPolicy(env, row);
     return beginAgentSignIn(request, env, row, context, row.hash);
 }
-export async function pollDevice(env, body, jkt = null) {
+export async function pollDevice(env, body, ctx = null, jkt = null) {
     invariant(tokenShape(body.device_code), 'invalid_grant', 'Device code required.');
     const hash = await sha256(body.device_code), now = Date.now();
     let row = await env.DB.prepare('SELECT * FROM agent_devices WHERE hash=?').bind(hash).first();
     invariant(row && row.client_id === body.client_id && row.resource === body.resource, 'invalid_grant', 'Device client or resource mismatch.');
-    invariant(row.expires_at > now, 'expired_token', 'Device code expired.');
+    const initialState = deviceState(row, now);
+    invariant(initialState !== 'expired', 'expired_token', 'Device code expired.');
     const context = await checkPolicy(env, row);
     invariant(context.agent.grant_types.includes(DEVICE), 'unauthorized_client', 'Device flow is no longer registered.');
     await authenticateAgent(env, context.agent, body, '/token');
-    invariant(row.status !== 'denied', 'access_denied', 'Device authorization denied.');
-    invariant(row.status !== 'consumed', 'invalid_grant', 'Device code already used.');
+    invariant(initialState !== 'denied', 'access_denied', 'Device authorization denied.');
+    invariant(initialState !== 'consumed', 'invalid_grant', 'Device code already used.');
     // Poll scheduling is an atomic update. A concurrent/early poll adds five seconds permanently.
     const marker = crypto.randomUUID();
     row = await env.DB.prepare(`UPDATE agent_devices SET
@@ -78,18 +82,25 @@ export async function pollDevice(env, body, jkt = null) {
         .bind(now, now, now, now, marker, hash, now).first();
     invariant(row, 'invalid_grant', 'Device request unavailable.');
     invariant(row.poll_marker === marker, 'slow_down', 'Increase the polling interval by five seconds.');
-    invariant(row.status === 'approved', 'authorization_pending', 'Waiting for human consent.');
+    invariant(deviceState(row, now) === 'approved', 'authorization_pending', 'Waiting for human consent.');
+    assertDeviceTransition('approved', 'consumed');
     const { grant, app } = await grantContext(env, row.grant_id);
     await limitAgentGrant(env, grant, app);
     const bound = dpopFor(app, grant, jkt), material = await tokenMaterial(env, grant, grant.scope, bound);
-    const issued = Date.now(), guard = liveGrantGuard(grant, app, issued), admission = admissionGuard('g.user_id', app.id);
+    const issued = Date.now(), guard = liveGrantGuard(grant, app, issued, bound), admission = admissionGuard('g.user_id', app.id);
+    const workspaceEnd = grant.workspace_id === null ? null : workspaceEndRevocation(env, grant.id, grant.user_id, grant.workspace_id, issued);
     const result = await env.DB.batch([
         env.DB.prepare(`INSERT INTO agent_refresh_tokens(hash,grant_id,created) SELECT ?,d.grant_id,? FROM agent_devices d JOIN agent_grants g ON g.id=d.grant_id
             WHERE d.hash=? AND d.status='approved' AND d.expires_at>? AND g.revoked_at IS NULL AND g.expires_at>? AND ${guard.sql}
             AND ${admission.sql}`).bind(material.hash, issued, hash, issued, issued, ...guard.args, ...admission.args),
         env.DB.prepare("UPDATE agent_devices SET status='consumed' WHERE hash=? AND EXISTS(SELECT 1 FROM agent_refresh_tokens WHERE hash=?)").bind(hash, material.hash),
-        ...(bound ? [bindStatement(env, grant, bound, material.hash)] : [])
+        ...(bound ? [bindStatement(env, grant, bound, material.hash)] : []),
+        ...(workspaceEnd?.statements ?? [])
     ]);
+    if (workspaceEnd && result.at(-1).meta.changes === 1) {
+        queueRevocation(env, ctx ?? env.CTX, workspaceEnd.eventId);
+        invariant(false, 'invalid_grant', 'Device code already used or grant revoked.');
+    }
     invariant(result[0].meta.changes === 1, 'invalid_grant', 'Device code already used or grant revoked.');
     await env.DB.batch(usageStatements(env, grant, 'agent_token'));
     return json(material.response);

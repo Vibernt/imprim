@@ -15,7 +15,7 @@ const WEB_KEYS_PATH = fileURLToPath(new URL('../apps/server/src/i18n/web-keys.mj
 // stay English (protocol error_description is ASCII by RFC 6749; the admin console is English).
 export const ENGLISH_ONLY = [/^admin\//, /^machines\/(?!(?:account|approval(?:-write)?)\.mjs$)/, /^branding\//, /^realms\//, /^i18n\//,
     /^oidc\/(token|keys|jwt|discovery|backchannel|app-sessions|logout-hint)\.mjs$/,
-    /^agents\/(token|registration|revocation|grants|client-auth|settings)\.mjs$/,
+    /^agents\/(token|registration|revocation|grants|client-auth|settings|lifecycle)\.mjs$/,
     /^services\/(invitations|outbox|outbox-destination|outbox-expiry|maintenance|retention|user-events|audit|notify)\.mjs$/,
     /^lib\/(crypto|cbor|qr)\.mjs$/,
     // The app workspace API stays English. The invitation email and hosted join step are translated.

@@ -15,6 +15,12 @@ import { resolveAgent } from './registration.mjs';
 import { limitAgentGrant } from '../auth/rate-limit.mjs';
 import { revokeEndedWorkspaceGrant, workspaceEndRevocation } from './workspace-revocation.mjs';
 import { scopedWorkspaceLiveSql } from './workspace-choice.mjs';
+import {
+    assertAttenuatedScopes,
+    assertAuthCodeTransition,
+    assertRefreshTransition,
+    refreshTokenState
+} from './lifecycle.mjs';
 // A lost refresh response can be retried for this long without killing the grant (see refresh()).
 export const REFRESH_GRACE_MS = 10000;
 // A running agent refreshes about 1,440 times a day; this bounds a holder that loops (S5).
@@ -23,7 +29,7 @@ export async function agentToken(request, env, body, ctx) {
     invariant(!request.headers.has('authorization') && !Object.hasOwn(body, 'client_secret'), 'invalid_client', 'Agents authenticate with private_key_jwt or not at all.');
     invariant(typeof body.client_id === 'string' && typeof body.resource === 'string', 'invalid_target', 'client_id and exactly one resource required.');
     const jkt = await verifyDpop(env, request, `${env.ISSUER}/token`);
-    if (body.grant_type === 'urn:ietf:params:oauth:grant-type:device_code') return pollDevice(env, body, jkt);
+    if (body.grant_type === 'urn:ietf:params:oauth:grant-type:device_code') return pollDevice(env, body, ctx, jkt);
     if (body.grant_type === 'refresh_token') return refresh(env, body, ctx, jkt);
     invariant(body.grant_type === 'authorization_code', 'unsupported_grant_type', 'Unsupported agent grant type.');
     invariant(tokenShape(body.code) && /^[A-Za-z0-9._~-]{43,128}$/.test(body.code_verifier || ''), 'invalid_grant', 'Code and PKCE verifier required.');
@@ -40,9 +46,10 @@ export async function agentToken(request, env, body, ctx) {
     const session = await sessionByHash(env, code.session_hash);
     invariant(session && session.user_id === grant.user_id, 'invalid_grant', 'Sign-in session unavailable.');
     requireMethod(app, session.method, session.google_hd, true);
+    assertAuthCodeTransition('issued', 'consumed');
     const bound = dpopFor(app, grant, jkt);
     const material = await tokenMaterial(env, grant, grant.scope, bound), now = Date.now();
-    const guard = liveGrantGuard(grant, app, now), admission = admissionGuard('g.user_id', app.id);
+    const guard = liveGrantGuard(grant, app, now, bound), admission = admissionGuard('g.user_id', app.id);
     const results = await env.DB.batch([
         env.DB.prepare(`INSERT INTO agent_refresh_tokens(hash,grant_id,created) SELECT ?,c.grant_id,? FROM agent_codes c JOIN agent_grants g ON g.id=c.grant_id
             WHERE c.hash=? AND c.expires_at>? AND g.revoked_at IS NULL AND g.expires_at>? AND ${guard.sql} AND ${admission.sql}
@@ -52,7 +59,18 @@ export async function agentToken(request, env, body, ctx) {
         env.DB.prepare('DELETE FROM agent_codes WHERE hash=? AND EXISTS(SELECT 1 FROM agent_refresh_tokens WHERE hash=?)').bind(hash, material.hash),
         ...(bound ? [bindStatement(env, grant, bound, material.hash)] : [])
     ]);
-    invariant(results[0].meta.changes === 1, 'invalid_grant', 'Code already used or grant revoked.');
+    if (results[0].meta.changes !== 1) {
+        // Concurrent code replay race: if another request just consumed this code, revoke the grant (RFC 9700 §4.2.4).
+        const used = await env.DB.prepare(`SELECT c.grant_id,g.user_id,g.client_id
+            FROM agent_consumed_codes c JOIN agent_grants g ON g.id=c.grant_id JOIN clients owner ON owner.id=g.app_id
+            WHERE c.hash=? AND owner.realm_id=?`).bind(hash, env.REALM.id).first();
+        if (used && used.client_id === body.client_id) {
+            assertAuthCodeTransition('consumed', 'replayed');
+            queueRevocation(env, ctx, await revokeGrant(env, used.grant_id, used.user_id, 'agent_code_replay'));
+            invariant(false, 'invalid_grant', 'Code already used; the grant it created is revoked.');
+        }
+        invariant(false, 'invalid_grant', 'Code already used or grant revoked.');
+    }
     await env.DB.batch(usageStatements(env, grant, 'agent_token'));
     return json(material.response);
 }
@@ -69,16 +87,18 @@ async function replayedCode(env, ctx, hash, body) {
         WHERE c.hash=? AND owner.realm_id=?`).bind(hash, env.REALM.id).first();
     if (used && used.client_id === body.client_id) {
         await provesAgent(env, used.client_id, body);
+        assertAuthCodeTransition('consumed', 'replayed');
         queueRevocation(env, ctx, await revokeGrant(env, used.grant_id, used.user_id, 'agent_code_replay'));
         invariant(false, 'invalid_grant', 'Code already used; the grant it created is revoked.');
     }
     invariant(false, 'invalid_grant', 'Code is invalid or expired.');
 }
-function narrowed(grant, requested) {
-    if (requested === undefined) return grant.scope;
-    const held = grant.scope.split(' '), asked = typeof requested === 'string' ? requested.split(' ') : [];
-    invariant(asked.length > 0 && new Set(asked).size === asked.length && asked.every(scope => held.includes(scope)), 'invalid_scope', 'Refresh can only narrow the granted scopes.');
-    return asked.join(' ');
+function narrowed(grant, requested, catalogue) {
+    return assertAttenuatedScopes(grant.scope, requested, {
+        catalogue,
+        code: 'invalid_scope',
+        message: 'Refresh can only narrow the granted scopes.'
+    });
 }
 async function refresh(env, body, ctx, jkt = null) {
     invariant(tokenShape(body.refresh_token), 'invalid_grant', 'Refresh token required.');
@@ -95,26 +115,31 @@ async function refresh(env, body, ctx, jkt = null) {
     // Grace: a retry of a token spent moments ago, whose replacement was never used, rotates the replacement instead.
     // A thief racing the owner then leaves the owner holding a spent replacement, which trips reuse detection.
     let spending = token;
-    if (token.spent_at !== null) {
-        const successor = token.spent_at > now - REFRESH_GRACE_MS && token.replacement_hash && token.grace_spent === 0
-            ? await env.DB.prepare('SELECT * FROM agent_refresh_tokens WHERE hash=? AND spent_at IS NULL').bind(token.replacement_hash).first() : null;
-        if (!successor) {
-            await provesAgent(env, token.client_id, body);
-            return reuse(env, ctx, token);
-        }
-        spending = { ...token, ...successor, grace: 1 };
+    const successor = token.spent_at !== null && token.spent_at > now - REFRESH_GRACE_MS && token.replacement_hash && token.grace_spent === 0
+        ? await env.DB.prepare('SELECT * FROM agent_refresh_tokens WHERE hash=? AND spent_at IS NULL').bind(token.replacement_hash).first() : null;
+    const tokenState = refreshTokenState(token, { now, graceMs: REFRESH_GRACE_MS, successorLive: Boolean(successor) });
+    if (tokenState === 'spent_final') {
+        await provesAgent(env, token.client_id, body);
+        assertRefreshTransition(tokenState, 'reused');
+        return reuse(env, ctx, token);
     }
-    const { grant, agent, app } = await grantContext(env, token.grant_id);
+    if (tokenState === 'spent_grace') {
+        assertRefreshTransition(tokenState, 'spent_final');
+        spending = { ...token, ...successor, grace: 1 };
+    } else {
+        assertRefreshTransition(tokenState, 'spent_grace');
+    }
+    const { grant, agent, app, settings } = await grantContext(env, token.grant_id);
     await limitAgentGrant(env, grant, app);
     invariant(agent.grant_types.includes('refresh_token'), 'unauthorized_client', 'Refresh is not registered.');
     await authenticateAgent(env, agent, body, '/token');
-    const scope = narrowed(grant, body.scope);
+    const scope = narrowed(grant, body.scope, settings.agent_scope_catalogue);
     const recent = await env.DB.prepare('SELECT count(*) AS n FROM agent_refresh_tokens WHERE grant_id=? AND created>?').bind(grant.id, now - 86400000).first();
     invariant(recent.n < REFRESH_BUDGET_PER_DAY, 'invalid_grant', 'This grant exceeded its daily refresh budget. Try again later.');
     const bound = dpopFor(app, grant, jkt);
     const material = await tokenMaterial(env, grant, scope, bound);
     // Qualified: an unqualified user_id inside the client_admissions subquery would resolve to that table's own column.
-    const guard = liveGrantGuard(grant, app, now), admission = admissionGuard('agent_grants.user_id', app.id);
+    const guard = liveGrantGuard(grant, app, now, bound), admission = admissionGuard('agent_grants.user_id', app.id);
     const workspaceEnd = grant.workspace_id === null ? null : workspaceEndRevocation(env, grant.id, grant.user_id, grant.workspace_id, now);
     const result = await env.DB.batch([
         env.DB.prepare(`UPDATE agent_refresh_tokens SET spent_at=?,replacement_hash=?,grace_spent=? WHERE hash=? AND spent_at IS NULL
