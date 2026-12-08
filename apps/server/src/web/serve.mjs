@@ -49,7 +49,7 @@ const knownPath = path => [...WEB_PATHS].some(pattern => matches(pattern, path))
 const normalizedPath = path => path.replace(/\/+$/, '');
 const adminDocuments = new Set(['/admin/branding/preview', '/admin/branding/email-preview']);
 export const isAdminDocument = path => adminDocuments.has(normalizedPath(path));
-const accountDocuments = new Set(['/account/mfa', '/account/password', '/account/email/confirm']);
+const accountDocuments = new Set(['/account/mfa', '/account/password', '/account/email/confirm', '/account/export']);
 
 export function webRequest(request, path) {
     const routePath = normalizedPath(path);

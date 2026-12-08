@@ -3,7 +3,7 @@ import { overlays } from 'fire-design';
 import { ApiError, api } from '../../lib/api';
 import { FireLight } from '../../lib/fire-light';
 import { t } from '../../lib/i18n';
-import { deleteSection, profileFields, type Action, type Drafts, type Profile } from './profile-view';
+import { deleteSection, exportSection, profileFields, type Action, type Drafts, type Profile } from './profile-view';
 import { card, pageHead } from '../page-layout';
 import { loading, type LoadingPreset } from '../loading';
 
@@ -127,6 +127,7 @@ class ScreenProfile extends FireLight {
           ${pageHead(t('Profile'), t('Your name and email, as the apps you sign in to see them.'))}
           <section class="fd-band fd-stack" data-gap="5" data-grow aria-busy=${this.pending !== null}>
             ${this.fields()}
+            ${this.profile ? exportSection() : nothing}
             ${this.profile ? deleteSection(this.profile.email, this.pending, this.submit) : nothing}
           </section>
         </div>

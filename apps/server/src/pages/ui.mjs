@@ -25,8 +25,8 @@ export const section = (title, description, body) => `<section class="fd-stack" 
 export function button(label, { variant, size, block, type = 'submit', icon: name, mark, html, truncate = false, ...rest } = {}) {
     return `<button class="fd-btn"${attrs({ type, 'data-variant': variant, 'data-size': size, 'data-block': block, ...rest })}>${name ? icon(name) : mark ?? ''}<span${truncate ? ' class="fd-truncate"' : ''}>${html ?? e(label)}</span></button>`;
 }
-export const linkButton = (label, href, { variant, size, block, icon: name } = {}) =>
-    `<a class="fd-btn"${attrs({ href, 'data-variant': variant, 'data-size': size, 'data-block': block })}>${name ? icon(name) : ''}<span>${e(label)}</span></a>`;
+export const linkButton = (label, href, { variant, size, block, icon: name, download } = {}) =>
+    `<a class="fd-btn"${attrs({ href, 'data-variant': variant, 'data-size': size, 'data-block': block, download })}>${name ? icon(name) : ''}<span>${e(label)}</span></a>`;
 export function field({ id, label, hint, error, size, labelAction, ...input }) {
     const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
     const control = input.multiline

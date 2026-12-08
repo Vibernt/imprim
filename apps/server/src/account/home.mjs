@@ -7,7 +7,7 @@ import { dispatchDeliveries } from '../services/outbox.mjs';
 import { endSessions, endAppSessions, forgetBrowser } from './sessions.mjs';
 import { page, escapeHtml as e } from '../pages/layout.mjs';
 import { accountPage } from '../pages/shell.mjs';
-import { heading, button, field, hidden, callout, setting, kv, badge, actions, small } from '../pages/ui.mjs';
+import { heading, button, linkButton, field, hidden, callout, setting, kv, badge, actions, small } from '../pages/ui.mjs';
 import { notify } from '../services/notify.mjs';
 import { audit } from '../services/audit.mjs';
 import { isAdmin, appSignInBarred } from '../services/admission.mjs';
@@ -50,12 +50,15 @@ ${languageForm(request, env, user.locale)}
 ${inlineForm(request, '/account/email', { id: 'new_email', label: t(env, 'New email'), desc: t(env, 'Needs an email-link sign-in in the last 10 minutes. We confirm the new address and tell the old one.'),
         input: `<input class="fd-input" id="new_email" name="new_email" type="email" maxlength="254" autocomplete="email" placeholder="${e(t(env, 'name@example.com'))}" aria-describedby="new_email-desc" required>`, submit: button(t(env, 'Change email')) })}
 </div>`;
-    const remove = accountSection('delete', t(env, 'Delete account'), t(env, 'Signs you out of every app and agent and removes how you sign in. It can’t be undone.'),
+    const exportData = accountSection('export', t(env, 'Export your data'),
+        t(env, 'Download a copy of your account profile, workspace memberships, connected apps, and security metadata as JSON.'),
+        actions(linkButton(t(env, 'Download account data'), '/account/export', { variant: 'outline', download: true })));
+    const remove = accountSection('delete', t(env, 'Delete account'), t(env, 'Signs you out everywhere, removes how you sign in, and notifies connected apps to remove your personal data. It can’t be undone.'),
         `<form class="fd-form" method="post" action="/account/delete">${csrfField(request)}
 ${field({ id: 'confirm_email', name: 'confirm_email', label: t(env, 'Your email'), hint: t(env, 'Type {email} to confirm.', { email: user.email }), autocomplete: 'off', spellcheck: 'false', required: true })}
-${small(t(env, 'Apps keep their own records of you. Deleting needs a sign-in in the last 10 minutes.'))}
+${small(t(env, 'Download your data first if you want a copy. Deleting requires a sign-in in the last 10 minutes.'))}
 ${actions(button(t(env, 'Delete account'), { variant: 'danger' }))}</form>`);
-    return { title: t(env, 'Profile'), description: t(env, 'Your name and email, as the apps you sign in to see them.'), bands: [settings, remove] };
+    return { title: t(env, 'Profile'), description: t(env, 'Your name and email, as the apps you sign in to see them.'), bands: [settings, exportData, remove] };
 }
 export async function accountAction(request, env, ctx) {
     const session = await requireSession(request, env);

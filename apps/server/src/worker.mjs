@@ -24,6 +24,7 @@ import { passwordPage } from './account/password.mjs';
 import { mfaChallenge } from './auth/mfa-challenge.mjs';
 import { mfaAccount } from './account/mfa.mjs';
 import { accountAction } from './account/home.mjs';
+import { exportAccount } from './account/export.mjs';
 import { registrationOptions, register, assertionOptions, assertionVerify, removePasskey } from './webauthn/ceremonies.mjs';
 import { passkeyScriptFor } from './webauthn/script.mjs';
 import { providerStart, providerCallback } from './providers/upstream.mjs';
@@ -136,6 +137,7 @@ async function route(request, env, ctx, url) {
         case 'GET /account/password': case 'POST /account/password': return passwordPage(request, env, ctx);
         case 'GET /mfa': case 'POST /mfa': return mfaChallenge(request, env, ctx);
         case 'GET /account/mfa': case 'POST /account/mfa': return mfaAccount(request, env, ctx);
+        case 'GET /account/export': return exportAccount(request, env);
         case 'POST /account/profile': case 'POST /account/sessions': case 'POST /account/apps': case 'POST /account/devices':
         case 'POST /account/email': case 'POST /account/language': case 'GET /account/email/confirm': case 'POST /account/email/confirm': case 'POST /account/delete':
             return accountAction(request, env, ctx);

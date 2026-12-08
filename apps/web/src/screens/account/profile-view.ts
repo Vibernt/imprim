@@ -49,11 +49,23 @@ export function profileFields(profile: Profile, pending: Action | null, submit: 
     </div>`;
 }
 
+export function exportSection() {
+  return card(t('Export your data'), html`
+    <div class="fd-setting">
+      <div class="fd-setting-text">
+        <p class="fd-setting-desc">${t('Download a copy of your account profile, workspace memberships, connected apps, and security metadata as JSON.')}</p>
+      </div>
+      <div class="fd-setting-control">
+        <a class="fd-btn" data-variant="outline" href="/account/export" download data-im-document>${t('Download account data')}</a>
+      </div>
+    </div>`);
+}
+
 export function deleteSection(email: string, pending: Action | null, submit: Submit) {
   return card(t('Delete account'), html`
     <div class="fd-setting" data-tone="danger" data-align="start">
       <div class="fd-setting-text">
-        <p class="fd-setting-desc">${t('Signs you out of every app and agent and removes how you sign in. It can’t be undone.')}</p>
+        <p class="fd-setting-desc">${t('Signs you out everywhere, removes how you sign in, and notifies connected apps to remove your personal data. It can’t be undone.')}</p>
       </div>
       <form class="fd-confirm-inline" method="post" data-fd-confirm-inline data-confirm=${email.toLowerCase()}
         @submit=${(event: SubmitEvent) => submit('delete', event)}>
@@ -69,7 +81,7 @@ export function deleteSection(email: string, pending: Action | null, submit: Sub
           <p class="fd-confirm-inline-rule" id="confirm-rule" data-fd-confirm-rule>${t('Type {email} to confirm.', { email })}</p>
         </div>
         <div class="fd-row" data-wrap><button class="fd-btn" type="submit" data-variant="danger" data-fd-confirm-submit>${t('Delete account')}</button>
-          <p class="fd-small fd-muted">${t('Deleting requires a sign-in in the last 10 minutes.')}</p></div>
+          <p class="fd-small fd-muted">${t('Download your data first if you want a copy. Deleting requires a sign-in in the last 10 minutes.')}</p></div>
       </form>
     </div>`);
 }
